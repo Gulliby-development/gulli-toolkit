@@ -28,7 +28,8 @@ ns.ICON = "Interface\\AddOns\\Gulli-Gathering\\icon"
 
 -- The settings and what they start with (farmKey has no start value).
 ns.DEFAULTS = {
-    herb = true, ore = true,             -- which places show
+    herb = true, ore = true,             -- which places count: ns.KindOn
+    mapHerb = true, mapOre = true,       -- their marks on the world map
     mode = "skill",                      -- what the zones are ranked by: ns.MODES
     worldMap = true, mapLoop = true, pins = true,        -- places on the world map and at the minimap
     high = false,                        -- also nodes the skill is too low for
@@ -59,14 +60,20 @@ ns.KIND_ORDER = { "herb", "ore", "skin" }
 -- Skills -------------------------------------------------------------------------------------------
 
 local skills
-function ns.ForgetSkills() skills = nil end
+local grows -- which picks of kinds still have a node that gives skill, see ns.GreyShows
+function ns.ForgetSkills() skills, grows = nil, nil end
 
+-- The first rank of a profession ends at 75. The game also names lines the character has not learned.
+local FIRST_CAP = 75
+local function learned(rank, cap)
+    return type(rank) == "number" and rank > 0 and (cap == 0 or cap >= FIRST_CAP)
+end
 local function readSkill(kind)
     local line = ns.KINDS[kind].line
     if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
         local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, line)
-        if ok and type(info) == "table" and readable(info.rank) and type(info.rank) == "number" and info.rank > 0 then
-            local cap = readable(info.maxRank) and tonumber(info.maxRank) or 0
+        local cap = ok and type(info) == "table" and readable(info.maxRank) and tonumber(info.maxRank) or 0
+        if ok and type(info) == "table" and readable(info.rank) and learned(info.rank, cap) then
             local more = readable(info.modifier) and tonumber(info.modifier) or 0
             return { rank = info.rank, cap = cap, skill = info.rank + more, name = readable(info.name) and info.name or nil }
         end
@@ -76,7 +83,7 @@ local function readSkill(kind)
         for i = 1, 6 do
             if slots[i] then
                 local name, _, rank, cap, _, _, id, more = GetProfessionInfo(slots[i])
-                if id == line and (tonumber(rank) or 0) > 0 then
+                if id == line and learned(tonumber(rank), tonumber(cap) or 0) then
                     return { rank = rank, cap = tonumber(cap) or 0, skill = rank + (tonumber(more) or 0), name = name }
                 end
             end
@@ -97,10 +104,32 @@ function ns.KindName(kind)
 end
 -- Does the character gather herbs or ore at all? Without either the module shows both, to look at.
 function ns.Gathers() return ns.Skill("herb") ~= nil or ns.Skill("ore") ~= nil end
--- Do the places of a kind count: switched on, and the character has the profession.
+-- Can the places of a kind count: the character has the profession, or none at all.
+function ns.KindThere(kind) return ns.Skill(kind) ~= nil or not ns.Gathers() end
+-- Do the places of a kind count: there, and picked. One kind always does: a pick that leaves nothing
+-- (both off, or the only one the character gathers) counts as no pick, so nothing of ours is ever empty by it.
+local OTHER = { herb = "ore", ore = "herb" }
 function ns.KindOn(kind)
-    if not ns.db or ns.db[kind] == false then return false end
-    return ns.Skill(kind) ~= nil or not ns.Gathers()
+    if not (ns.db and ns.KindThere(kind)) then return false end
+    local other = OTHER[kind]
+    return ns.db[kind] ~= false or not (ns.KindThere(other) and ns.db[other] ~= false)
+end
+-- A click on a kind: on or off, and the last one that goes off brings the other.
+function ns.ToggleKind(kind)
+    local other = OTHER[kind]
+    if not (ns.db and ns.KindThere(kind) and ns.KindThere(other)) then return end
+    local on, too = ns.KindOn(kind), ns.KindOn(other)
+    ns.db[other] = too or on
+    ns.SetPref(kind, not on)
+end
+-- The marks of a kind on the world map have a switch of their own: off there leaves the zones and loops alone.
+local ON_MAP = { herb = "mapHerb", ore = "mapOre" }
+function ns.MapKind(kind) return ns.KindOn(kind) and ns.db[ON_MAP[kind]] ~= false end
+function ns.ToggleMapKind(kind)
+    if not (ns.db and ns.KindThere(kind)) then return end
+    local on = ns.MapKind(kind)
+    if not on and not ns.KindOn(kind) then ns.db[kind] = true end
+    ns.SetPref(ON_MAP[kind], not on)
 end
 
 -- Nodes --------------------------------------------------------------------------------------------
@@ -220,20 +249,61 @@ function ns.Shows(node)
     if not (n and ns.db and ns.KindOn(n[2])) then return false end
     local band = ns.Band(node)
     if band == "high" then return ns.db.high == true end
-    if band == "never" then return ns.db.grey ~= false end
+    if band == "never" then return ns.GreyShows() end
     return true
 end
 -- Can the character gather it (or has no profession, and only looks).
 function ns.CanGather(node) return ns.Band(node) ~= "high" end
 
 -- What one place of a node counts for in a mode, 0 when nothing: also for a node that does not show,
--- since a loop has no stops at its places.
+-- since a loop has no stops at its places. "any" counts every place the same.
 function ns.Worth(node, mode)
     if not (ns.Shows(node) and ns.CanGather(node)) then return 0 end
+    if mode == "any" then return 1 end
     if mode == "gold" then return ns.Price(node) or 0 end
     if mode == "craft" then return ns.NodeNeed(node) and 1 or 0 end
-    if not ns.Gathers() then return 1 end
     return GIVES[ns.Band(node)] or 0
+end
+
+-- The nodes the character's loops pass, over all zones; kept per choice of kinds, since the loops never change.
+local passed = {}
+local function picked() return tostring(ns.KindOn("herb")) .. tostring(ns.KindOn("ore")) end
+local function onLoops()
+    local key = picked()
+    if not passed[key] then
+        local set = {}
+        for map, z in pairs(R.Zones()) do
+            for _, loop in ipairs(z[ns.Which(map)] or {}) do
+                for node in pairs(loop[4]) do set[node] = true end
+            end
+        end
+        passed[key] = set
+    end
+    return passed[key]
+end
+-- Do nodes that give no skill any more show: switched on, or nothing else grows for the character (every
+-- skill at its cap), since hiding them would then leave no zone at all.
+function ns.GreyShows()
+    if ns.db.grey ~= false then return true end
+    grows = grows or {}
+    local key = picked()
+    if grows[key] == nil then
+        grows[key] = false
+        for node in pairs(onLoops()) do
+            if GIVES[ns.Band(node)] then grows[key] = true; break end
+        end
+    end
+    return not grows[key]
+end
+-- What the zones are ranked by right now: the player's choice, or "any" (the number of places) while
+-- nothing counts in it. The choice is the account's, so a character without a profession, without
+-- anything needed or without prices would find an empty window.
+function ns.Mode()
+    local mode = ns.db.mode
+    for node in pairs(onLoops()) do
+        if ns.Worth(node, mode) > 0 then return mode end
+    end
+    return "any"
 end
 
 -- Where the player is ------------------------------------------------------------------------------
@@ -242,11 +312,15 @@ function ns.MapName(map)
     local info = map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
     return info and info.name or L.ZONE_UNKNOWN
 end
--- The levels of a zone, or nil when the game names none.
+-- The levels of a zone: the game's when it names them (WoW Forever gives 0 for every zone), else those of
+-- our data; nil for a city.
 function ns.MapLevels(map)
-    if not (C_Map and C_Map.GetMapLevels) then return nil end
-    local ok, lo, hi = pcall(C_Map.GetMapLevels, map)
-    if ok and type(lo) == "number" and type(hi) == "number" and hi > 0 then return lo, hi end
+    if C_Map and C_Map.GetMapLevels then
+        local ok, lo, hi = pcall(C_Map.GetMapLevels, map)
+        if ok and type(lo) == "number" and type(hi) == "number" and hi > 0 then return lo, hi end
+    end
+    local own = (R.Zone(map) or {}).levels
+    if own then return own[1], own[2] end
 end
 -- A map of the game's as a zone of ours: itself, or the zone a city or a cave lies in.
 function ns.ZoneOf(map)
@@ -619,7 +693,7 @@ end
 -- Lead along the best loop: of the zone the player is in when it has one, else the best zone's.
 function ns.LeadBest()
     local here = ns.Here()
-    local rows = ns.ZoneRows(ns.db.mode)
+    local rows = ns.ZoneRows(ns.Mode())
     local pick = rows[1]
     for _, r in ipairs(rows) do if r.map == here then pick = r end end
     return pick and ns.StartLoop(pick.map, pick.which, pick.loop) or false

@@ -2569,7 +2569,7 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
 local gaData = dofile("tools/preview/gathering.lua")
 local function gaSpec(t)
     t = t or {}
-    t.level, t.map, t.levels = t.level or 37, t.map or 1417, gaData.levels
+    t.level, t.map = t.level or 37, t.map or 1417
     if t.herb == nil then t.herb = { 187, 225 } end
     if t.ore == nil then t.ore = { 142, 150 } end
     t.prices = t.prices or gaData.prices
@@ -2605,6 +2605,9 @@ S.gathering = {
     gold = gaScene("go", nil, function(ns) ns.SetPref("mode", "gold") end),
     craft = gaScene("go", { needs = { [3356] = 20, [2772] = 40, [3821] = 10 } }, function(ns) ns.SetPref("mode", "craft") end),
     none = gaScene("go", { herb = false, ore = false }),
+    -- nothing to rank by: a character without a profession, and nothing needed
+    nonecraft = gaScene("go", { herb = false, ore = false, prices = {} }, function(ns) ns.SetPref("mode", "craft") end),
+    nocraft = gaScene("go", nil, function(ns) ns.SetPref("mode", "craft") end),
     lead = gaScene("go", nil, function(ns) ns.Lead() end),
     -- the panel that leads round a loop
     next = { spec = gaSpec(), crop = "GulliGatheringNext", margin = 12, before = gaNames, open = function(ns, W)
