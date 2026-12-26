@@ -26,6 +26,15 @@ class Targets(unittest.TestCase):
         self.assertEqual(U.route("XP-v1.2.0", CONFIG), "toolkit")
         self.assertEqual(U.route("all", CONFIG), "all")
 
+    def test_a_module_on_its_way_out_goes_to_the_toolkit_until_it_has_a_project(self):
+        def config(**project):
+            return dict(CONFIG, separate={"Gathering": dict(project, toolkit=True)})
+        self.assertEqual(U.targets("Gathering-v1.2.0", config(id=None)), ["toolkit"])
+        self.assertEqual(U.targets("Gathering-v1.2.0", config(id=5)), ["Gathering"])
+        groups = {"Gathering": {"tag_name": "Gathering-v1.2.0", "published_at": "2026-12-27T10:00:00Z"}}
+        self.assertEqual(U.changed_groups(groups, config(id=5)["separate"], None), ["Gathering"])
+        self.assertEqual(U.changed_groups(groups, {"Gathering": {"id": 5}}, None), [])
+
     def test_toolkit_uploads_the_toolkit(self):
         self.assertEqual(U.targets("toolkit", CONFIG), ["toolkit"])
         self.assertEqual(U.route("toolkit", CONFIG), "toolkit")
@@ -53,7 +62,7 @@ class Targets(unittest.TestCase):
     def test_the_real_config_reads_and_has_the_separate_projects(self):
         with open(U.CONFIG) as f:
             config = json.load(f)
-        self.assertEqual(sorted(config["separate"]), ["BuffAdvisor", "CraftProfit", "CraftsmansWrit", "Crates", "DungeonPrep", "GatheringGround", "GroupBuffs", "MyBisList", "SimpleMacros", "Treasury", "VendorFlip", "WorthIt"])
+        self.assertEqual(sorted(config["separate"]), ["BuffAdvisor", "CraftProfit", "CraftsmansWrit", "Crates", "DungeonPrep", "Gathering", "GatheringGround", "GroupBuffs", "MyBisList", "SimpleMacros", "Treasury", "VendorFlip", "WorthIt"])
         for name in config["separate"]:
             self.assertTrue(os.path.isdir("Gulli-" + name) or name in U.B.DATA_GROUPS, name)
 
@@ -154,6 +163,10 @@ class Upload(unittest.TestCase):
         m = U.metadata("Gulli-Crates 1.0.0", "notes", 2, "gulli-toolkit", ["auctionator"])
         self.assertEqual([p["slug"] for p in m["relations"]["projects"]], ["gulli-toolkit", "auctionator"])
 
+    def test_metadata_names_what_a_project_cannot_do_without(self):
+        m = U.metadata("Gulli-GatheringGround 1.0.0", "notes", 2, None, [], ["gulli-gathering"])
+        self.assertEqual(m["relations"]["projects"], [{"slug": "gulli-gathering", "type": "requiredDependency"}])
+
     def test_multipart_holds_the_metadata_and_the_file(self):
         body, ctype = U.multipart({"metadata": "{}"}, "a.zip", b"ZIPDATA")
         self.assertTrue(ctype.startswith("multipart/form-data; boundary="))
@@ -175,12 +188,16 @@ class Upload(unittest.TestCase):
         try:
             groups = {"Core": rel("Core-v1.0.0"), "XP": rel("XP-v1.0.0"), "CraftProfit": rel("CraftProfit-v1.0.0")}
             data, lines = U.toolkit_zip(groups, CONFIG["separate"], None)
+            # A module on its way out stays in until its own page is approved.
+            leaving, _ = U.toolkit_zip(groups, {"CraftProfit": {"id": None}, "XP": {"id": 5, "toolkit": True}}, None)
         finally:
             U.B.zip_of = real
         names = zipfile.ZipFile(io.BytesIO(data)).namelist()
         self.assertIn("Gulli-XP/Gulli-XP.toc", names)
         self.assertFalse(any(n.startswith("Gulli-CraftProfit/") for n in names))
         self.assertEqual(lines, ["- Gulli-Toolkit 1.0.0", "- Gulli-XP 1.0.0"])
+        names = zipfile.ZipFile(io.BytesIO(leaving)).namelist()
+        self.assertEqual(names, ["Gulli-Toolkit/Gulli-Toolkit.toc", "Gulli-XP/Gulli-XP.toc"])
 
 
 class Retries(unittest.TestCase):

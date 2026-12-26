@@ -5,6 +5,8 @@
 The projects are in tools/curseforge/projects.json. A module in "separate" has its own
 CurseForge project and gets its own release zip. Every other folder (the core and the small
 modules) ships in the "toolkit" project as one zip, rebuilt from the newest release of each.
+A module that moves out of the toolkit has "toolkit": true until CurseForge approved its own
+project: it stays in the toolkit's zip meanwhile, so nobody loses it before the new page is there.
 Each project gets at most one file an hour (owner's request of 2026-12-16): after a release,
 Release starts CurseForge, which waits until an hour has passed since that project's last upload
 (`--wait`; a newer release of the same project cancels the wait, see curseforge.yml) and then
@@ -41,12 +43,21 @@ def targets(tag, config):
     m = B.TAG.match(tag or "")
     if not m:
         raise SystemExit("%r is not a release tag" % tag)
-    return [m.group(1)] if m.group(1) in sep else ["toolkit"]
+    group = m.group(1)
+    if group not in sep or (sep[group].get("toolkit") and not sep[group].get("id")):
+        return ["toolkit"]
+    return [group]
+
+
+def outside(separate):
+    """The tag groups the toolkit's zip leaves out: all but those still on their way out of it."""
+    return {g for g, project in separate.items() if not project.get("toolkit")}
 
 
 def changed_groups(groups, separate, since):
     """The toolkit's tag groups whose newest release came out after `since` (ISO time or None)."""
-    return sorted((g for g, r in groups.items() if g not in separate and (since is None or (r.get("published_at") or "") > since)),
+    out = outside(separate)
+    return sorted((g for g, r in groups.items() if g not in out and (since is None or (r.get("published_at") or "") > since)),
                   key=lambda g: (g != "Core", g))
 
 
@@ -149,12 +160,13 @@ def pick_version(versions, name, fixed=None):
     return hits[0]["id"]
 
 
-def metadata(display, changelog, version_id, toolkit_slug=None, optional=()):
+def metadata(display, changelog, version_id, toolkit_slug=None, optional=(), required=()):
     meta = {"changelog": changelog, "changelogType": "markdown", "displayName": display,
             "gameVersions": [version_id], "releaseType": "release"}
-    slugs = ([toolkit_slug] if toolkit_slug else []) + list(optional)
-    if slugs:
-        meta["relations"] = {"projects": [{"slug": s, "type": "optionalDependency"} for s in slugs]}
+    links = [(s, "requiredDependency") for s in required]
+    links += [(s, "optionalDependency") for s in ([toolkit_slug] if toolkit_slug else []) + list(optional)]
+    if links:
+        meta["relations"] = {"projects": [{"slug": s, "type": kind} for s, kind in links]}
     return meta
 
 
@@ -183,10 +195,10 @@ def cf(path, token, data=None, ctype=None):
 
 def toolkit_zip(groups, separate, token):
     """One zip of the core and every module without its own project, and the lines of versions."""
-    buf, lines = io.BytesIO(), []
+    buf, lines, out_of_it = io.BytesIO(), [], outside(separate)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
         for group in sorted(groups, key=lambda g: (g != "Core", g.lower())):
-            if group in separate:
+            if group in out_of_it:
                 continue
             rel = groups[group]
             name, raw = B.zip_of(rel, token)
@@ -204,7 +216,7 @@ def toolkit_zip(groups, separate, token):
 
 
 def separate_folders(separate):
-    return {B.folder_of(g) for g in separate}
+    return {B.folder_of(g) for g in outside(separate)}
 
 
 def uploadable(wanted, config):
@@ -273,7 +285,7 @@ def main(repo, tag):
             ver = B.TAG.match(rel["tag_name"]).group(2)
             body = rel.get("body") or "Gulli-%s %s" % (t, ver)
             meta = metadata("Gulli-%s %s" % (t, ver), body, version_id, config["toolkit"].get("slug"),
-                            config["separate"][t].get("optional", []))
+                            config["separate"][t].get("optional", []), config["separate"][t].get("required", []))
         payload, ctype = multipart({"metadata": json.dumps(meta)}, file_name, data)
         res = cf("/api/projects/%s/upload-file" % pid, cf_token, payload, ctype)
         print("Uploaded %s to project %s as file %s (%s)" % (file_name, pid, res.get("id"), meta["displayName"]))
