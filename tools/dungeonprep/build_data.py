@@ -105,8 +105,9 @@ WINGS = {
 WING_QUESTS = {
     "UBRS": [7761, 84377, 97883],  # Blackhand's Command, End of the Dark Horde (Rend and Drakkisath)
     "DME": [5526, 5527],  # Shards of the Felvine, A Reliquary of Purity: Alzzin the Wildshaper
-    # The library of Dire Maul West: the compendiums, Quel'Serrar and the warlock's Dreadsteed.
-    "DMW": [7507, 7508, 7581, 7631, 84555],
+    # The library of Dire Maul West: the compendiums, Quel'Serrar, the armorsmith's Enchanted
+    # Thorium plans and the warlock's Dreadsteed.
+    "DMW": [7507, 7508, 7581, 7631, 7649, 7650, 7651, 84555],
     "STRATU": [5463, 8945],  # Menethil's Gift, Dead Man's Plea: the Scourge side
 }
 
@@ -170,6 +171,10 @@ WORDS = {
     "DALARAN": ["City of Dalaran"], "DROWNED": ["Drowned City"], "KROLDOK": ["Krol'dok Stronghold"],
     "ALCAZ": ["Alcaz Prison"], "BLACKMAW": ["Blackmaw Hold"], "SHAPERS": ["Shaper's Terrace"],
 }
+
+# Marked repeatable in QuestieDB's base data, though its own classic corrections (which
+# questie.load_forever does not read) say once: Enchanted Thorium Platemail: Volume III.
+ONCE = {7651}
 
 # Each dungeon's file in AllTheThings' `.contrib/.db/forever/dungeons & raids/`.
 ATT_FILES = {
@@ -673,7 +678,7 @@ def main(root, att_root=None, gdq_root=None):
         level = q.get(Q_LEVEL)
         if not level:
             continue
-        if (q.get(Q_SPECIAL) or 0) & REPEATABLE or exchange(q):
+        if ((q.get(Q_SPECIAL) or 0) & REPEATABLE and qid not in ONCE) or exchange(q):
             dropped.append(qid)
             continue
         keys = set()
