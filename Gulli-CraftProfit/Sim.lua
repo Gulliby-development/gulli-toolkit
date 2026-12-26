@@ -223,7 +223,9 @@ function ns.SimChanged()
     if not ns.sim or not ns.db then return out end
     local mine, sim = ns.Prefs(ns.db.prefs), ns.Prefs(ns.sim.prefs)
     for k in pairs(ns.DEFAULTS) do
-        if not OWN[k] and not ns.SIM_IGNORED[k] and mine[k] ~= sim[k] then out[#out + 1] = k end
+        -- the craft bar and the game's profession window are the player's own in the simulation too
+        local own = OWN[k] or ns.BAR_KEYS[k] or ns.WIN_KEYS[k]
+        if not own and not ns.SIM_IGNORED[k] and mine[k] ~= sim[k] then out[#out + 1] = k end
     end
     table.sort(out)
     return out

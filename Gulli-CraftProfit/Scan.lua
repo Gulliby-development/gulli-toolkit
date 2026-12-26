@@ -156,6 +156,8 @@ function ns.CheckNames()
         ns.FixNames(ns.view)
         if ns.Busy and ns.Busy() then ns.nameLate = true end -- a result still being built has the old names
         if ns.Refresh then ns.Refresh() end
+        -- what these items sell for was not known either
+        if ns.WindowDirty then ns.WindowDirty() end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0.2, redraw) else redraw() end
 end
@@ -636,9 +638,10 @@ end
 
 -- Units of an item on this account's other characters, from Gulli Chores (read only), and the
 -- character with the most.
+local altChars -- the characters read once for many items (ns.WindowState)
 function ns.AltCount(id)
     local n, who, most = 0, nil, 0
-    for _, c in ipairs(ns.Skin.AccountChars()) do
+    for _, c in ipairs(altChars or ns.Skin.AccountChars()) do
         if not c.me then
             local k = (tonumber(c.items[id]) or 0) + (tonumber(c.bank[id]) or 0)
             n = n + k
@@ -1162,7 +1165,8 @@ function ns.WindowState(name, tick)
     local prof = ns.char.profs[name]
     local state = { name = name, skill = prof.skill or 0, cap = prof.cap or 0, items = {}, recipes = {},
                     now = time and time() or nil, enchanter = ns.Enchanter() or nil }
-    local function add(rid, rec, other)
+    local chars = ns.Skin.AccountChars()
+    local function fill(rid, rec, other)
         state.recipes[rid] = { name = rec.name or tostring(rid), skill = not other and ns.RecipeSkill(rid, rec) or nil,
                                r = rec.r or {}, out = rec.out, count = rec.count, learned = rec.learned, other = other,
                                tools = rec.tools or (ns.db.tools and ns.db.tools[rid]) or nil,
@@ -1172,21 +1176,37 @@ function ns.WindowState(name, tick)
         for _, id in ipairs(state.recipes[rid].tools or {}) do itemFor(state, id) end
         if rec.out then itemFor(state, rec.out) end
     end
-    local need = {}
-    for rid, rec in pairs(prof.recipes) do
-        if belongs(rid, name) then
-            ns.Real(add, rid, rec)
+    local function add(...)
+        altChars = chars
+        local ok, err = pcall(ns.Real, fill, ...)
+        altChars = nil
+        if not ok then error(err, 0) end
+    end
+    -- the ids first: a scan between two frames may change the saved recipes
+    local function ids(recipes)
+        local out = {}
+        for rid in pairs(recipes or {}) do out[#out + 1] = rid end
+        return out
+    end
+    local need, others = {}, {}
+    for other, p in pairs(ns.char.profs) do
+        if other ~= name and not empty(p) and owned(other) ~= false then others[#others + 1] = other end
+    end
+    for _, rid in ipairs(ids(prof.recipes)) do
+        local rec = prof.recipes[rid]
+        if rec and belongs(rid, name) then
+            add(rid, rec)
             for id in pairs(rec.r or {}) do need[id] = true end
         end
         tick()
     end
-    for other, p in pairs(ns.char.profs) do
-        if other ~= name and not empty(p) and owned(other) ~= false then
-            for rid, rec in pairs(p.recipes or {}) do
-                if rec.learned and rec.out and need[rec.out] and not state.recipes[rid] and belongs(rid, other) then
-                    ns.Real(add, rid, rec, other)
-                    tick()
-                end
+    for _, other in ipairs(others) do
+        local recipes = (ns.char.profs[other] or {}).recipes or {}
+        for _, rid in ipairs(ids(recipes)) do
+            local rec = recipes[rid]
+            if rec and rec.learned and rec.out and need[rec.out] and not state.recipes[rid] and belongs(rid, other) then
+                add(rid, rec, other)
+                tick()
             end
         end
     end
@@ -2315,6 +2335,8 @@ local function onEvent(self, event, a1, a2, a3)
     if event == "TRAINER_SHOW" then learnTrainer(); return end
     if event == "TRADE_SKILL_CLOSE" then
         ns.profOpen, ns.pendingRecipe, ns.helperOpen = false, nil, nil
+        -- the next window may be another player's: its rows never start with our figures
+        if ns.WindowForget then ns.WindowForget() end
         -- the window closed between two crafts: the next one may still start (the game goes on
         -- with its batch, or closed the window at the last craft), so the batch waits a moment
         -- for it before it ends; a cast that runs goes on and tells

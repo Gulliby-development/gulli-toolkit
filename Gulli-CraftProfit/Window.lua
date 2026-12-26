@@ -11,6 +11,7 @@ local L = ns.L
 -- of the window each one is about.
 ns.WIN_KEYS = { winList = "list", winBlock = "block" }
 ns.WIN_WAIT = 0.2 -- seconds: a burst of changes counts once
+ns.WIN_BATCH = 2 -- the same while a batch of crafts runs: every craft changes the bags
 local JOB = "craftProfitWindow"
 
 -- ---------- other addons that show the same ----------
@@ -171,7 +172,17 @@ function ns.WindowCalc()
         figures, figuresOf = out, name
         ns.WindowDraw()
         if again then again = nil; ns.WindowDirty() end
-    end, function() again = nil end)
+    end, function()
+        if again then again = nil; ns.WindowDirty() end
+    end)
+end
+
+-- The game's window closed: nothing of it is kept for the next one.
+function ns.WindowForget()
+    ns.Skin.JobCancel(JOB)
+    figures, figuresOf, again = {}, nil, nil
+    ns.WindowDraw()
+    ns.WindowDirty() -- a switch between two professions may say "closed" after "open"
 end
 
 -- Something the figures depend on changed: bags, prices, a scan, a setting. Costs nothing while
@@ -179,7 +190,8 @@ end
 function ns.WindowDirty()
     if waiting or not ns.WindowVisible or not ns.WindowVisible() then return end
     waiting = true
-    C_Timer.After(ns.WIN_WAIT, function()
+    local batch = ns.run and ns.run.state == "run" -- the batch of Bar.lua
+    C_Timer.After(batch and ns.WIN_BATCH or ns.WIN_WAIT, function()
         waiting = nil
         ns.WindowCalc()
     end)

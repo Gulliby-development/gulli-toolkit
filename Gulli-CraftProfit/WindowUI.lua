@@ -222,6 +222,8 @@ local function attach()
     if form and not forms[form] and type(form.Init) == "function" then
         forms[form] = true
         hooksecurefunc(form, "Init", drawSoon)
+        -- the description comes later than the recipe and moves the reagents down
+        if type(form.UpdateRecipeDescription) == "function" then hooksecurefunc(form, "UpdateRecipeDescription", drawSoon) end
     end
     return box, form
 end

@@ -4932,7 +4932,7 @@ local function profWindow(n, ids, chosen)
     local form = region({ w = 360, h = 500, top = 900 })
     form.Reagents = region({ bottom = 700 })
     form.OptionalReagents = region({ shown = false, bottom = 500 })
-    form.Init = function() end
+    form.Init, form.UpdateRecipeDescription = function() end, function() end
     form.GetRecipeInfo = function() return form.chosen and { recipeID = form.chosen } or nil end
     form.chosen = chosen
     local page = region({})
@@ -5111,12 +5111,56 @@ test("the game's window: a reagent nobody has a price for says so and shows no p
     local real = n.VendorPrice
     n.VendorPrice = function(id, ...) if id ~= 3 then return real(id, ...) end end
     n.WindowDirty(); W.RunTimers()
-    if n.WindowFigure(102).noprice then
-        eq(w.text(1), nil)
-        local left, right = n.WindowFacts(102)
-        eq(#left, 1); eq(left[1][2], n.L.WIN_NOT_SOLD); eq(right[1][1], n.L.WIN_SKILL)
-        assert(w.block())
-    else error("the dye still has a price") end
+    eq(n.WindowFigure(102).noprice, true)
+    eq(w.text(1), nil)
+    local left, right = n.WindowFacts(102)
+    eq(#left, 1); eq(left[1][2], n.L.WIN_NOT_SOLD); eq(right[1][1], n.L.WIN_SKILL)
+    assert(w.block())
+    closeProfWindow()
+end)
+
+test("the game's window: an item the client loads late gets its figures when it comes", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, 101)
+    local right = w.text(1)
+    local n2 = game()
+    for _, it in pairs(W.items) do it.pending = true end
+    w = profWindow(n2, { 101 }, 101)
+    local cold = n2.WindowFigure(101).value
+    for _, it in pairs(W.items) do it.pending = nil end
+    W.Fire("GET_ITEM_INFO_RECEIVED", 2, true); W.RunTimers(); W.RunTimers()
+    assert(n2.WindowFigure(101).value ~= cold, "what it sells for came with the item")
+    eq(w.text(1), right)
+    closeProfWindow()
+end)
+
+test("the game's window: a description that comes late moves the block down with the reagents", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, 101)
+    w.form.Reagents.GetBottom = function() return 460 end
+    w.form.UpdateRecipeDescription(w.form); W.RunTimers()
+    eq(w.block(), nil, "no room is left under them now")
+    closeProfWindow()
+end)
+
+test("the game's window: a closed one keeps no figures for the next, and a batch counts less often", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, 101)
+    assert(w.text(1))
+    C_TradeSkillUI.IsTradeSkillLinked = function() return true end
+    W.Fire("TRADE_SKILL_CLOSE")
+    eq(n.WindowFigure(101), nil); eq(w.text(1), nil, "another player's window never starts with ours")
+    C_TradeSkillUI.IsTradeSkillLinked = function() return false end
+    W.RunTimers()
+    n.WindowDirty(); W.RunTimers()
+    assert(w.text(1))
+    local waits, after = {}, C_Timer.After
+    C_Timer.After = function(s, fn) waits[#waits + 1] = s; return after(s, fn) end
+    n.run = { state = "run" }
+    n.WindowDirty()
+    eq(waits[1], n.WIN_BATCH)
+    n.run, C_Timer.After = nil, after
+    W.RunTimers()
     closeProfWindow()
 end)
 
@@ -5130,6 +5174,8 @@ test("the game's window: a simulation changes nothing there, and its settings ar
     assert(n.sim, "it runs")
     n.SetPref("winList", false)
     eq(n.db.prefs.winList, "off"); eq(n.WindowOn("winList"), false)
+    n.SetPref("barHide", false)
+    eq(#n.SimChanged(), 0, "the player's own switches are no change of the simulation")
     n.SetPref("winList", true)
     n.WindowDirty(); W.RunTimers()
     assert(n.sim, "the simulation goes on")
