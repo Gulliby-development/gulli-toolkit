@@ -1515,7 +1515,11 @@ test("every switch in the column rebuilds the plan", function()
     n.Toggle(); n.Calculate()
     for key, c in pairs(n.ui.checks) do
         -- a setting of the buying itself (n.NO_PLAN) changes at once and plans nothing
-        local function cur() if n.NO_PLAN[key] then return n.Prefs(n.db.prefs)[key] end return n.view.prefs[key] end
+        local function cur()
+            if n.WIN_KEYS[key] then return n.WindowOn(key) end
+            if n.NO_PLAN[key] then return n.Prefs(n.db.prefs)[key] end
+            return n.view.prefs[key]
+        end
         local before, plan = cur(), n.view.plan
         W.Click(c)
         eq(cur(), not before, key)
@@ -4894,6 +4898,262 @@ test("Use again shows at once, also while the calculation it starts still runs o
     eq(n.db.skip[rid], true, "the button adds it, as its text said")
     n.ui.skipEdit:SetText("")
     n.Tab(1)
+end)
+
+-- ---------- the figures in the game's profession window ----------
+
+-- A region of the game's window with real sizes: x, y from the top left, up is the bigger number.
+local function region(o)
+    local f = W.stub()
+    rawset(f, "_shown", o.shown ~= false)
+    f.w, f.h = o.w or 100, o.h or 20
+    f.GetWidth = function() return f.w end
+    f.SetWidth = function(_, w) f.w = w end
+    f.GetHeight = function() return f.h end
+    f.GetLeft = function() return o.left end
+    f.GetTop = function() return o.top end
+    f.GetBottom = function() return o.bottom end
+    f.GetStringWidth = function() return o.text or 0 end
+    return f
+end
+
+-- The game's window on the screen with a row per recipe id, `chosen` the recipe on its page.
+local function profWindow(n, ids, chosen)
+    local rows, nodes, cb = {}, {}, nil
+    for i, id in ipairs(ids) do
+        local row = region({ w = 260, left = 100 })
+        row.Label = region({ w = 230, left = 125 })
+        row.Count = region({ text = 14 })
+        row.LockedIcon = region({ shown = false })
+        rows[i] = row
+        nodes[i] = { GetData = function() return id and { recipeInfo = { recipeID = id } } or { categoryInfo = {} } end }
+    end
+    local box = { ForEachFrame = function(_, fn) for i, row in ipairs(rows) do fn(row, nodes[i]) end end }
+    local form = region({ w = 360, h = 500, top = 900 })
+    form.Reagents = region({ bottom = 700 })
+    form.OptionalReagents = region({ shown = false, bottom = 500 })
+    form.Init = function() end
+    form.GetRecipeInfo = function() return form.chosen and { recipeID = form.chosen } or nil end
+    form.chosen = chosen
+    local page = region({})
+    page.RecipeList, page.SchematicForm = { ScrollBox = box }, form
+    ProfessionsFrame = region({})
+    ProfessionsFrame.CraftingPage = page
+    ScrollUtil = { AddInitializedFrameCallback = function(_, fn) cb = fn end }
+    hooksecurefunc = function(t, k, fn)
+        if type(t) ~= "table" then return end
+        local was = t[k]
+        t[k] = function(...) was(...); fn(...) end
+    end
+    n.WindowDirty(); W.RunTimers()
+    return { rows = rows, form = form, frame = ProfessionsFrame, page = page,
+             fill = function(i) rows[i].Label.w = 230; cb(nil, rows[i], nodes[i]) end,
+             text = function(i) local t = n.WindowParts(rows[i]); return t and t:IsShown() and t:GetText() or nil end,
+             block = function() local _, b = n.WindowParts(rows[1]); return b and b:IsShown() and b or nil end }
+end
+local function closeProfWindow() ProfessionsFrame, ScrollUtil = nil, nil end
+
+local function loadedAddons(...)
+    local set = {}
+    for _, k in ipairs({ ... }) do set[k] = true end
+    C_AddOns = { IsAddOnLoaded = function(k) return set[k] == true end }
+end
+
+test("the game's window: each recipe's profit in the list, cost, profit and ROI of the chosen one", function()
+    local n = game()
+    local w = profWindow(n, { 101, false, 102, 104 }, 101)
+    -- a bolt: four own silk cloths count at what selling them would bring
+    local f = n.WindowFigure(101)
+    local P = n.Prefs(n.db.prefs)
+    local st = n.WindowState("Tailoring", function() end)
+    eq(math.floor(f.cost + 0.5), math.floor(4 * n.SellValue(st, P, 1, 0) + 0.5))
+    eq(f.profit, f.value - f.cost)
+    eq(w.text(1), n.Brief(f.profit, true)); assert(w.text(1):find("+", 1, true), "a gain has its sign")
+    eq(w.text(2), nil, "a category head has no profit")
+    assert(w.text(3), "a recipe further down has one too")
+    assert(w.text(4):find("-", 1, true), "a recipe not learned yet has one, a loss with its sign")
+    local left, right = n.WindowFacts(101)
+    eq(left[1][1], n.L.WIN_COST); eq(left[2][2], n.Money(f.profit, true)); eq(left[2][3], "good")
+    eq(left[3][2], "+" .. math.floor(f.profit / f.cost * 100 + 0.5) .. "%")
+    eq(right[1][2], n.L.HOW_ah); eq(right[2][1], n.L.WIN_SKILL)
+    eq(right[3][1], n.L.WIN_CAN); eq(right[3][2], "50", "200 cloths make 50 bolts")
+    assert(w.block(), "the block shows under the reagents")
+    local bad = n.WindowFacts(104)
+    eq(bad[2][3], "bad"); assert(bad[3][2]:find("-", 1, true), "a loss has a negative ROI")
+    closeProfWindow()
+end)
+
+test("the game's window: the name keeps clear of the profit, and a row filled anew is drawn again", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, nil)
+    -- 260 wide, the name from 25, the count 14, our text 0 wide in the fake, 4 at the right, 6 between
+    eq(w.rows[1].Label.w, 260 - 25 - 14 - 4 - 6)
+    w.fill(1)
+    eq(w.rows[1].Label.w, 260 - 25 - 14 - 4 - 6)
+    rawset(w.rows[1].LockedIcon, "_shown", true)
+    w.fill(1)
+    eq(w.rows[1].Label.w, 260 - 25 - 14 - 4 - 6 - 17, "the game's lock keeps its place")
+    n.SetWindowPref("winList", false); W.RunTimers()
+    eq(w.text(1), nil); eq(w.rows[1].Label.w, 230, "the name has the game's width again")
+    eq(w.block(), nil, "no recipe is chosen")
+    closeProfWindow()
+end)
+
+test("the game's window: the block goes under the reagents, gets small, and leaves when there is no room", function()
+    local n = game()
+    eq(n.WindowPlace(500, 200, false), 210)
+    eq(n.WindowPlace(500, 200, true), 500 - 52 - 64, "another addon writes there: ours goes to the bottom")
+    local y, short = n.WindowPlace(500, 400, false)
+    eq(y, 410); eq(short, true)
+    eq(n.WindowPlace(500, 430, false), nil)
+    local w = profWindow(n, { 101 }, 101)
+    assert(w.block())
+    w.form.Reagents.GetBottom = function() return 460 end
+    w.form.Init(w.form); W.RunTimers()
+    eq(w.block(), nil)
+    closeProfWindow()
+end)
+
+test("the game's window: off by itself while another addon shows the same, the player's choice wins", function()
+    local n = game()
+    loadedAddons()
+    eq(n.WindowOn("winList"), true); eq(n.WindowOn("winBlock"), true)
+    loadedAddons("Arbitrage")
+    local on, why = n.WindowOn("winList")
+    eq(on, false); eq(why, n.L.WIN_OTHER:format("Arbitrage")); eq(n.WindowOn("winBlock"), true, "it shows no block")
+    ARBITRAGE_CONFIG = { showCraftingWindowProfits = false }
+    eq(n.WindowOn("winList"), true, "its own switch is off")
+    ARBITRAGE_CONFIG = "broken"
+    eq(n.WindowOn("winList"), false, "a save we cannot read counts as on")
+    n.SetWindowPref("winList", true)
+    eq(n.WindowOn("winList"), true); eq(n.db.prefs.winList, "on")
+    loadedAddons()
+    n.SetWindowPref("winList", false)
+    eq(n.WindowOn("winList"), false)
+    n.db.prefs.winList = { 5 }
+    eq(n.WindowOn("winList"), true, "a broken save is the default")
+    ARBITRAGE_CONFIG = nil
+    -- every row of the table says yes without its saves, and none raises an error
+    for _, o in ipairs(n.WIN_OTHERS) do
+        loadedAddons(o[1])
+        for key, part in pairs(n.WIN_KEYS) do eq(n.WindowOn(key), not o[part], o[1] .. " " .. part) end
+    end
+    C_AddOns = nil
+end)
+
+test("the game's window: Auctionator keeps the block, unless its own profit line is off", function()
+    local n = game()
+    loadedAddons("Auctionator")
+    eq(n.WindowOn("winBlock"), false); eq(n.WindowOn("winList"), true)
+    local shown = { a = true, b = false }
+    Auctionator.Config = { Options = { CRAFTING_INFO_SHOW = "a", CRAFTING_INFO_SHOW_PROFIT = "b" }, Get = function(k) return shown[k] end }
+    eq(n.WindowOn("winBlock"), true)
+    shown.b = true
+    eq(n.WindowOn("winBlock"), false)
+    Auctionator.Config.Get = function() error("changed") end
+    eq(n.WindowOn("winBlock"), false)
+    C_AddOns = nil
+end)
+
+test("the game's window: EllesmereUI's own rows get the short text left of its column", function()
+    local n = game()
+    loadedAddons("EllesmereUIBlizzardSkin", "TradeCraft")
+    EllesmereUI, EllesmereUIDB = {}, {}
+    eq(n.WindowRestyled(), true); eq(n.WindowOn("winList"), true, "TradeCraft leaves those rows alone")
+    local w = profWindow(n, { 101 }, nil)
+    eq(w.rows[1].Label.w, 260 - 25 - 14 - 54 - 6)
+    eq(w.text(1), "+" .. n.Short(n.WindowFigure(101).profit))
+    EllesmereUIDB.professionTabs = false
+    eq(n.WindowRestyled(), false)
+    EllesmereUIDB.professionTabs = nil
+    EllesmereUI.PadGamepadUI = function() return true end
+    eq(n.WindowRestyled(), false)
+    EllesmereUI, EllesmereUIDB, C_AddOns = nil, nil, nil
+    closeProfWindow()
+end)
+
+test("the game's window: nothing without prices, and the choice is kept", function()
+    local n = game({ auctionator = false })
+    n.db.prefs.winList = "on"
+    local w = profWindow(n, { 101 }, 101)
+    eq(w.text(1), nil); eq(w.block(), nil); eq(n.WindowFigure(101), nil)
+    local on, why = n.WindowOn("winList")
+    eq(on, false); eq(why, n.L.WIN_NO_PRICES); eq(n.db.prefs.winList, "on")
+    closeProfWindow()
+end)
+
+test("the game's window: another player's window, a closed one and an item nobody buys", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, 101)
+    assert(w.text(1))
+    C_TradeSkillUI.IsTradeSkillLinked = function() return true end
+    n.WindowDirty(); W.RunTimers()
+    eq(w.text(1), nil, "a trade link is not ours"); eq(w.block(), nil)
+    C_TradeSkillUI.IsTradeSkillLinked = function() return false end
+    W.items[2].ah, W.items[2].sell = nil, 0
+    n.WindowDirty(); W.RunTimers()
+    eq(w.text(1), nil, "no price: no profit")
+    local left, right = n.WindowFacts(101)
+    eq(#left, 1, "only what it costs"); eq(right[1][2], n.L.WIN_NOT_SOLD)
+    w.frame:Hide()
+    local timers = #W.timers
+    n.WindowDirty()
+    eq(#W.timers, timers, "a closed window costs nothing")
+    closeProfWindow()
+end)
+
+test("the game's window: a reagent nobody has a price for says so and shows no profit", function()
+    local n = game()
+    local w = profWindow(n, { 102 }, 102)
+    assert(w.text(1))
+    -- the dye has no price anywhere now, and none is in the bags
+    n.db.vendor, n.char.vendor = {}, {}
+    local real = n.VendorPrice
+    n.VendorPrice = function(id, ...) if id ~= 3 then return real(id, ...) end end
+    n.WindowDirty(); W.RunTimers()
+    if n.WindowFigure(102).noprice then
+        eq(w.text(1), nil)
+        local left, right = n.WindowFacts(102)
+        eq(#left, 1); eq(left[1][2], n.L.WIN_NOT_SOLD); eq(right[1][1], n.L.WIN_SKILL)
+        assert(w.block())
+    else error("the dye still has a price") end
+    closeProfWindow()
+end)
+
+test("the game's window: a simulation changes nothing there, and its settings are the player's own", function()
+    local n = game()
+    local w = profWindow(n, { 101 }, 101)
+    local text, cost = w.text(1), n.WindowFigure(101).cost
+    n.Toggle()
+    n.SimOpen()
+    n.SimSet({ line = 197, from = 1, to = 50, empty = true })
+    assert(n.sim, "it runs")
+    n.SetPref("winList", false)
+    eq(n.db.prefs.winList, "off"); eq(n.WindowOn("winList"), false)
+    n.SetPref("winList", true)
+    n.WindowDirty(); W.RunTimers()
+    assert(n.sim, "the simulation goes on")
+    eq(w.text(1), text); eq(n.WindowFigure(101).cost, cost, "own reagents still count")
+    n.SimStop()
+    closeProfWindow()
+end)
+
+test("the game's window: the figures are a job, and a change meanwhile counts once it is done", function()
+    local n = game()
+    profWindow(n, { 101 }, 101)
+    local runs, real, done = 0, n.Skin.Job, nil
+    n.Skin.Job = function(_, work, fin) runs = runs + 1; done = function() fin(work()) end end
+    n.Skin.JobRunning = function() return done and 0.5 or nil end
+    n.WindowDirty(); W.RunTimers()
+    n.WindowDirty(); W.RunTimers()
+    n.WindowDirty(); W.RunTimers()
+    eq(runs, 1, "the running one goes on")
+    assert(n.WindowFigure(101), "the last figures stay meanwhile")
+    local f = done; done = nil; f()
+    W.RunTimers()
+    eq(runs, 2, "once more, with what changed")
+    n.Skin.Job = real
+    closeProfWindow()
 end)
 
 -- ---------- the craft bar ----------

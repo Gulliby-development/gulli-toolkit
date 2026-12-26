@@ -1132,6 +1132,67 @@ function ns.State()
     return state
 end
 
+-- ---------- the game's profession window (Window.lua) ----------
+
+-- The profession the game's window shows, by name, when it is this character's own; nil for a
+-- trade link, the guild's or an NPC's, and before its recipes were read.
+function ns.WindowProfession()
+    if not ns.char or foreign() then return nil end
+    local name = windowLine()
+    local p = name and ns.char.profs[name]
+    if not p or not next(p.recipes or {}) or owned(name) == false then return nil end
+    return name
+end
+
+-- Runs fn(...) as if no simulation ran: the game's window is about the real character. Never
+-- pauses inside, so the simulation is back before anything else looks.
+function ns.Real(fn, ...)
+    local sim = ns.sim
+    ns.sim = nil
+    local ok, res = pcall(fn, ...)
+    ns.sim = sim
+    if not ok then error(res, 0) end
+    return res
+end
+
+-- That profession as a state for ns.CraftRow: every recipe the window lists, the ones not
+-- learned yet too, and the other professions' recipes that make a reagent. No sources and no
+-- thresholds of a route, so it costs little. `tick` runs between two recipes.
+function ns.WindowState(name, tick)
+    local prof = ns.char.profs[name]
+    local state = { name = name, skill = prof.skill or 0, cap = prof.cap or 0, items = {}, recipes = {},
+                    now = time and time() or nil, enchanter = ns.Enchanter() or nil }
+    local function add(rid, rec, other)
+        state.recipes[rid] = { name = rec.name or tostring(rid), skill = not other and ns.RecipeSkill(rid, rec) or nil,
+                               r = rec.r or {}, out = rec.out, count = rec.count, learned = rec.learned, other = other,
+                               tools = rec.tools or (ns.db.tools and ns.db.tools[rid]) or nil,
+                               toolBlocked = rec.toolBlocked and true or nil,
+                               cd = not other and (ns.COOLDOWNS[rid] or rec.cd) or nil, cdReady = rec.cdReady }
+        for id in pairs(rec.r or {}) do itemFor(state, id) end
+        for _, id in ipairs(state.recipes[rid].tools or {}) do itemFor(state, id) end
+        if rec.out then itemFor(state, rec.out) end
+    end
+    local need = {}
+    for rid, rec in pairs(prof.recipes) do
+        if belongs(rid, name) then
+            ns.Real(add, rid, rec)
+            for id in pairs(rec.r or {}) do need[id] = true end
+        end
+        tick()
+    end
+    for other, p in pairs(ns.char.profs) do
+        if other ~= name and not empty(p) and owned(other) ~= false then
+            for rid, rec in pairs(p.recipes or {}) do
+                if rec.learned and rec.out and need[rec.out] and not state.recipes[rid] and belongs(rid, other) then
+                    ns.Real(add, rid, rec, other)
+                    tick()
+                end
+            end
+        end
+    end
+    return state
+end
+
 -- The newest auction price age among the profession's items, in days, or nil.
 function ns.PriceAge(state)
     local best
