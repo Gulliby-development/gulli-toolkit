@@ -264,6 +264,26 @@ local function buildWhy(parent, width)
     return f
 end
 
+-- What the gold of a loop is made of, under the tooltip that is open.
+local function goldTip(g)
+    local m, t = S.MUTED, S.TEXT
+    local function row(left, right) GameTooltip:AddDoubleLine(left, right, m[1], m[2], m[3], t[1], t[2], t[3]) end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine(L.HEAD_GOLD, S.MoneyText(ns.RoundGold(g.gold), true), S.GOLD[1], S.GOLD[2], S.GOLD[3], t[1], t[2], t[3])
+    for _, part in ipairs(ns.GOLD_PARTS) do
+        local sum = g.parts[part] or 0
+        if sum >= 1 then
+            local name, rank = ns.Text("GOLD_" .. part:upper()), ns.HarvestRank()
+            if part == "scarce" and rank > 0 then name = name .. " " .. L.GOLD_TALENT:format(rank * 20) end
+            row(name, S.MoneyText(ns.RoundGold(sum), true))
+        end
+    end
+    if g.nodes >= 1 then row(L.GOLD_NODES, tostring(floor(g.nodes + 0.5))) end
+    if g.top then row(L.GOLD_TOP, ns.ItemName(g.top)) end
+    if g.age >= 1 then row(L.GOLD_AGE, L.AGO_D:format(floor(g.age))) end
+    GameTooltip:AddLine(L.TIP_GOLD, m[1], m[2], m[3], true)
+end
+
 local function zoneRow(r)
     local b = rowButton(r, 1)
     r.b = b
@@ -291,7 +311,11 @@ local function zoneRow(r)
                 GameTooltip:AddDoubleLine(ns.NodeName(n.node), L.TIP_PLACES:format(n.places), m[1], m[2], m[3], t[1], t[2], t[3])
             end
         end
-        GameTooltip:AddLine(L.TIP_VALUE, m[1], m[2], m[3], true)
+        if ns.Mode() == "gold" then
+            goldTip(ns.LoopGold(z.map, R.Zone(z.map)[z.which][z.loop]))
+        else
+            GameTooltip:AddLine(L.TIP_VALUE, m[1], m[2], m[3], true)
+        end
         if ns.Mode() == "skill" then GameTooltip:AddLine(L.TIP_VALUE_SKILL, m[1], m[2], m[3], true) end
         GameTooltip:Show()
     end
@@ -309,8 +333,30 @@ local function fillZone(r, z)
     b.levels:ClearAllPoints()
     b.levels:SetPoint("BOTTOMLEFT", 14 + #z.nodes * 22, 8)
     b.levels:SetText(z.lo and (z.lo == z.hi and tostring(z.lo) or z.lo .. "-" .. z.hi) or "")
-    b.value:SetText(ns.Mode() == "gold" and S.MoneyText(floor(z.value), true) or tostring(max(1, floor(z.value + 0.5))))
+    b.value:SetText(ns.Mode() == "gold" and ns.GoldHour(z.value) or tostring(max(1, floor(z.value + 0.5))))
     light(b, pick ~= nil and pick.map == z.map)
+end
+
+-- What one node brings, item by item: how often or how many, and what that is worth on average.
+function ns.LootTip(node)
+    local m, t = S.MUTED, S.TEXT
+    if not ns.NodeYield(node) then
+        GameTooltip:AddLine(L.LOOT_UNKNOWN_D, m[1], m[2], m[3], true)
+        return
+    end
+    local y = ns.NodeGold(node) > 0 and ns.NodeYield(node)
+    if not y then return end
+    local rest = 0
+    for i = 9, #y.items do rest = rest + y.items[i][3] end
+    for i = 1, min(8, #y.items) do
+        local id, count, worth = y.items[i][1], y.items[i][2], y.items[i][3]
+        if worth >= 1 then
+            local much = count >= 1 and "x" .. floor(count * 10 + 0.5) / 10 or count >= 0.01 and floor(count * 100 + 0.5) .. "%" or "<1%"
+            GameTooltip:AddDoubleLine("   " .. S.IconTag(ns.ItemIcon(id), 14) .. " " .. ns.ItemName(id) .. "  " .. much,
+                S.MoneyText(worth, true), m[1], m[2], m[3], t[1], t[2], t[3])
+        end
+    end
+    if rest >= 1 then GameTooltip:AddDoubleLine("   ...", S.MoneyText(rest, true), m[1], m[2], m[3], t[1], t[2], t[3]) end
 end
 
 local function nodeRow(r)
@@ -340,6 +386,7 @@ local function nodeRow(r)
     function b:tip()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         ns.PlaceTip({ node = self.node, map = pick.map }, nil, false)
+        ns.LootTip(self.node)
         GameTooltip:AddLine(L.TIP_PLACES:format(self.places), S.MUTED[1], S.MUTED[2], S.MUTED[3])
         GameTooltip:Show()
     end
@@ -352,10 +399,10 @@ local function fillNode(r, n)
     b.name:SetText(ns.NodeName(n.node))
     b:SetAlpha(off and 0.5 or 1)
     b.bar:Set(n.places / max(1, parts.most or 1), S.FILL)
-    local price = ns.Mode() == "gold" and ns.Price(n.node)
-    if price then
+    if ns.Mode() == "gold" then
         b.mark:Hide()
-        b.word:SetText(S.MoneyText(price, true))
+        local gold = parts.gold and parts.gold.node[n.node]
+        b.word:SetText(gold and gold > 0 and ns.GoldHour(gold) or not ns.NodeYield(n.node) and L.LOOT_UNKNOWN or "")
     elseif ns.Mode() == "craft" and ns.NodeNeed(n.node) then
         b.mark:Hide()
         b.word:SetText(L.TIP_STILL:format(ns.NodeNeed(n.node)))
@@ -384,6 +431,56 @@ local function chip(parent, kind)
         self:SetAlpha(on and 1 or 0.5)
     end
     return b
+end
+
+-- The strip under the materials of a loop: what comes along with them, and the gold of an hour in all.
+local ALONG = 4
+local function buildAlong(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 28)
+    f:EnableMouse(true)
+    f.total = S.Text(f, 14, S.TEXT, nil, "bold")
+    f.total:SetPoint("RIGHT", -6, 0)
+    f.total:SetJustifyH("RIGHT")
+    f.head = S.Text(f, 12, S.MUTED)
+    f.head:SetPoint("LEFT", 6, 0)
+    f.items = {}
+    for i = 1, ALONG do
+        local e = { icon = S.IconBox(f, 18), sum = S.Text(f, 12) }
+        e.icon:SetPoint("LEFT", i == 1 and f.head or f.items[i - 1].sum, "RIGHT", i == 1 and 8 or 10, 0)
+        e.sum:SetPoint("LEFT", e.icon, "RIGHT", 4, 0)
+        f.items[i] = e
+    end
+    function f:Set(g)
+        self.gold = g
+        self.total:SetText(ns.GoldHour(g.gold))
+        self.head:SetText(g.extra[1] and L.ALONG or "")
+        local room = width - 24 - (tonumber((self.total:GetStringWidth())) or 0) - (tonumber((self.head:GetStringWidth())) or 0)
+        for i, e in ipairs(self.items) do
+            local x = g.extra[i]
+            if x then
+                e.icon:SetIcon(ns.ItemIcon(x[1]))
+                e.sum:SetText(S.MoneyText(ns.RoundGold(x[2]), true))
+                room = room - 32 - (tonumber((e.sum:GetStringWidth())) or 0)
+            end
+            e.icon:SetShown(x ~= nil and room >= 0)
+            e.sum:SetShown(x ~= nil and room >= 0)
+        end
+    end
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.ALONG, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        local m, t = S.MUTED, S.TEXT
+        for i = 1, min(8, #self.gold.extra) do
+            local x = self.gold.extra[i]
+            GameTooltip:AddDoubleLine(S.IconTag(ns.ItemIcon(x[1]), 14) .. " " .. ns.ItemName(x[1]),
+                ns.GoldHour(x[2]), m[1], m[2], m[3], t[1], t[2], t[3])
+        end
+        goldTip(self.gold)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return f
 end
 
 local function buildGo(p, h)
@@ -430,7 +527,8 @@ local function buildGo(p, h)
         local items, z = {}, R.Zone(pick.map)
         for i, loop in ipairs(z[pick.which]) do
             local _, count = ns.LoopValue(loop, ns.Mode())
-            items[i] = { text = L.LOOP_N:format(i) .. S.DOT .. L.LOOP_LINE:format(count, ns.LapMinutes(loop[2])),
+            local what = ns.Mode() == "gold" and ns.GoldHour(ns.LoopBrings(pick.map, loop, "gold")) .. S.DOT or ""
+            items[i] = { text = L.LOOP_N:format(i) .. S.DOT .. what .. L.LOOP_LINE:format(count, ns.LapMinutes(loop[2])),
                 on = i == pick.loop, pick = function() ns.ChooseLoop(pick.map, pick.which, i) end }
         end
         S.PickMenu(self, items, 160)
@@ -438,6 +536,9 @@ local function buildGo(p, h)
     p.nodes = S.VList(c.body, 28, nodeRow, fillNode)
     p.nodes:SetPoint("TOPLEFT", 0, -(mapH + 36))
     p.nodes:SetSize(cw, rows * 28)
+    p.nodesH = rows * 28
+    p.along = buildAlong(c.body, cw)
+    p.along:SetPoint("TOPLEFT", 0, -(mapH + 36 + (rows - 1) * 28))
     p.line = S.Text(c.body, 12, S.MUTED)
     p.line:SetPoint("BOTTOMLEFT", 0, 9)
     p.line:SetJustifyH("LEFT")
@@ -458,7 +559,7 @@ end
 
 -- Why nothing counts in a mode.
 local function emptyText(mode)
-    if mode == "gold" then return L.EMPTY_GOLD, L.EMPTY_GOLD_D end
+    if mode == "gold" then return L.EMPTY_GOLD, S.HasPrices() and L.EMPTY_SCAN_D or L.EMPTY_GOLD_D end
     if mode == "craft" then return L.EMPTY_CRAFT, L.EMPTY_CRAFT_D end
     if not ns.Gathers() then return L.EMPTY_NONE, L.EMPTY_NONE_D end
     local full = true
@@ -515,6 +616,10 @@ local function refreshGo(p)
     if loops == 2 and p.pair.selected ~= pick.loop then p.pair:Select(pick.loop, true) end
     p.loops:SetText(L.LOOP_OF:format(pick.loop, loops))
     p.title:SetPoint("RIGHT", loops == 2 and p.pair.frame or p.loops, "LEFT", -8, 0)
+    parts.gold = mode == "gold" and ns.LoopGold(pick.map, z[pick.which][pick.loop], pick.off) or nil
+    p.along:SetShown(parts.gold ~= nil)
+    if parts.gold then p.along:Set(parts.gold) end
+    p.nodes:SetHeight(p.nodesH - (parts.gold and 28 or 0))
     p.nodes:SetData(nodes)
     local on = followed()
     local route = R.Get(pick.map, pick.which, pick.loop)

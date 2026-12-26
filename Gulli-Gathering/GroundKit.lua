@@ -127,10 +127,10 @@ end
 -- The colour of a place's ring and light: what it gives the skill.
 function K.ColorOf(e) return ns.BandColor and ns.BandColor(ns.Band(e.node)) end
 
--- What a node there would bring at the auction, short, or nil without prices.
+-- What a node there brings on average with all its loot, short, or nil without prices.
 function K.PriceText(e)
-    local each = ns.Price(e.node)
-    if not each or each <= 0 then return nil end
+    local each = ns.NodeGold(e.node)
+    if each <= 0 then return nil end
     return ns.Skin.MoneyText(each, true)
 end
 

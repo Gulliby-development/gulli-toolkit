@@ -196,6 +196,21 @@ function ns.ItemIcon(id)
     local get = C_Item and C_Item.GetItemIconByID or GetItemIcon
     return id and get and get(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
+-- An item's name in the client's language; "..." until the client has it, asked for once.
+local askedName = {}
+function ns.ItemName(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and not askedName[id] and C_Item and C_Item.RequestLoadItemDataByID then
+        askedName[id] = true
+        C_Item.RequestLoadItemDataByID(id)
+    end
+    return name or "..."
+end
+-- What a vendor pays for an item, 0 while the client does not know.
+function ns.VendorPrice(id)
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    return get and tonumber((select(11, get(id)))) or 0
+end
 function ns.NodeIcon(node) return ns.ItemIcon(ns.NODES[node] and ns.NODES[node][5]) end
 -- What a node's item brings at the auction. Kept for a few seconds: the zone list asks for every node
 -- of every loop.
@@ -260,7 +275,7 @@ function ns.CanGather(node) return ns.Band(node) ~= "high" end
 function ns.Worth(node, mode)
     if not (ns.Shows(node) and ns.CanGather(node)) then return 0 end
     if mode == "any" then return 1 end
-    if mode == "gold" then return ns.Price(node) or 0 end
+    if mode == "gold" then return ns.NodeGold(node) end
     if mode == "craft" then return ns.NodeNeed(node) and 1 or 0 end
     return GIVES[ns.Band(node)] or 0
 end
@@ -381,20 +396,25 @@ end
 local LAP_MIN = 4200
 ns.VALUE_MIN = 10
 function ns.Rate(loop, sum) return sum / max(loop[2], LAP_MIN) end
+-- What a loop of a zone brings in a mode, as the window shows it: the gold of an hour (Gold.lua), else what
+-- its places count for in ns.VALUE_MIN minutes.
+function ns.LoopBrings(map, loop, mode, off)
+    if mode == "gold" then return ns.LoopGold(map, loop, off).gold end
+    return ns.Rate(loop, (ns.LoopValue(loop, mode, off))) * ns.Speed() * 60 * ns.VALUE_MIN
+end
 
 -- The zones worth going to in a mode, best first: { map, name, lo, hi, which, loop (its best one),
--- value = what it brings in ns.VALUE_MIN minutes, nodes = { up to five nodes, most places first }, far =
+-- value = what it brings (ns.LoopBrings), nodes = { up to five nodes, most places first }, far =
 -- above the character's level }.
 function ns.ZoneRows(mode)
     local out, level = {}, UnitLevel and UnitLevel("player") or 60
-    local yards = ns.Speed() * 60 * ns.VALUE_MIN
     for map, z in pairs(R.Zones()) do
         local which = ns.Which(map)
         local best
         for i, loop in ipairs(which and z[which] or {}) do
-            local rate = ns.Rate(loop, (ns.LoopValue(loop, mode)))
-            if rate > 0 and (not best or rate > best.rate) then
-                best = { map = map, which = which, loop = i, rate = rate, value = rate * yards, stored = loop }
+            local value = ns.LoopBrings(map, loop, mode)
+            if value > 0 and (not best or value > best.value) then
+                best = { map = map, which = which, loop = i, value = value, stored = loop }
             end
         end
         if best then
@@ -414,24 +434,28 @@ function ns.ZoneRows(mode)
     end
     table.sort(out, function(a, b)
         if a.far ~= b.far then return b.far end
-        if a.rate ~= b.rate then return a.rate > b.rate end
+        if a.value ~= b.value then return a.value > b.value end
         return a.map < b.map
     end)
     return out
 end
 
--- The materials of a loop: { node, places, band, worth }, what counts most first.
+-- The materials of a loop: { node, places, band, worth }, what counts most first; in the gold mode by the
+-- gold each brings in an hour, the number its row shows.
 function ns.LoopNodes(map, which, index, mode)
     local z = R.Zone(map)
     local loop = z and z[which] and z[which][index]
+    local gold = loop and mode == "gold" and ns.LoopGold(map, loop).node
     local out = {}
     for node, places in pairs(loop and loop[4] or {}) do
         if ns.Shows(node) then
-            out[#out + 1] = { node = node, places = places, band = ns.Band(node), worth = ns.Worth(node, mode) }
+            local worth = ns.Worth(node, mode)
+            out[#out + 1] = { node = node, places = places, band = ns.Band(node), worth = worth,
+                sum = gold and (gold[node] or 0) or worth * places }
         end
     end
     table.sort(out, function(a, b)
-        local x, y = a.worth * a.places, b.worth * b.places
+        local x, y = a.sum, b.sum
         if x ~= y then return x > y end
         if a.places ~= b.places then return a.places > b.places end
         return a.node < b.node
@@ -664,6 +688,7 @@ function ns.Pause(on)
     if on and ns.GroundApply then ns.GroundApply() end
     if not on and ns.db then
         ns.ForgetSkills()
+        ns.GoldChanged()
         ns.Enter()
         -- mounted, in a fight or in a dungeon: nobody listened meanwhile
         if ns.FarmEvent then ns.FarmEvent("PLAYER_ENTERING_WORLD") end
@@ -736,7 +761,7 @@ local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_U
     "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING",
     "PLAYER_MOUNT_DISPLAY_CHANGED", "MINIMAP_UPDATE_TRACKING", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_DEAD",
     "UNIT_SPELLCAST_SUCCEEDED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_SKILL_LINE",
-    "MODIFIER_STATE_CHANGED", "PLAYER_LOGOUT" }
+    "MODIFIER_STATE_CHANGED", "PLAYER_LOGOUT", "TRAIT_CONFIG_UPDATED" }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -773,6 +798,9 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if a1 == "player" then ns.OnCast(a3) end
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         if a1 == ADDON then ns.SwapRefused() end
+    elseif event == "TRAIT_CONFIG_UPDATED" then
+        ns.GoldChanged() -- a Legacy talent may bring more scarce materials
+        ns.Changed()
     elseif event == "SKILL_LINES_CHANGED" or event == "PLAYER_LEVEL_UP" or event == "LEARNED_SPELL_IN_SKILL_LINE" then
         later()
     else
