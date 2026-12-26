@@ -118,8 +118,15 @@ local function spellIcon(id)
 end
 ns.SpellIcon = spellIcon
 
+-- A spell the client calls passive (WoW Forever's Omen of Clarity) works by itself: nothing to cast.
+local function passive(id)
+    if not (C_Spell and C_Spell.IsSpellPassive) then return false end
+    local ok, yes = pcall(C_Spell.IsSpellPassive, id)
+    return ok and not ns.Game.Secret(yes) and yes == true
+end
+
 local function knownId(id)
-    return ns.Game.KnowsSpell(id) == true
+    return ns.Game.KnowsSpell(id) == true and not passive(id)
 end
 
 -- Known by its id, or another rank of it known by name: WoW Forever keeps the ranks apart, so

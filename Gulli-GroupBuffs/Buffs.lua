@@ -35,7 +35,6 @@ B.CLASS = {
     DRUID = {
         { key = "motw", id = 1126, group = 21849, groupRanks = { 21850 }, who = "all" },
         { key = "thorns", id = 467, who = "thorns" },
-        { key = "omen", id = 16864, who = "self" },
     },
     PALADIN = {
         { key = "blessing", who = "blessing" },
@@ -96,7 +95,7 @@ B.CHOICES = {
     },
     shield = {
         { key = "lightning", id = 324 },
-        { key = "water", id = 24398 },
+        { key = "water", id = 408510 }, -- a talent in WoW Forever
     },
     weapon = {
         { key = "rockbiter", id = 8017 },

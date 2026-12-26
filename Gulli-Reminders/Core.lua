@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local L = ns.L
 
 -- Long buffs per class: any of the spells counts (ranks share a name; a group spell counts
--- for the single one). Rank 1 ids. on = false: off until the player switches it on.
+-- for the single one). Rank 1 ids, only spells the player casts, never a passive. on = false: off until the player switches it on.
 ns.BUFFS = {
     MAGE = {
         { key = "INTELLECT", ids = { 1459, 23028 } },
@@ -25,7 +25,6 @@ ns.BUFFS = {
     },
     DRUID = {
         { key = "WILD", ids = { 1126, 21849 } },
-        { key = "OMEN", ids = { 16864 } },
         { key = "THORNS", ids = { 467 }, on = false },
     },
     WARLOCK = {
@@ -41,7 +40,7 @@ ns.BUFFS = {
         { key = "TRUESHOT", ids = { 19506 } },
     },
     SHAMAN = {
-        { key = "SHIELD", ids = { 324, 24398 } }, -- Lightning or Water Shield
+        { key = "SHIELD", ids = { 324, 408510 } }, -- Lightning or Water Shield (a talent, with its own id)
     },
     WARRIOR = {
         { key = "SHOUT", ids = { 6673 }, on = false }, -- two minutes: off unless asked
@@ -194,11 +193,16 @@ local function bookSlot(id)
     end
     return "known"
 end
+-- A spell the client calls passive (WoW Forever's Omen of Clarity) works by itself: nothing to cast.
+local function passive(id)
+    if not (C_Spell and C_Spell.IsSpellPassive) then return false end
+    local ok, yes = pcall(C_Spell.IsSpellPassive, id)
+    return ok and not ns.Game.Secret(yes) and yes == true
+end
 local function knowsId(id)
     local book = bookSlot(id)
     if book == "future" then return false end
-    if ns.Game.KnowsSpell(id) then return true end
-    return book == "known"
+    return (ns.Game.KnowsSpell(id) or book == "known") and not passive(id)
 end
 -- WoW Forever keeps the ranks apart: once rank 2 is learned, rank 1's id is no longer known
 -- (a level 14 warrior's Battle Shout). The name gives the rank the player has.
@@ -1253,7 +1257,7 @@ end
 
 function ns.AddSpell(id)
     id = tonumber(id)
-    if not id or not spellName(id) then return false end
+    if not id or not spellName(id) or passive(id) then return false end
     for _, c in ipairs(ns.db.custom) do if c.spell == id then return false end end
     table.insert(ns.db.custom, { spell = id })
     if ns.Refresh then ns.Refresh() end

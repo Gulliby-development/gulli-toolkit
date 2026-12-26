@@ -21,7 +21,7 @@ W.SPELLS = {
     [324] = "Lightning Shield", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon",
     [6673] = "Battle Shout", [5242] = "Battle Shout", [5232] = "Mark of the Wild", [19834] = "Blessing of Might", [1244] = "Power Word: Fortitude", [168] = "Frost Armor", [7302] = "Ice Armor", [6117] = "Mage Armor",
     [687] = "Demon Skin", [706] = "Demon Armor", [16864] = "Omen of Clarity", [25780] = "Righteous Fury",
-    [465] = "Devotion Aura", [7294] = "Retribution Aura", [20218] = "Sanctity Aura", [24398] = "Water Shield", [13165] = "Aspect of the Hawk",
+    [465] = "Devotion Aura", [7294] = "Retribution Aura", [20218] = "Sanctity Aura", [408510] = "Water Shield", [13165] = "Aspect of the Hawk",
 }
 
 -- A frame that remembers its attributes, scripts and wrapped snippets.
@@ -82,6 +82,7 @@ function Fake(spec)
             return name and { name = name, spellID = id }
         end,
         GetSpellTexture = function(id) return "icon" .. id end,
+        IsSpellPassive = function(id) return id == 16864 or (spec.passive and spec.passive[id]) == true end,
         IsSpellUsable = function(name)
             if spec.unusable and spec.unusable[name] then return false, false end
             return true, false
