@@ -2600,7 +2600,43 @@ local function gaScene(page, spec, fn)
         ns.Refresh()
     end }
 end
+-- the game's world map as far as we draw on it: a canvas with the zone's picture
+local function gaWorldMap(id)
+    local map = CreateFrame("Frame", "WorldMapFrame", UIParent)
+    map:SetSize(1002, 668)
+    map:SetPoint("CENTER")
+    map:Hide()
+    map.ScrollContainer = CreateFrame("Frame", nil, map)
+    map.ScrollContainer:SetAllPoints()
+    local canvas = CreateFrame("Frame", nil, map.ScrollContainer)
+    canvas:SetSize(1002, 668)
+    canvas:SetPoint("TOPLEFT")
+    map.ScrollContainer.Child = canvas
+    for i, file in ipairs(C_Map.GetMapArtLayerTextures(id)) do
+        local t = canvas:CreateTexture(nil, "BACKGROUND")
+        local x, y = (i - 1) % 4 * 256, math.floor((i - 1) / 4) * 256
+        local w, h = math.min(256, 1002 - x), math.min(256, 668 - y)
+        t:SetTexture(file)
+        t:SetTexCoord(0, w / 256, 0, h / 256)
+        t:SetSize(w, h)
+        t:SetPoint("TOPLEFT", x, -y)
+    end
+    map.GetMapID = function() return id end
+    return map
+end
+local function gaMapScene(prefs)
+    return { spec = gaSpec(), crop = "WorldMapFrame", margin = 24, before = gaNames, open = function(ns)
+        local map = gaWorldMap(1417)
+        ns.Enter()
+        for key, value in pairs(prefs) do ns.SetPref(key, value) end
+        ns.HookWorldMap()
+        map:Show()
+    end }
+end
 S.gathering = {
+    -- the marks over the world map with the bar of what shows, all on and half of it off
+    map = gaMapScene({ high = true }),
+    mapoff = gaMapScene({ mapOre = false, high = false }),
     default = gaScene("go", { skin = { 168, 225 } }),
     gold = gaScene("go", nil, function(ns) ns.SetPref("mode", "gold") end),
     craft = gaScene("go", { needs = { [3356] = 20, [2772] = 40, [3821] = 10 } }, function(ns) ns.SetPref("mode", "craft") end),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the marks of Gulli-Gathering into Gulli-Gathering/Art: what a node gives the skill as a shape,
 so it never shows by colour alone (Always: two chevrons, Often: one, Rare: a dash), and Arrow, the way to
-the next stop. GroundDot, GroundRing and GroundBeam are drawn on the ground (GroundDots.lua): a dot with a
+the next stop; Loop, Lock and Off are the marks of the bar on the world map. GroundDot, GroundRing and GroundBeam are drawn on the ground (GroundDots.lua): a dot with a
 dark rim, a ring that glows a little, a column of light that fades upward. White on clear, tinted by the addon. Standard library only. Run from the repository root:
 
     python3 tools/gathering/art.py
@@ -38,11 +38,33 @@ def arrow(x, y):
     return tri(top, left, notch) or tri(top, notch, right)
 
 
+# the bar on the world map: the marks leave room for the round icon they stand in
+WAY = [(0.27, 0.36), (0.55, 0.25), (0.75, 0.45), (0.66, 0.71), (0.37, 0.72)]
+
+
+def loop(x, y):
+    """A closed way with its stops."""
+    line = strokes([a + b for a, b in zip(WAY, WAY[1:] + WAY[:1])], 0.055)
+    return line(x, y) or any((x - a) ** 2 + (y - b) ** 2 <= 0.082 ** 2 for a, b in WAY)
+
+
+def lock(x, y):
+    """A closed padlock with its keyhole."""
+    if (x - 0.5) ** 2 + (y - 0.6) ** 2 <= 0.05 ** 2 or (abs(x - 0.5) <= 0.022 and 0.6 <= y <= 0.7):
+        return False
+    if 0.27 <= x <= 0.73 and 0.45 <= y <= 0.78:
+        return True
+    r = ((x - 0.5) ** 2 + (y - 0.37) ** 2) ** 0.5
+    return (0.1 <= r <= 0.17 and y <= 0.37) or (0.1 <= abs(x - 0.5) <= 0.17 and 0.37 <= y <= 0.46)
+
+
 SHAPES = {
     "Always": (32, strokes(chevron(0.22) + chevron(0.54), 0.15)),
     "Often": (32, strokes(chevron(0.38), 0.16)),
     "Rare": (32, strokes([(0.22, 0.5, 0.78, 0.5)], 0.17)),
     "Arrow": (64, arrow),
+    "Loop": (64, loop),
+    "Lock": (64, lock),
 }
 
 
@@ -71,6 +93,13 @@ def spot(x, y):
     return round(255 * white), max(white, 0.7 * (1 - smooth(0.06, 0.08, abs(r - 0.42))))
 
 
+def off(x, y):
+    """What is switched off: a slash with a dark rim, laid over its icon."""
+    d = near(x, y, 0.14, 0.86, 0.86, 0.14)
+    white = 1 - smooth(0.035, 0.055, d)
+    return round(255 * white), max(white, 0.85 * (1 - smooth(0.08, 0.1, d)))
+
+
 def ground_beam(x, y):
     """The foot of the column is at the bottom of the picture."""
     side = abs(x - 0.5) * 2
@@ -82,6 +111,7 @@ GROUND = {
     "GroundDot": (64, 64, ground_dot),
     "GroundRing": (128, 128, ground_ring),
     "Spot": (64, 64, spot),
+    "Off": (64, 64, off),
     "GroundBeam": (32, 256, ground_beam),
 }
 

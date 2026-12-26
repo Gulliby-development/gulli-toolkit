@@ -580,6 +580,63 @@ test("the world map's button ends only the loop of its own zone", function()
     ok(not there, "not the other one's")
 end)
 
+test("the bar in the corner of the world map: an icon a switch, off with a slash, gone in a pause", function()
+    local ns, route = follow()
+    local map = W.stub()
+    map.ScrollContainer = W.stub()
+    map.ScrollContainer.Child = W.stub()
+    map.GetMapID = function() return route.map end
+    WorldMapFrame = map
+    local before = #W.frames
+    ns.HookWorldMap()
+    eq(#W.frames, before, "nothing is built before the map shows")
+    map:Show()
+    map:GetScript("OnShow")(map)
+    local bar, by = nil, {}
+    for _, f in ipairs(W.frames) do
+        if rawget(f, "buttons") then bar = f end
+        if rawget(f, "show") then by[f.show.key] = f end
+    end
+    ok(bar and bar:IsShown(), "the bar shows")
+    eq(#bar.buttons, 4, "four switches")
+    local at, to, corner, x, y = bar:GetPoint()
+    ok(at == "TOPRIGHT" and to == map.ScrollContainer and corner == "TOPRIGHT" and x == 0 and y == 0, "in the very corner")
+    ok(by.ore.icon.tex:GetTexture():find("INV_Ore_"), "ore is ore, not a pickaxe")
+    local lines
+    GameTooltip.SetText = function(_, text) lines = { text } end
+    GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+    for key, b in pairs(by) do
+        for _ = 1, 2 do
+            local saved = key == "herb" and "mapHerb" or key == "ore" and "mapOre" or key
+            local was = ns.db[saved] ~= false
+            b:GetScript("OnClick")(b)
+            local on = ns.db[saved] ~= false
+            eq(on, not was, key .. " changes")
+            eq(b.off:IsShown(), not on, key .. " has its slash while off")
+            b:GetScript("OnEnter")(b)
+            eq(lines[1], ns.L[b.show.text], "its name")
+            eq(lines[3], on and ns.L.MAP_ON or ns.L.MAP_OFF, "and its state in words")
+            eq(lines[4], key == "mapLoop" and ns.L.MAP_LOOP_STAYS or nil, "the followed loop stays whatever the switch says")
+        end
+    end
+    ok(ns.db.herb ~= false and ns.db.ore ~= false, "the zones and loops keep both kinds")
+    -- a kind the character does not gather has no icon, and the bar gets shorter
+    local wide, there = bar:GetWidth(), ns.KindThere
+    ns.KindThere = function(kind) return kind ~= "ore" end
+    map:GetScript("OnShow")(map)
+    ok(not by.ore:IsShown() and by.herb:IsShown() and bar:GetWidth() < wide, "no ore without Mining")
+    ns.KindThere = there
+    map:GetScript("OnShow")(map)
+    eq(bar:GetWidth(), wide, "and back")
+    -- a switch changed in the window shows on the bar too
+    ns.SetPref("mapLoop", false)
+    ns.PaintMap()
+    eq(by.mapLoop.off:IsShown(), true, "off from the window")
+    ns.Pause(true)
+    ns.PaintMap()
+    eq(bar:IsShown(), false, "gone in a pause")
+end)
+
 test("a fight frees the mouse of the farm map, also with Alt held", function()
     Fake({ herb = 60 })
     local ns = Enter()
