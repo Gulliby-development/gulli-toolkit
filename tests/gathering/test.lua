@@ -31,7 +31,7 @@ test("loading and entering the game cost nothing", function()
 end)
 
 test("the skill bands follow the node's need", function()
-    Fake({ herb = { 100, 150, 0 } })
+    Fake({ herb = 100, east = 4000, north = 0 })
     local ns = Enter()
     -- the steps: orange, yellow, green, grey
     for i, node in ipairs(ns.NODES) do
@@ -346,6 +346,68 @@ test("the trainer: once near the cap, once at it, only at the level", function()
     eq(#W.toasts, 2, "the skill stands")
     W.toasts[2].buttons[1].onClick()
     eq(#W.pins, 1, "a pin on the trainer")
+end)
+
+test("a mark at the minimap is a ring: the game's own dot shows inside", function()
+    local ns = follow()
+    ns.PinsChanged(); ns.PaintMinimap()
+    local _, mini = ns.MapMarks()
+    ok(mini.stops > 0 and mini.dots > 0 and mini.lines > 0, "stops, places and the loop show")
+    local spots = {}
+    for i = 1, mini.dots do
+        local d = mini.dot[i]
+        ok(tostring(d:GetTexture()):find("Spot", 1, true), "a hollow picture")
+        ok(not rawget(d, "core"), "nothing filled in it")
+        local _, _, _, x, y = d:GetPoint()
+        for _, o in ipairs(spots) do
+            ok(not (o[1] == x and o[2] == y), "two rings on one spot")
+        end
+        spots[#spots + 1] = { x, y }
+    end
+    for i = 1, mini.stops do
+        local m = mini.stop[i]
+        ok(tostring(m.ring:GetTexture()):find("Spot", 1, true), "a stop is hollow too")
+        ok(not rawget(m, "tex") and not rawget(m, "fill"), "no icon over the dot")
+    end
+end)
+
+test("places side by side share the best ring, one just gathered never hides an open one", function()
+    Fake({ herb = 100, east = 4000, north = 0 })
+    local ns = Enter()
+    local node = {}
+    for i, n in ipairs(ns.NODES) do if n[2] == "herb" then node[ns.Band(i)] = node[ns.Band(i)] or i end end
+    local map, pe, pn = ns.Here()
+    local function at(band, east) return { node = node[band], map = map, east = pe + east, north = pn } end
+    local a, b, far = at("rare", 0), at("always", 12), at("rare", 90)
+    local taken = {}
+    ns.Routes.Places = function() return { a, b, far } end
+    ns.JustTaken = function(p) return taken[p] end
+    local function rings()
+        ns.PinsChanged(); ns.PaintMinimap()
+        local _, mini = ns.MapMarks()
+        local r, g, _, alpha = mini.dot[1]:GetVertexColor()
+        return mini.dots, r, g, alpha
+    end
+    local best = ns.BandColor("always")
+    local n, r, g, bright = rings()
+    eq(n, 2, "two rings for three places"); eq(r, best[1], "the best colour"); eq(g, best[2], "the best colour")
+    taken[b] = true
+    local low = ns.BandColor("rare")
+    n, r, g = rings()
+    eq(n, 2, "still two"); eq(r, low[1], "the open one counts"); eq(g, low[2], "the open one counts")
+    taken[a] = true
+    ok(select(4, rings()) < bright, "both gathered: pale")
+end)
+
+test("the loop's line stops at the rings", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    local function cut(...) local n = {}; for _, c in ipairs(ns.CutLine(...)) do n[#n + 1] = c[1] .. ">" .. c[3] end return table.concat(n, " ") end
+    eq(cut(0, 0, 100, 0, {}, 10), "0>100", "no ring")
+    eq(cut(0, 0, 100, 0, { { 0, 0 }, { 100, 0 }, { 50, 0 } }, 10), "10>40 60>90", "three rings")
+    eq(cut(0, 0, 100, 0, { { 50, 0 }, { 45, 0 }, { 50, 30 } }, 10), "0>35 60>100", "two that touch, one aside")
+    eq(cut(0, 0, 5, 0, { { 0, 0 } }, 10), "", "all of it inside")
+    eq(cut(3, 3, 3, 3, {}, 10), "", "no length")
 end)
 
 test("the farm map: the minimap comes back exactly", function()

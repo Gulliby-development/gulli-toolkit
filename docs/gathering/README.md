@@ -22,7 +22,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **A loop for every zone.** Each zone has ready loops for herbs, for ore and for both. You see how many places a loop has and how long one round takes. Untick a herb or an ore you do not want, and the loop leaves its places out.
 - **Lead me.** The addon starts at the nearest point of the loop. A small panel shows the next place, how far it is and what grows there. The game's own waypoint stands on it. You can turn the loop around, skip a place, and leave the loop for a while: the panel shows the way back.
 - **Your skill in colours.** Every place shows if it gives skill always, often, rarely or never. The mark has a shape too, not only a colour. What you cannot gather yet stays hidden until you ask for it.
-- **On both maps.** The places and the loop are on the zone map and at the minimap. A place you gathered a moment ago stays pale and out of the loop for ten minutes.
+- **On both maps.** The places and the loop are on the zone map and at the minimap. At the minimap and on the farm map a place is an empty ring, so the game's yellow dot shows inside it when something grows there. A place you gathered a moment ago stays pale (unless another one right beside it is still open) and out of the loop for ten minutes.
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, with the price above. A blue way leads to the nearest one. Each part has its own switch.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
@@ -55,7 +55,7 @@ Commands: `/ggt` opens the window, `/ggt lead` leads along the best loop of your
 <details>
 <summary><b>I am at the place and nothing is there.</b></summary>
 
-The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now.
+The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now: look for a ring with a yellow dot inside.
 </details>
 
 <details>
