@@ -243,6 +243,27 @@ local function buildPreview(parent, width, height)
     return p
 end
 
+-- The lines over the zones that say why they are ranked by their places alone.
+local function buildWhy(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetPoint("TOPLEFT")
+    f:SetWidth(width)
+    f.title = S.Text(f, 14, S.TEXT, nil, "bold")
+    f.title:SetPoint("TOPLEFT", 8, -4)
+    f.title:SetWidth(width - 16)
+    f.title:SetJustifyH("LEFT")
+    f.text = S.Note(f, 12)
+    f.text:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
+    f.text:SetWidth(width - 16)
+    f.text:SetJustifyH("LEFT")
+    function f:Set(title, how)
+        self.title:SetText(title)
+        self.text:SetText(how .. "\n" .. L.NOTE_ANY)
+        self:SetHeight(floor((tonumber(self.title:GetStringHeight()) or 14) + (tonumber(self.text:GetStringHeight()) or 42)) + 18)
+    end
+    return f
+end
+
 local function zoneRow(r)
     local b = rowButton(r, 1)
     r.b = b
@@ -265,13 +286,13 @@ local function zoneRow(r)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(z.name, S.GOLD[1], S.GOLD[2], S.GOLD[3])
         local m, t = S.MUTED, S.TEXT
-        for _, n in ipairs(ns.LoopNodes(z.map, z.which, z.loop, ns.db.mode)) do
+        for _, n in ipairs(ns.LoopNodes(z.map, z.which, z.loop, ns.Mode())) do
             if n.worth > 0 then
                 GameTooltip:AddDoubleLine(ns.NodeName(n.node), L.TIP_PLACES:format(n.places), m[1], m[2], m[3], t[1], t[2], t[3])
             end
         end
         GameTooltip:AddLine(L.TIP_VALUE, m[1], m[2], m[3], true)
-        if ns.db.mode == "skill" and ns.Gathers() then GameTooltip:AddLine(L.TIP_VALUE_SKILL, m[1], m[2], m[3], true) end
+        if ns.Mode() == "skill" then GameTooltip:AddLine(L.TIP_VALUE_SKILL, m[1], m[2], m[3], true) end
         GameTooltip:Show()
     end
     b:SetScript("OnClick", function(self) ns.ChooseLoop(self.zone.map, self.zone.which, self.zone.loop) end)
@@ -288,7 +309,7 @@ local function fillZone(r, z)
     b.levels:ClearAllPoints()
     b.levels:SetPoint("BOTTOMLEFT", 14 + #z.nodes * 22, 8)
     b.levels:SetText(z.lo and (z.lo == z.hi and tostring(z.lo) or z.lo .. "-" .. z.hi) or "")
-    b.value:SetText(ns.db.mode == "gold" and S.MoneyText(floor(z.value), true) or tostring(max(1, floor(z.value + 0.5))))
+    b.value:SetText(ns.Mode() == "gold" and S.MoneyText(floor(z.value), true) or tostring(max(1, floor(z.value + 0.5))))
     light(b, pick ~= nil and pick.map == z.map)
 end
 
@@ -331,11 +352,11 @@ local function fillNode(r, n)
     b.name:SetText(ns.NodeName(n.node))
     b:SetAlpha(off and 0.5 or 1)
     b.bar:Set(n.places / max(1, parts.most or 1), S.FILL)
-    local price = ns.db.mode == "gold" and ns.Price(n.node)
+    local price = ns.Mode() == "gold" and ns.Price(n.node)
     if price then
         b.mark:Hide()
         b.word:SetText(S.MoneyText(price, true))
-    elseif ns.db.mode == "craft" and ns.NodeNeed(n.node) then
+    elseif ns.Mode() == "craft" and ns.NodeNeed(n.node) then
         b.mark:Hide()
         b.word:SetText(L.TIP_STILL:format(ns.NodeNeed(n.node)))
     else
@@ -347,7 +368,7 @@ local function chip(parent, kind)
     local b = S.Button(parent, 120, 30)
     b.kindOf = kind
     S.SetButtonIcon(b, ns.KINDS[kind].icon, 18)
-    b:SetScript("OnClick", function() ns.SetPref(kind, not ns.db[kind]) end)
+    b:SetScript("OnClick", function() ns.ToggleKind(kind) end)
     b:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(ns.KindName(kind), S.GOLD[1], S.GOLD[2], S.GOLD[3])
@@ -356,7 +377,7 @@ local function chip(parent, kind)
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     function b:Look()
-        local s, on = ns.Skill(kind), ns.db[kind] ~= false
+        local s, on = ns.Skill(kind), ns.KindOn(kind)
         self:SetText(L["KIND_" .. kind:upper()] .. (s and "  " .. S.Emph(tostring(s.rank)) or ""))
         self:SetWidth(max(96, (tonumber((self.text:GetStringWidth())) or 0) + 44))
         light(self, on)
@@ -380,8 +401,9 @@ local function buildGo(p, h)
     p.zones.body:SetPoint("BOTTOMRIGHT", -6, 6)
     p.zones.body:SetPoint("TOPLEFT", 6, -34)
     p.list = S.VList(p.zones.body, 50, zoneRow, fillZone)
-    p.list:SetAllPoints()
+    p.list:SetPoint("BOTTOMRIGHT")
     p.empty = S.Empty(p.zones.body)
+    p.why = buildWhy(p.zones.body, LEFT - 12)
 
     local c = S.Card(p)
     p.card = c
@@ -407,7 +429,7 @@ local function buildGo(p, h)
     p.loops:SetScript("OnClick", function(self)
         local items, z = {}, R.Zone(pick.map)
         for i, loop in ipairs(z[pick.which]) do
-            local _, count = ns.LoopValue(loop, ns.db.mode)
+            local _, count = ns.LoopValue(loop, ns.Mode())
             items[i] = { text = L.LOOP_N:format(i) .. S.DOT .. L.LOOP_LINE:format(count, ns.LapMinutes(loop[2])),
                 on = i == pick.loop, pick = function() ns.ChooseLoop(pick.map, pick.which, i) end }
         end
@@ -434,15 +456,15 @@ local function buildGo(p, h)
     p.line:SetPoint("RIGHT", p.open, "LEFT", -8, 0)
 end
 
--- Why no zone is in the list.
+-- Why nothing counts in a mode.
 local function emptyText(mode)
-    if not (ns.db.herb or ns.db.ore) then return L.EMPTY_KIND, L.EMPTY_KIND_D end
     if mode == "gold" then return L.EMPTY_GOLD, L.EMPTY_GOLD_D end
     if mode == "craft" then return L.EMPTY_CRAFT, L.EMPTY_CRAFT_D end
-    local full = ns.Gathers()
+    if not ns.Gathers() then return L.EMPTY_NONE, L.EMPTY_NONE_D end
+    local full = true
     for _, kind in ipairs({ "herb", "ore" }) do
         local s = ns.Skill(kind)
-        if s and s.rank < 300 then full = false end
+        if s and ns.KindOn(kind) and s.rank < 300 then full = false end
     end
     if full then return L.EMPTY_TOP, L.EMPTY_TOP_D end
     return L.EMPTY_SKILL, L.EMPTY_SKILL_D
@@ -450,11 +472,11 @@ end
 ns.EmptyText = emptyText
 
 local function refreshGo(p)
-    local mode = ns.db.mode
-    for i, m in ipairs(ns.MODES) do if m == mode and p.modes.selected ~= i then p.modes:Select(i, true) end end
+    local mode = ns.Mode()
+    for i, m in ipairs(ns.MODES) do if m == ns.db.mode and p.modes.selected ~= i then p.modes:Select(i, true) end end
     for _, kind in ipairs({ "herb", "ore" }) do
         local b = p[kind]
-        b:SetShown(ns.Skill(kind) ~= nil or not ns.Gathers())
+        b:SetShown(ns.KindThere(kind))
         b:Look()
     end
     p.herb:ClearAllPoints()
@@ -468,9 +490,16 @@ local function refreshGo(p)
     if not pick and rows[1] then choose(rows[1].map, rows[1].which, rows[1].loop) end
     if followed() then pick.off = ns.cdb.loop.off end
     p.zones:SetTitle(L.HEAD_ZONE, ns.Text("HEAD_" .. mode:upper()))
-    p.list:SetData(rows)
     p.empty:SetShown(#rows == 0)
-    if #rows == 0 then p.empty:Set(emptyText(mode)) end
+    p.why:SetShown(#rows > 0 and mode ~= ns.db.mode)
+    local title, how = emptyText(ns.db.mode)
+    if #rows == 0 then
+        p.empty:Set(title, how)
+    elseif p.why:IsShown() then
+        p.why:Set(title, how)
+    end
+    p.list:SetPoint("TOPLEFT", 0, p.why:IsShown() and -p.why:GetHeight() or 0)
+    p.list:SetData(rows)
     p.card:SetShown(pick ~= nil)
     if not pick then return end
 

@@ -171,7 +171,7 @@ function ns.BestLoop(map)
     local which = ns.Which(map)
     local z, best, rate = R.Zone(map), nil, 0
     for i, loop in ipairs(which and z[which] or {}) do
-        local sum = ns.LoopValue(loop, ns.db.mode)
+        local sum = ns.LoopValue(loop, ns.Mode())
         local r = ns.Rate(loop, sum)
         if r > rate then best, rate = i, r end
     end
@@ -302,8 +302,8 @@ local function panel(parent, width, height)
     return p
 end
 local SHOW = {
-    { key = "herb", icon = ns.KINDS.herb.icon, text = function() return L.MAP_HERBS end },
-    { key = "ore", icon = ns.KINDS.ore.icon, text = function() return L.MAP_ORE end },
+    { key = "herb", kind = true, icon = ns.KINDS.herb.icon, text = function() return L.MAP_HERBS end },
+    { key = "ore", kind = true, icon = ns.KINDS.ore.icon, text = function() return L.MAP_ORE end },
     { key = "mapLoop", icon = "Interface\\Icons\\INV_Misc_Map_01", text = function() return L.MAP_LOOP end },
     { key = "high", icon = "Interface\\Icons\\INV_Misc_Flower_02", text = function() return L.MAP_HIGH end },
 }
@@ -323,8 +323,11 @@ local function buildPanels()
         r.text:SetText(o.text())
         r.switch = S.MiniSwitch(r)
         r.switch:SetPoint("RIGHT", 2, 0)
-        r.switch:SetScript("OnClick", function() ns.SetPref(o.key, not (ns.db[o.key] ~= false)) end)
-        r.key = o.key
+        r.switch:SetScript("OnClick", function()
+            if o.kind then return ns.ToggleMapKind(o.key) end
+            ns.SetPref(o.key, ns.db[o.key] == false)
+        end)
+        r.key, r.kind = o.key, o.kind == true
         top.rows[i] = r
     end
     local low = panel(box, 330, 48)
@@ -351,11 +354,19 @@ local function paintPanels(route, stops, following)
     if not wm.top then buildPanels() end
     local top, low = wm.top, wm.low
     top:Show()
-    local width = 0
+    local width, y = 0, -6
     for _, r in ipairs(top.rows) do
-        r.switch:SetChecked(ns.db[r.key] ~= false)
-        width = max(width, r.text:GetStringWidth() or 0)
+        -- a kind the character does not gather has no marks to switch
+        local there = not r.kind or ns.KindThere(r.key)
+        r:SetShown(there)
+        if there then
+            if r.kind then r.switch:SetChecked(ns.MapKind(r.key)) else r.switch:SetChecked(ns.db[r.key] ~= false) end
+            r:SetPoint("TOPLEFT", 8, y)
+            y = y - 30
+            width = max(width, r.text:GetStringWidth() or 0)
+        end
     end
+    top:SetHeight(6 - y)
     width = floor(width) + 90
     top:SetWidth(width + 16)
     for _, r in ipairs(top.rows) do r:SetWidth(width) end
@@ -427,7 +438,7 @@ function ns.PaintMap()
     -- the stops as icons where they have room (the next one first, then what counts most), else as dots
     local order = {}
     for i, s in ipairs(stops or {}) do order[i] = s end
-    local mode = ns.db.mode
+    local mode = ns.Mode()
     local function rank(s)
         if run and s == run.next then return math.huge end
         return ns.Worth(s.place.node, mode) - (run and run.seen[s] and 1000000 or 0)
@@ -447,7 +458,8 @@ function ns.PaintMap()
             if (o[1] - x) ^ 2 + (o[2] - y) ^ 2 < (STOP + 4) ^ 2 then room = false; break end
         end
         for _, q in ipairs(s.places) do onLoop[q] = true end
-        if room then
+        -- a kind switched off on the map has no icon, but for the stop the loop leads to now
+        if room and (ns.MapKind(ns.NODES[p.node][2]) or run and s == run.next) then
             icons[#icons + 1] = { x, y }
             n = n + 1
             local b = wm.stops(n)
@@ -465,7 +477,7 @@ function ns.PaintMap()
     wm.stops.rest(n)
     n = 0
     for _, p in ipairs(R.Places(id)) do
-        if onLoop[p] ~= "icon" and ns.Shows(p.node) then
+        if onLoop[p] ~= "icon" and ns.Shows(p.node) and ns.MapKind(ns.NODES[p.node][2]) then
             n = n + 1
             local d, x, y = wm.dots(n), p.x * w, p.y * h
             local taken = ns.JustTaken(p, now)
@@ -733,6 +745,7 @@ function ns.PinsChanged()
 end
 
 -- For the tests: the parts that show now.
+function ns.WorldMarks() return wm end
 function ns.MapMarks()
     local function count(pool) local n = 0; for _, t in ipairs(pool and pool.list or {}) do if t:IsShown() then n = n + 1 end end return n end
     return { stops = count(wm.stops), dots = count(wm.dots), lines = count(wm.line), top = wm.top, low = wm.low, stop = wm.stops and wm.stops.list },

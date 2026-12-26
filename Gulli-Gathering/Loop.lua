@@ -40,7 +40,7 @@ end
 -- { east, north, along, place (the one worth most, for its icon and the pin), places = { ... } }. A zone
 -- has hundreds of places a node may stand at, so the ones near each other are one stop.
 function ns.LoopStops(route, l)
-    local out, mode = {}, ns.db.mode
+    local out, mode = {}, ns.Mode()
     for _, s in ipairs(ns.AllStops(route)) do
         local p = s.place
         if ns.Shows(p.node) and not (l.off and l.off[p.node]) and not (l.skip and l.skip[ns.PlaceKey(p)]) then

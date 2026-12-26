@@ -77,7 +77,13 @@ What needs more skill than you have is hidden at first. Open **Settings** and tu
 </details>
 
 <details>
-<summary><b>The Gold list is empty.</b></summary>
+<summary><b>I have no Herbalism or Mining. What do I see?</b></summary>
+
+Every zone and every loop, ordered by how many places you pass. Once you learn a profession, the list is made for your skill. **Herbs** and **Ore** at the top pick what counts, and one of them is always on. The two switches on the world map hide the marks there; turned on, they also bring that kind back in the window.
+</details>
+
+<details>
+<summary><b>The Gold list shows places, not gold.</b></summary>
 
 Prices come from an addon that reads the auction house, such as Gulli Vendor Flip or Auctionator. Read the auction house once with it.
 </details>
@@ -85,7 +91,7 @@ Prices come from an addon that reads the auction house, such as Gulli Vendor Fli
 <details>
 <summary><b>What does "For crafting" show?</b></summary>
 
-Zones with the herbs and ores you still need: for your route in Gulli Craft Profit, or for a goal you set in Gulli Farm Tracker. Calculate a route or set a goal there first.
+Zones with the herbs and ores you still need: for your route in Gulli Craft Profit, or for a goal you set in Gulli Farm Tracker. Calculate a route or set a goal there first. Until then the list is ordered by the number of places.
 </details>
 
 <details>

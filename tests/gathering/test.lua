@@ -556,7 +556,7 @@ test("a node that does not show counts for nothing, and no loop leads to nothing
     Fake({ herb = 300 })
     local ns, prices, grey = Load(), {}, nil
     for _, n in ipairs(ns.NODES) do if n[4] then prices[n[4]] = 100 end end
-    Fake({ herb = 300, prices = prices })
+    Fake({ herb = 300, ore = 60, prices = prices }) -- ore still grows, so grey herbs can hide
     ns = Enter()
     for i, n in ipairs(ns.NODES) do if n[2] == "herb" and ns.Band(i) == "never" then grey = i; break end end
     ok(grey and ns.Worth(grey, "gold") > 0, "grey ones sell")
@@ -673,6 +673,156 @@ test("the skill mode says when there is nothing left to learn", function()
     Fake({ herb = 300, ore = 40 })
     ns = Enter()
     ok(ns.EmptyText("skill") ~= ns.L.EMPTY_TOP, "Mining is not")
+end)
+
+test("the window is never empty while there are zones to show", function()
+    local all = {}
+    Fake({})
+    for map in pairs(Enter().Routes.Zones()) do all[map] = true end
+    for _, mode in ipairs({ "skill", "gold", "craft" }) do
+        -- the mode is the account's: another character may have chosen it
+        Fake({ db = { mode = mode } })
+        local ns = Enter()
+        eq(ns.Mode(), "any", mode .. " counts nothing")
+        eq(ns.db.mode, mode, "the choice stays")
+        local rows, seen = ns.ZoneRows(ns.Mode()), 0
+        for _, r in ipairs(rows) do seen = seen + (all[r.map] and 1 or 0) end
+        ok(seen > 30, mode .. ": " .. seen)
+        ok(ns.LeadBest(), "and it leads")
+    end
+    Fake({ herb = 300, ore = 300, db = { mode = "skill" } })
+    eq(Enter().Mode(), "any", "a full skill")
+    Fake({ herb = 60, ore = 60, db = { mode = "craft" } })
+    eq(Enter().Mode(), "any", "nothing needed")
+    Fake({ herb = 60, ore = 60, db = { mode = "craft" }, needs = { [765] = 5 } })
+    eq(Enter().Mode(), "craft", "something needed")
+end)
+
+test("one kind always counts: with both off, or the only one off, the window still has its zones", function()
+    for _, who in ipairs({ {}, { herb = 60, ore = 60 }, { ore = 60 }, { herb = 60 } }) do
+        Fake({ herb = who.herb, ore = who.ore, db = { herb = false, ore = false } })
+        local ns = Enter()
+        eq(ns.KindOn("herb"), who.ore == nil or who.herb ~= nil, "herbs count when they are there")
+        eq(ns.KindOn("ore"), who.herb == nil or who.ore ~= nil, "ore counts when it is there")
+        ok(#ns.ZoneRows(ns.Mode()) > 5, "and the zones show")
+    end
+    Fake({ ore = 60, db = { ore = false } })
+    ok(#Enter().ZoneRows("skill") > 0, "a miner who switched ore off")
+end)
+
+test("the chips: any click leaves a kind on, the map's switches hide marks only", function()
+    Fake({ herb = 60, ore = 60 })
+    local ns = Enter()
+    ns.ToggleKind("herb")
+    eq(ns.KindOn("herb"), false, "herbs off")
+    eq(ns.KindOn("ore"), true, "ore stays")
+    ns.ToggleKind("ore")
+    eq(ns.KindOn("ore"), false, "the last one goes off")
+    eq(ns.KindOn("herb"), true, "and brings the other")
+    ns.ToggleKind("ore")
+    ok(ns.KindOn("herb") and ns.KindOn("ore"), "both again")
+    ns.ToggleMapKind("herb")
+    ns.ToggleMapKind("ore")
+    ok(not ns.MapKind("herb") and not ns.MapKind("ore"), "no marks on the map")
+    ok(ns.KindOn("herb") and ns.KindOn("ore"), "the zones and loops still count both")
+    ns.ToggleKind("ore")
+    ns.ToggleMapKind("ore")
+    ok(ns.MapKind("ore") and ns.KindOn("ore"), "its marks on the map bring a kind back")
+
+    Fake({ herb = 60, ore = 60, db = { herb = false, ore = false } }) -- a save of 1.1.1
+    ns = Enter()
+    ns.ToggleKind("herb")
+    eq(ns.KindOn("herb"), false, "a click on a lit chip puts it out")
+    eq(ns.KindOn("ore"), true, "the other one stays lit")
+
+    Fake({ ore = 60 })
+    ns = Enter()
+    ns.ToggleKind("ore")
+    ns.ToggleKind("herb")
+    eq(ns.KindOn("ore"), true, "the only kind of a miner")
+end)
+
+test("no gain left and grey nodes hidden: the zones still show, and a loop leads", function()
+    for _, who in ipairs({ { herb = { 75, 75 } }, { herb = { 300, 300 }, ore = { 300, 300 } },
+        { herb = { 75, 75 }, ore = 60, db = { ore = false, grey = false } } }) do
+        who.db = who.db or { grey = false }
+        Fake(who)
+        local ns = Enter()
+        local rows = ns.ZoneRows(ns.Mode())
+        ok(#rows > 0, "zones to show")
+        ok(#ns.LoopNodes(rows[1].map, rows[1].which, rows[1].loop, ns.Mode()) > 0, "with their herbs and ore")
+        ok(ns.LeadBest(), "and a loop to follow")
+        ok(#ns.LoopStops(ns.Loop().route, {}) > 0, "with its stops")
+    end
+    Fake({ herb = { 75, 75 }, ore = 60, db = { grey = false } })
+    local ns = Enter()
+    for i, n in ipairs(ns.NODES) do
+        if n[2] == "herb" then eq(ns.Shows(i), false, n[5] .. " stays hidden while ore still gives skill") end
+    end
+end)
+
+test("the world map's switches take a kind's icons and dots away, and bring them back", function()
+    Fake({ herb = 60, ore = 60 })
+    WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", UIParent)
+    WorldMapFrame.ScrollContainer = CreateFrame("Frame", nil, WorldMapFrame)
+    WorldMapFrame.ScrollContainer.Child = CreateFrame("Frame", nil, WorldMapFrame.ScrollContainer)
+    local canvas = WorldMapFrame.ScrollContainer.Child
+    function canvas:GetScale() return 1 end
+    function canvas:GetWidth() return 1000 end
+    function canvas:GetHeight() return 667 end
+    WorldMapFrame:Show()
+    function WorldMapFrame:GetMapID() return 1411 end
+    local ns = Enter()
+    WorldMapFrame:_OnShow()
+    local function icons()
+        ns.PaintMap()
+        local n = { herb = 0, ore = 0 }
+        for _, b in ipairs(ns.WorldMarks().stops.list) do
+            if b:IsShown() then
+                local kind = ns.NODES[b.stop.place.node][2]
+                n[kind] = n[kind] + 1
+            end
+        end
+        for _, m in ipairs(ns.WorldMarks().at) do
+            local kind = ns.NODES[m[3].node][2]
+            n[kind] = n[kind] + 1
+        end
+        return n
+    end
+    local n = icons()
+    ok(n.herb > 0 and n.ore > 0, "both kinds: " .. n.herb .. " and " .. n.ore)
+    ns.ToggleMapKind("herb")
+    n = icons()
+    eq(n.herb, 0, "no herbs"); ok(n.ore > 0, "ore stays")
+    ns.ToggleMapKind("herb")
+    ok(icons().herb > 0, "herbs again")
+end)
+
+test("the game names no levels for a zone: ours do, and zones far above the character go last", function()
+    Fake({ level = 14 })
+    local ns = Enter()
+    local lo, hi = ns.MapLevels(1435)
+    eq(lo, 35, "Swamp of Sorrows"); eq(hi, 45, "Swamp of Sorrows")
+    eq(ns.MapLevels(1454), nil, "a city has none")
+    local far, seen = false, 0
+    for _, r in ipairs(ns.ZoneRows(ns.Mode())) do
+        if r.far then far = true else ok(not far, ns.MapName(r.map) .. " comes after a far zone") end
+        if r.lo then seen = seen + 1 end
+    end
+    ok(far and seen > 30, "levels: " .. seen)
+    ok((ns.ZoneRows(ns.Mode())[1].lo or 0) <= 16, "the first zone fits a level 14")
+    Fake({ level = 14, levels = { [1435] = { 12, 18 } } })
+    eq((Enter().MapLevels(1435)), 12, "the game's own win once it names them")
+end)
+
+test("a profession the game names but the character never learned is none", function()
+    Fake({ herb = { 1, 1, 0 }, ore = { 1, 1, 0 } })
+    local ns = Enter()
+    eq(ns.Gathers(), false, "not learned")
+    eq((ns.EmptyText("skill")), ns.L.EMPTY_NONE, "said in words")
+    Fake({ herb = { 1, 75, 0 }, ore = { 1, 1, 0 } })
+    ns = Enter()
+    ok(ns.Skill("herb") and not ns.Skill("ore"), "only the learned one")
 end)
 
 test("a refused swap is said once", function()
