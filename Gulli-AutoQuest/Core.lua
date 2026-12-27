@@ -14,6 +14,7 @@ ns.DEFAULTS = {
     pickBest = false,     -- take the reward with the best vendor price
     targetKey = nil,      -- the key that targets a mob the quest log needs (none: off)
     mobRows = 3,          -- rows of the mob list under the quest mob button (0: none)
+    useItem = true,       -- the quest mob key uses the quest's item on the mob
     gossip = true,        -- pick the only talk line of an NPC (a quest talk step)
     starter = true,       -- a card when an item that starts a quest comes into the bags
     chat = false,         -- a chat line for each quest taken or handed in
@@ -653,12 +654,37 @@ local function killRow(rows, name, k)
     return rows and rows[k], false
 end
 
--- The mobs the quests still need where the player is: { { name, have, need, id, item }, ... },
+-- The item of a quest (by its quest log index) that the quest mob key may use on the quest's mobs:
+-- the item the game shows beside the quest, while it is in the bags and only when it has a range.
+-- A book or a summon has none and is never used. A quest that asks for more than one thing says
+-- nowhere which of them its item is for, so its item is left to the player. nil else.
+-- The second value is true when the quest has such an item at all, so a bag change can matter;
+-- the third when uses are few (charges, a stack, used up): ns.FightMacro would waste them.
+function ns.UseItemOf(index)
+    if not ns.db or not ns.db.useItem or not GetQuestLogSpecialItemInfo then return nil end
+    local I = C_Item or {}
+    if not I.GetItemCount or not I.ItemHasRange then return nil end
+    local ok, link, _, charges = pcall(GetQuestLogSpecialItemInfo, index)
+    if not ok or not ns.Game.Readable(link) or type(link) ~= "string" then return nil end
+    local id = tonumber(link:match("item:(%d+)"))
+    if not id then return nil end
+    local cok, have = pcall(I.GetItemCount, id)
+    if not cok or not ns.Game.Readable(have) or (tonumber(have) or 0) < 1 then return nil, true end
+    local rok, range = pcall(I.ItemHasRange, id)
+    if not rok or not ns.Game.Readable(range) or range ~= true then return nil, true end
+    local eok, eats = pcall(I.IsConsumableItem or function() end, id)
+    local few = have > 1 or not ns.Game.Readable(charges) or (tonumber(charges) or 0) ~= 0
+        or not eok or not ns.Game.Readable(eats) or eats == true
+    return id, true, few
+end
+
+-- The mobs the quests still need where the player is: { { name, have, need, id, item, use }, ... },
 -- the mobs to kill, then the mobs that drop an item to collect (ns.DROPS, with the item's count).
 -- A quest counts under the quest log header of the player's zone (GetRealZoneText), and a quest of
 -- another header too for the mobs of it that spawn here (Tanaris' Super Sticky in Un'Goro): the
 -- key never reaches for a mob of a zone far away. A kill objective named by a group text ("Servants
--- of Grol Freed") looks for the mob the data names. A mob that two quests ask for is one entry.
+-- of Grol Freed") looks for the mob the data names. A mob that two quests ask for is one entry;
+-- its use is the item of the first of them that has one (ns.UseItemOf).
 -- The second value is true while a name is still asked from the client.
 function ns.QuestMobList()
     local Q = C_QuestLog or {}
@@ -666,10 +692,12 @@ function ns.QuestMobList()
     local here = GetRealZoneText and GetRealZoneText() or nil
     local near, seen, drops, pending = {}, {}, {}, false
     local ids = ns.db and ns.db.mobIds
+    local use
+    ns.hasUseItem, ns.fewUses = false, {}
     local function add(into, name, have, need, id, item)
-        if seen[name] then return end
-        seen[name] = true
-        into[#into + 1] = { name = name, have = have, need = need, id = id or (ids and ids[name]), item = item }
+        if seen[name] then seen[name].use = seen[name].use or use; return end
+        seen[name] = { name = name, have = have, need = need, id = id or (ids and ids[name]), item = item, use = use }
+        into[#into + 1] = seen[name]
         if id and ids and not ids[name] then ids[name] = id end
     end
     local zone
@@ -681,7 +709,13 @@ function ns.QuestMobList()
         elseif info and info.questID and not info.isHidden and here then
             local q, home = info.questID, zone == here
             local ki, k = 0, 0
-            for _, o in ipairs(Q.GetQuestObjectives(q) or {}) do
+            local goals = Q.GetQuestObjectives(q) or {}
+            local special, few
+            use, special, few = ns.UseItemOf(info.questLogIndex or i)
+            if #goals ~= 1 then use = nil end
+            if special then ns.hasUseItem = true end
+            if use and few then ns.fewUses[use] = true end
+            for _, o in ipairs(goals) do
                 if o.type == "item" then k = k + 1 end
                 if o.type == "monster" then ki = ki + 1 end
                 if o.type == "monster" and not o.finished then
@@ -739,22 +773,45 @@ end
 -- living find wins. keep: no clear at the start, for a press while a living mob of names[first]
 -- is the target: /targetexact then goes on to the next mob of that name. Names that do not fit
 -- go from the end; the first one stays.
-function ns.TargetMacro(names, first, keep)
+-- uses: name -> the quest's item for it. The item follows its name at once, and once a mob is
+-- found the macro stops there, so an item never goes on a mob of another name. In a fight the
+-- target stays and may be another mob, so the item waits then (ns.FightMacro is for the fight).
+function ns.TargetMacro(names, first, keep, uses)
     local n = #(names or {})
     if n == 0 then return nil end
     first = first or 1
     local lines, len = {}, -1
-    if not keep then lines[1] = "/cleartarget [nocombat]"; len = #lines[1] end
+    local function put(line) lines[#lines + 1] = line; len = len + 1 + #line end
+    if not keep then put("/cleartarget [nocombat]") end
+    local bare = false -- a name before without an item: found, it must not get a later one's
     for k = 0, n - 1 do
         local name = names[(first - 1 + k) % n + 1]
-        local cmd = (k == 0 and "/targetexact " or "/targetexact [noexists] ") .. name
-        local add = 1 + #cmd + 1 + #"/cleartarget [dead]"
+        local block = { (k == 0 and "/targetexact " or "/targetexact [noexists] ") .. name, "/cleartarget [dead]" }
+        local item = uses and uses[name]
+        local function size()
+            local add = 0
+            for _, line in ipairs(block) do add = add + 1 + #line end
+            return add
+        end
+        local plain = block
+        if item then
+            block = { block[1], block[2], "/use [exists,nocombat] item:" .. item }
+            if bare then table.insert(block, 1, "/stopmacro [exists]") end
+            if k < n - 1 then block[#block + 1] = "/stopmacro [exists]" end
+            -- No room for the item: the name stays, the next press uses the item.
+            if k > 0 and len + size() > ns.TARGET_MAX then block, item = plain, nil end
+        end
+        bare = not item
+        local add = size()
         if k > 0 and len + add > ns.TARGET_MAX then break end
-        lines[#lines + 1] = cmd
-        lines[#lines + 1] = "/cleartarget [dead]"
-        len = len + add
+        for _, line in ipairs(block) do put(line) end
     end
     return table.concat(lines, "\n")
+end
+
+-- The macro for a press while the target is a mob the item still has to go on.
+function ns.UseMacro(item)
+    return "/use [exists,nodead] item:" .. item
 end
 
 local readable = ns.Game.Readable
@@ -770,6 +827,109 @@ function ns.CycleIndex(names)
         if n == name then return i end
     end
     return nil
+end
+
+-- The macro of a whole fight that began with a mob its item still has to go on: every press uses
+-- the item on the target, and once it is dead finds the next living one of that name. No other
+-- names: one of them would be the target of the next press.
+function ns.FightMacro(name, item)
+    return "/cleartarget [dead]\n/targetexact [noexists] " .. name .. "\n/cleartarget [dead]\n/use [exists] item:" .. item
+end
+
+-- The mobs an item was used on: GUID -> { at, item }. The key passes such a mob over for a while,
+-- so an item with few charges is not spent on one mob.
+ns.USED_FOR = 30
+ns.USE_WAIT = 10 -- how long after a press the item's cast still counts as that press's
+ns.used = {}
+-- item -> true once the game said it reaches a living mob: only then a macro uses it on a mob it
+-- finds itself. The client does not say which items are for the ground or for a corpse.
+ns.aims = {}
+local pressed, tried
+
+local function targetGuid()
+    local ok, guid = pcall(UnitGUID, "target")
+    return ok and readable(guid) and guid or nil
+end
+
+-- Whether the item was just used on the target; false when the game does not tell which mob it is.
+function ns.UsedOnTarget()
+    local guid = targetGuid()
+    local u = guid and ns.used[guid]
+    return u ~= nil and GetTime() - u.at < ns.USED_FOR
+end
+
+-- uses for a macro that finds the mob itself (name -> item): a macro cannot tell the mob that just
+-- had the item from a fresh one, so an item used a moment ago is left out, and so is one not in
+-- ns.aims yet. The press then only
+-- targets, and the next one uses the item when the mob found is a fresh one (ns.UseHere).
+function ns.BlindUses(uses)
+    local out, now = {}, GetTime()
+    for name, item in pairs(uses or {}) do
+        out[name] = ns.aims[item] and item or nil
+        for _, u in pairs(ns.used) do
+            if u.item == item and now - u.at < ns.USED_FOR then out[name] = nil end
+        end
+    end
+    return out
+end
+
+local function reaches(item)
+    if not (C_Item and C_Item.IsItemInRange) then return false end
+    local ok, near = pcall(C_Item.IsItemInRange, item, "target")
+    if not (ok and readable(near) and near == true) then return false end
+    ns.aims[item] = true
+    return true
+end
+
+-- Whether the item's own cooldown runs (the global one does not count).
+local function cooling(item)
+    local get = C_Item and C_Item.GetItemCooldown or C_Container and C_Container.GetItemCooldown
+    if not get then return false end
+    local ok, start, length = pcall(get, item)
+    if not ok or not readable(start) or not readable(length) then return false end
+    start, length = tonumber(start) or 0, tonumber(length) or 0
+    return start > 0 and length > 1.5 and start + length > GetTime()
+end
+
+-- Whether a press uses the item on the target now: in range, ready, not used on it yet, and not
+-- refused on it by the press before (then the key goes on to the next mob).
+function ns.UseHere(item)
+    if ns.UsedOnTarget() or cooling(item) then return false end
+    if tried and tried.guid == targetGuid() and GetTime() - tried.at < ns.USED_FOR then return false end
+    return reaches(item)
+end
+
+-- Whether a fight that starts now may use the item with every press: never one with few uses.
+function ns.FightUse(item)
+    return item ~= nil and not ns.fewUses[item] and not ns.UsedOnTarget() and (reaches(item) or ns.aims[item] == true)
+end
+
+-- A press that left a mob waiting for its item as the target; used: its macro had the item. The
+-- cast the game reports next (ns.OnItemCast, true when it was that one) tells that it was used.
+-- While a cast runs, that cast's mob stays the one noted. Returns true when the item is new in
+-- ns.aims, so the macros can use it from now on.
+function ns.NotePress(item, used)
+    local guid = item and targetGuid()
+    local ok, cast = pcall(UnitCastingInfo or function() end, "player")
+    if pressed and ok and type(cast) ~= "nil" then return end
+    local knew = item and ns.aims[item]
+    local near = guid and reaches(item)
+    pressed = guid and used and { guid = guid, item = item, at = GetTime() } or nil
+    if used and near then tried = { guid = guid, at = GetTime() } end
+    return near and not knew
+end
+
+function ns.OnItemCast(spell)
+    local p = pressed
+    if not p or not readable(spell) then return end
+    if GetTime() - p.at > ns.USE_WAIT then pressed = nil; return end
+    local ok, _, id = pcall(C_Item.GetItemSpell, p.item)
+    if not ok or not readable(id) or id ~= spell then return end
+    pressed, tried = nil, nil
+    local now = GetTime()
+    for guid, u in pairs(ns.used) do if now - u.at >= ns.USED_FOR then ns.used[guid] = nil end end
+    ns.used[p.guid] = { at = now, item = p.item }
+    return true
 end
 
 -- The npc id of a creature's GUID ("Creature-0-1-2-3-<id>-..."), else nil.
@@ -980,6 +1140,7 @@ ns.OPT_ICON = {
     minFree = "Interface\\Icons\\INV_Misc_Book_09",
     pickBest = "Interface\\Icons\\INV_Misc_Coin_02",
     gossip = "Interface\\Icons\\INV_Misc_Note_01",
+    useItem = "Interface\\Icons\\INV_Misc_Bag_08",
     starter = "Interface\\Icons\\INV_Misc_Note_02",
     chat = "Interface\\Icons\\INV_Letter_02",
     targetKey = "Interface\\Icons\\Ability_Hunter_SniperShot",

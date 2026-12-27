@@ -926,4 +926,331 @@ test("a player whose name is hidden is no NPC; a broken save loads; reset clears
     eq(ns.db.targetKey, nil); eq(W.bindings.F, nil)
 end)
 
+-- The quest's item on the quest mobs: a small world that runs the macros as the game does.
+-- W.items: item -> { count, range, spell }; world.mobs: { name, guid, near, dead } nearest first.
+local function useWorld(spec)
+    Fake({ qlog = spec.qlog })
+    local w = { mobs = spec.mobs or {}, target = nil, uses = {} }
+    W.items = spec.items
+    GetQuestLogSpecialItemInfo = function(i)
+        local id = W.qlog[i] and W.qlog[i].special
+        if id then return "|cffffffff|Hitem:" .. id .. "::::|h[Net]|h|r", 1, W.items[id].charges or 0, false end
+    end
+    C_Item.GetItemCount = function(id) return W.items[id] and W.items[id].count or 0 end
+    C_Item.ItemHasRange = function(id) return W.items[id].range end
+    C_Item.IsItemInRange = function() return w.target and w.target.near end
+    C_Item.GetItemCooldown = function(id) return W.items[id].start or 0, W.items[id].length or 0, true end
+    C_Item.IsConsumableItem = function(id) return W.items[id].eats == true end
+    UnitCastingInfo = function() return w.casting end
+    C_Item.GetItemSpell = function(id) return "Throw", W.items[id].spell end
+    C_Item.GetItemIconByID = function(id) return "icon" .. id end
+    C_Item.GetItemNameByID = function(id) return "Net " .. id end
+    UnitExists = function(u) return u == "target" and w.target ~= nil end
+    UnitIsDead = function() return w.target ~= nil and w.target.dead == true end
+    UnitName = function(u) if u == "player" then return "Tester" end if u == "target" and w.target then return w.target.name end end
+    UnitGUID = function(u) if u == "target" and w.target then return w.target.guid end end
+    local function holds(cond)
+        for c in (cond or ""):gmatch("[^,]+") do
+            local on
+            if c == "exists" then on = w.target ~= nil elseif c == "noexists" then on = w.target == nil
+            elseif c == "dead" then on = w.target ~= nil and w.target.dead == true
+            elseif c == "nodead" then on = w.target ~= nil and not w.target.dead
+            elseif c == "nocombat" then on = not W.combat else error("unknown condition " .. c) end
+            if not on then return false end
+        end
+        return true
+    end
+    function w.run(text)
+        assert(#text <= 255, "the macro is too long: " .. #text)
+        for line in (text .. "\n"):gmatch("(.-)\n") do
+            local cmd, rest = line:match("^/(%S+)%s*(.*)$")
+            local cond, arg = rest:match("^%[(.-)%]%s*(.*)$")
+            arg = arg or rest
+            if holds(cond) then
+                if cmd == "cleartarget" then w.target = nil
+                elseif cmd == "stopmacro" then return
+                elseif cmd == "targetexact" then
+                    -- The nearest of the name; the next one while one of it is the target.
+                    local of, at = {}, 0
+                    for _, m in ipairs(w.mobs) do
+                        if m.name == arg then of[#of + 1] = m; if m == w.target then at = #of end end
+                    end
+                    if #of > 0 then w.target = of[at % #of + 1] end
+                elseif cmd == "use" then
+                    local id = tonumber(arg:match("^item:(%d+)$"))
+                    local i = W.items[id]
+                    if w.target and w.target.near and not i.refused and not w.casting
+                        and (i.start or 0) + (i.length or 0) <= W.now then w.uses[#w.uses + 1] = w.target.guid .. "=" .. id; w.cast = W.items[id].spell end
+                else error("unknown command " .. cmd) end
+            end
+        end
+    end
+    function w.press(b)
+        for _, down in ipairs({ true, false }) do
+            local pre, post = rawget(b, "_PreClick"), rawget(b, "_PostClick")
+            if pre then pre(b, "LeftButton", down) end
+            if not down then w.run(b:GetAttribute("macrotext")) end
+            if post then post(b, "LeftButton", down) end
+        end
+        if w.cast then W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", w.cast); w.cast = nil end
+    end
+    function w.done()
+        GetQuestLogSpecialItemInfo, UnitCastingInfo = nil, nil
+        issecretvalue = nil
+        W.combat = false
+    end
+    return w
+end
+
+local function log(special, name)
+    return { questID = 9900000 + (special or 7), special = special,
+             obj = { { type = "monster", text = name .. " slain: 0/5" } } }
+end
+
+test("quest item key: one press finds the mob and uses its item, never on another kind, never twice on one", function()
+    local w = useWorld({
+        qlog = { { title = "Elwynn Forest", isHeader = true }, log(501, "Raptor"), log(nil, "Young Wolf") },
+        items = { [501] = { count = 1, range = true, spell = 9001 } },
+        mobs = { { name = "Raptor", guid = "r1", near = true }, { name = "Raptor", guid = "r2", near = true },
+                 { name = "Young Wolf", guid = "w1", near = true } },
+    })
+    local ns = Load()
+    eq(ns.QuestMobList()[1].use, 501); eq(ns.QuestMobList()[2].use, nil)
+    eq(GulliAutoQuest.QuestMobs()[1].use, nil, "not part of the public list")
+    local got = made("GulliAutoQuestTarget")
+    ns.SetTargetKey("F")
+    local b = got()
+    w.press(b)
+    eq(w.target.guid, "r1"); eq(#w.uses, 0, "the first press only learns that the item reaches a mob")
+    w.target = nil
+    ns.cycle = 1; ns.UpdateTargetMacro()
+    w.press(b)
+    eq(w.target.guid, "r1"); eq(table.concat(w.uses, ","), "r1=501", "one press: found and used")
+    w.press(b)
+    eq(w.target.guid, "r2", "the used one is left for the next"); eq(#w.uses, 1)
+    w.press(b)
+    eq(table.concat(w.uses, ","), "r1=501,r2=501")
+    w.mobs[2] = { name = "Raptor", guid = "r2", near = true, dead = true }
+    w.target = w.mobs[1]
+    for _ = 1, 4 do w.press(b) end
+    eq(#w.uses, 2, "the only one left had the item already")
+    -- The wolf's turn: its press never uses the raptor's item.
+    w.mobs = { { name = "Young Wolf", guid = "w1", near = true } }
+    w.target = nil
+    for _ = 1, 4 do w.press(b) end
+    eq(w.target.guid, "w1"); eq(#w.uses, 2, "nothing on the wolf")
+    -- Another mob of the player's own choice is no reason to use it either.
+    w.mobs = {}
+    w.target = { name = "Bear", guid = "b1", near = true }
+    w.press(b); eq(#w.uses, 2)
+    -- A mob it was used on long ago may have it again.
+    w.mobs = { { name = "Raptor", guid = "r1", near = true } }
+    w.target = w.mobs[1]
+    W.now = W.now + ns.USED_FOR + 1
+    w.press(b); eq(#w.uses, 3)
+    w.done()
+end)
+
+test("quest item key: out of range it goes on, and comes back to the item once in range", function()
+    local w = useWorld({
+        qlog = { { title = "Elwynn Forest", isHeader = true }, log(501, "Raptor") },
+        items = { [501] = { count = 1, range = true, spell = 9001 } },
+        mobs = { { name = "Raptor", guid = "r1", near = false } },
+    })
+    local ns = Load()
+    local got = made("GulliAutoQuestTarget")
+    ns.SetTargetKey("F")
+    local b = got()
+    w.press(b); eq(w.target.guid, "r1"); eq(#w.uses, 0)
+    w.press(b); eq(#w.uses, 0)
+    w.mobs[1].near = true
+    w.press(b); eq(table.concat(w.uses, ","), "r1=501")
+    w.done()
+end)
+
+test("quest item key: no item in the bags, no range, hidden answers, the switch off or a pause use nothing", function()
+    local reg
+    local w = useWorld({
+        qlog = { { title = "Elwynn Forest", isHeader = true }, log(501, "Raptor") },
+        items = { [501] = { count = 0, range = true, spell = 9001 } },
+        mobs = { { name = "Raptor", guid = "r1", near = true } },
+    })
+    GulliToolkit = { Register = function(t) reg = t end }
+    local ns = Load()
+    GulliToolkit = nil
+    local got = made("GulliAutoQuestTarget")
+    ns.SetTargetKey("F")
+    local b = got()
+    W.Fire("PLAYER_LOGIN")
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "not in the bags")
+    W.items[501].count = 1
+    ns.aims[501] = true
+    W.Fire("BAG_UPDATE_DELAYED"); W.RunTimers()
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor") .. "\n/use [exists,nocombat] item:501", "it came into the bags")
+    ns.SetUseItem(false)
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "the switch")
+    ns.SetUseItem(true)
+    W.items[501].range = false
+    ns.UpdateTargetMacro()
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "an item without a range is used on the ground or on yourself")
+    W.items[501].range = true
+    issecretvalue = function(v) return v == true or v == 1 end
+    ns.UpdateTargetMacro()
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "hidden answers")
+    issecretvalue = nil
+    GetQuestLogSpecialItemInfo = function() error("no") end
+    ns.UpdateTargetMacro()
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "a refused call")
+    GetQuestLogSpecialItemInfo = nil
+    ns.UpdateTargetMacro()
+    eq(b:GetAttribute("macrotext"), mac(false, "Raptor"), "a client without it")
+    reg.pause(true); eq(W.bindings.F, nil)
+    w.done()
+end)
+
+test("quest item key: a fight with a mob that waits for its item uses it on that mob, and ends", function()
+    local w = useWorld({
+        qlog = { { title = "Elwynn Forest", isHeader = true }, log(nil, "Young Wolf"), log(501, "Raptor") },
+        items = { [501] = { count = 1, range = true, spell = 9001 } },
+        mobs = { { name = "Raptor", guid = "r1", near = true }, { name = "Raptor", guid = "r2", near = true },
+                 { name = "Young Wolf", guid = "w1", near = true } },
+    })
+    local ns = Load()
+    ns.db.mobRows = 2
+    local got = made("GulliAutoQuestTarget")
+    ns.SetTargetKey("F")
+    local b = got()
+    w.target = w.mobs[1]
+    W.Fire("PLAYER_REGEN_DISABLED"); W.combat = true
+    w.press(b); w.press(b)
+    eq(table.concat(w.uses, ","), "r1=501,r1=501", "the target stays, every press uses the item")
+    w.mobs[1].dead = true
+    w.press(b)
+    w.press(b)
+    eq(#w.uses, 2, "a corpse gets nothing, and no other kind takes its place")
+    table.remove(w.mobs, 1)
+    w.press(b)
+    eq(table.concat(w.uses, ","), "r1=501,r1=501,r2=501", "the next living one")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    eq(b:GetAttribute("macrotext"):sub(1, 23), "/cleartarget [nocombat]", "the usual macro is back")
+    -- A fight with a wolf: no item in the whole fight.
+    w.uses = {}
+    w.target = w.mobs[2]
+    W.Fire("PLAYER_REGEN_DISABLED"); W.combat = true
+    for _ = 1, 3 do w.press(b) end
+    w.target = w.mobs[1]
+    w.press(b)
+    eq(#w.uses, 0, "the usual macro keeps the item for after the fight")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    -- What can run out is never spent by a macro that cannot count.
+    for _, few in ipairs({ { charges = -1 }, { charges = 3 }, { eats = true }, { count = 5 } }) do
+        W.items[501] = { count = few.count or 1, range = true, spell = 9001, charges = few.charges, eats = few.eats }
+        W.now = W.now + 100
+        w.target = w.mobs[1]
+        W.Fire("PLAYER_REGEN_DISABLED"); W.combat = true
+        for _ = 1, 3 do w.press(b) end
+        eq(#w.uses, 0, "few uses")
+        W.combat = false
+        W.Fire("PLAYER_REGEN_ENABLED")
+    end
+    w.done()
+end)
+
+local function raptors(items, qlog)
+    local w = useWorld({
+        qlog = qlog or { { title = "Elwynn Forest", isHeader = true }, log(501, "Raptor") }, items = { [501] = items },
+        mobs = { { name = "Raptor", guid = "r1", near = true }, { name = "Raptor", guid = "r2", near = true },
+                 { name = "Raptor", guid = "r3", near = true } },
+    })
+    local ns = Load()
+    local got = made("GulliAutoQuestTarget")
+    ns.SetTargetKey("F")
+    return w, ns, got()
+end
+
+test("quest item key: a cooldown or a refused use never holds the key on one mob", function()
+    local item = { count = 1, range = true, spell = 9001 }
+    local w, ns, b = raptors(item)
+    w.press(b); w.press(b)
+    eq(table.concat(w.uses, ","), "r1=501")
+    item.start, item.length = W.now, 20
+    local seen = {}
+    for _ = 1, 6 do w.press(b); seen[w.target.guid] = true end
+    eq(seen.r1 and seen.r2 and seen.r3, true, "it goes round while the item cools down"); eq(#w.uses, 1)
+    W.now = W.now + 100
+    item.refused, seen = true, {}
+    for _ = 1, 8 do w.press(b); seen[w.target.guid] = true end
+    eq(seen.r1 and seen.r2 and seen.r3, true, "and when the game refuses the item")
+    w.done()
+end)
+
+test("quest item key: a press during the item's cast leaves the mark on the cast's mob", function()
+    local w, ns, b = raptors({ count = 1, range = true, spell = 9001 })
+    w.press(b)
+    w.run(b:GetAttribute("macrotext"))
+    w.target, w.cast, w.uses = w.mobs[1], nil, {}
+    ns.NotePress(501, true)
+    w.casting = "Throw"
+    w.press(b)
+    eq(w.target.guid, "r2")
+    w.casting = nil
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 9001)
+    eq(ns.used.r1 ~= nil, true); eq(ns.used.r2, nil)
+    w.done()
+end)
+
+test("quest item key: a quest with two things to do keeps its item, and a name before gets no later one's", function()
+    local two = log(501, "Raptor")
+    two.obj[2] = { type = "monster", text = "Young Wolf slain: 0/8" }
+    local w, ns = raptors({ count = 1, range = true, spell = 9001 }, { { title = "Elwynn Forest", isHeader = true }, two })
+    for _, m in ipairs(ns.QuestMobList()) do eq(m.use, nil, m.name) end
+    w.mobs = { { name = "Young Wolf", guid = "w1", near = true }, { name = "Raptor", guid = "r1", near = true } }
+    w.target = nil
+    w.run(ns.TargetMacro({ "Young Wolf", "Raptor" }, 1, false, { Raptor = 501 }))
+    eq(w.target.guid, "w1"); eq(#w.uses, 0, "never the raptor's item on the wolf")
+    -- An item for the ground or a corpse never reaches a living mob, so no macro has it.
+    C_Item.IsItemInRange = function() return nil end
+    ns.aims = {}
+    eq(next(ns.BlindUses({ Raptor = 501 })), nil); eq(ns.UseHere(501), false)
+    local many, uses = {}, {}
+    for i = 1, 5 do many[i] = "Defias Something Longer " .. i; uses[many[i]] = 501 end
+    local text = ns.TargetMacro(many, 1, false, uses)
+    eq(select(2, text:gsub("/targetexact", "")), 2); eq(select(2, text:gsub("/use", "")), 1, "the name stays when its item does not fit")
+    w.done()
+end)
+
+test("quest item key: long names stay within a macro, two quests on one mob, the row shows the item", function()
+    local long = "Bonechewer Raptor Matriarch of the"
+    local w = useWorld({
+        qlog = { { title = "Elwynn Forest", isHeader = true }, log(nil, long .. " North"), log(501, long .. " North"),
+                 log(502, long .. " South"), log(503, long .. " Western Mountains") },
+        items = { [501] = { count = 1, range = true, spell = 1 }, [502] = { count = 1, range = true, spell = 2 },
+                  [503] = { count = 1, range = true, spell = 3 } },
+    })
+    local ns = Load()
+    local row
+    local got = made("GulliAutoQuestTargetRow1")
+    ns.SetTargetKey("F")
+    row = got()
+    local list = ns.QuestMobList()
+    eq(#list, 3); eq(list[1].use, 501, "the second quest's item")
+    local names, uses = {}, {}
+    for i, m in ipairs(list) do names[i] = m.name; uses[m.name] = m.use end
+    for first = 1, 3 do
+        for _, keep in ipairs({ true, false }) do
+            local text = ns.TargetMacro(names, first, keep, uses)
+            eq(#text <= 255, true, "within a macro: " .. #text)
+            eq(text:find(names[first], 1, true) ~= nil, true)
+        end
+        eq(#ns.FightMacro(names[first], 123456) <= 255, true)
+    end
+    eq(row.item:IsShown(), true, "the item on the row")
+    eq(ns.TargetMacro({ "A", "B" }, 1, false, { A = 5 }),
+       "/cleartarget [nocombat]\n/targetexact A\n/cleartarget [dead]\n/use [exists,nocombat] item:5\n/stopmacro [exists]\n"
+       .. "/targetexact [noexists] B\n/cleartarget [dead]")
+    w.done()
+end)
+
 W.finish()
