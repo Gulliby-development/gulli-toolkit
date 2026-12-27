@@ -27,7 +27,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, with the price above. A blue way leads to the nearest one. Each part has its own switch.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
-- **Short reminders.** The search went off after a death. A looted body near you can be skinned. A trainer can teach you the next rank. Each one has its own switch.
+- **Short reminders.** The search went off after a death. A trainer can teach you the next rank. And, when you switch it on, a looted body near you can be skinned. Each one has its own switch.
 - **A guide book.** Every herb and ore with the skill it needs, its price and the zones where it grows most.
 - **Tooltips.** A herb, an ore or a beast in the world shows the skill it needs and how many of its items you still want.
 

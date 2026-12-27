@@ -494,9 +494,26 @@ test("a tracking of another kind is never taken off", function()
     eq(#W.swaps, 0, "left alone")
 end)
 
+test("the card about a body to skin is off at first, once for older saves too", function()
+    for what, db in pairs({ new = {}, ["an older save"] = { tellSkin = true } }) do
+        Fake({ skin = 75, units = { target = { guid = "Creature-0-1-1-1-1-01", name = "Boar", level = 12, dead = true, skin = true,
+            hostile = true } }, map = 1411, east = 0, north = 0, db = db })
+        local ns = Enter()
+        W.Fire("LOOT_CLOSED"); W.Pass(1); W.east = 40; W.Pass(3)
+        eq(#W.toasts, 0, what)
+        -- switched on by the player it stays on
+        ns.SetPref("tellSkin", true)
+        Fake({ skin = 75, map = 1411, east = 0, north = 0, db = ns.db })
+        ns = Enter()
+        eq(ns.db.tellSkin, true, "kept: " .. what)
+        ns.Reset()
+        eq(ns.db.tellSkin, false, "a reset takes it off")
+    end
+end)
+
 test("a corpse left unskinned is told once", function()
     local beast = { guid = "Creature-0-1-1-1-1-01", name = "Boar", level = 12, dead = true, skin = true, hostile = true }
-    Fake({ skin = 75, units = { target = beast }, map = 1411, east = 0, north = 0 })
+    Fake({ skin = 75, units = { target = beast }, map = 1411, east = 0, north = 0, db = { skinOff = true, tellSkin = true } })
     local ns = Enter()
     W.toasts = {}
     W.Fire("LOOT_CLOSED")
@@ -521,7 +538,7 @@ end)
 test("hidden names and GUIDs raise nothing", function()
     local secret = setmetatable({}, { __eq = error, __lt = error, __concat = error })
     Fake({ skin = 75, herb = 75, units = { target = { guid = secret, name = secret, level = secret, dead = true, skin = true } },
-        map = 1411, east = 0, north = 0 })
+        map = 1411, east = 0, north = 0, db = { skinOff = true, tellSkin = true } })
     issecretvalue = function(v) return v == nil and false or rawequal(v, secret) end
     local ns = Enter()
     W.loot = { secret }
