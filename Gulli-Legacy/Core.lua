@@ -820,20 +820,33 @@ function ns.Parts(ch)
     return out
 end
 
--- Zone levels by map name, read once from the world map; nil when the client does not say.
+-- The levels of each zone by uiMapID: the WoW Forever client answers 0 to C_Map.GetMapLevels for
+-- every zone. The same as Gathering's data (tests/shared compares them), and Deadwind Pass.
+ns.ZONE_LEVELS = {
+    [1411] = { 1, 10 }, [1412] = { 1, 10 }, [1413] = { 10, 25 }, [1416] = { 30, 40 }, [1417] = { 30, 40 },
+    [1418] = { 35, 45 }, [1419] = { 45, 55 }, [1420] = { 1, 10 }, [1421] = { 10, 20 }, [1422] = { 51, 58 },
+    [1423] = { 53, 60 }, [1424] = { 20, 30 }, [1425] = { 40, 50 }, [1426] = { 1, 10 }, [1427] = { 43, 50 },
+    [1428] = { 50, 58 }, [1429] = { 1, 10 }, [1430] = { 55, 60 }, [1431] = { 18, 30 }, [1432] = { 10, 20 },
+    [1433] = { 15, 25 }, [1434] = { 30, 45 }, [1435] = { 35, 45 }, [1436] = { 10, 20 }, [1437] = { 20, 30 },
+    [1438] = { 1, 10 }, [1439] = { 10, 20 }, [1440] = { 18, 30 }, [1441] = { 25, 35 }, [1442] = { 15, 27 },
+    [1443] = { 30, 40 }, [1444] = { 40, 50 }, [1445] = { 35, 45 }, [1446] = { 40, 50 }, [1447] = { 45, 55 },
+    [1448] = { 48, 55 }, [1449] = { 48, 55 }, [1451] = { 55, 60 }, [1452] = { 53, 60 }, [2482] = { 55, 60 },
+    [2521] = { 1, 10 }, [2548] = { 35, 42 }, [2652] = { 40, 45 },
+}
+
+-- Zone levels by map name, read once from the world map; nil when the client names no zone.
 local zoneLevels
 local ROOT_MAPS = { 947, 12, 13, 1414, 1415 }
 local function readZones()
     local found, any = {}, false
-    if not (C_Map and C_Map.GetMapChildrenInfo and C_Map.GetMapLevels) then return found, false end
+    if not (C_Map and C_Map.GetMapChildrenInfo) then return found, false end
     local zoneType = (Enum and Enum.UIMapType and Enum.UIMapType.Zone) or 3
     for _, root in ipairs(ROOT_MAPS) do
         local kids = call(C_Map.GetMapChildrenInfo, root, zoneType, true)
         for _, m in ipairs(type(kids) == "table" and kids or {}) do
             if type(m.name) == "string" and m.name ~= "" and not found[m.name] then
-                local lo, hi = call(C_Map.GetMapLevels, m.mapID)
-                lo, hi = tonumber(lo), tonumber(hi)
-                if lo and lo > 0 then found[m.name] = { lo, hi or lo }; any = true end
+                any = true
+                found[m.name] = ns.ZONE_LEVELS[m.mapID]
             end
         end
     end

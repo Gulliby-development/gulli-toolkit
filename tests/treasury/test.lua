@@ -1338,6 +1338,10 @@ test("the factions: the trade camp first with a star, crafting, world, PvP and c
     eq(by[576].group, "craft", "Timbermaw Hold sells recipes")
     eq(by[529].group, "craft", "the Argent Dawn sells its patterns for reputation")
     eq(by[87].group, "world", "the Bloodsail Buccaneers do not live on recipes")
+    for _, f in ipairs(ns.Data.factions) do
+        -- the cities have none: they are all alike in the order
+        assert(ns.FactionLevel(f[1]) > 0 or f[4] == "city", "no level: a row in ns.FACTION_LEVEL for " .. f[2])
+    end
     assert(by[609].level > by[93].level, "Cenarion Circle is for a higher level than the Magram")
     -- the star is the player's: off the trade camp, onto another faction
     ns.SetFav(CAMP_A, false)

@@ -566,9 +566,9 @@ test("exploring: the time from the dark areas, zones by level, above the level c
     Fake(spec)
     C_Map = { GetMapChildrenInfo = function(root)
                   if root ~= 947 then return {} end
-                  return { { mapID = 1, name = "Durotar" }, { mapID = 2, name = "Winterspring" }, { mapID = 3, name = "Mulgore" } }
+                  return { { mapID = 1411, name = "Durotar" }, { mapID = 1452, name = "Winterspring" }, { mapID = 1412, name = "Mulgore" } }
               end,
-              GetMapLevels = function(id) return ({ 1, 55, 1 })[id], ({ 10, 60, 10 })[id] end }
+              GetMapLevels = function() return 0, 0, 0, 0 end } -- as WoW Forever answers
     local ns = Load()
     ns.Scan()
     ns.Snapshot()
@@ -578,7 +578,7 @@ test("exploring: the time from the dark areas, zones by level, above the level c
     eq(ch.eta, 2 * ns.TIME.zone + 6 * ns.TIME.area)
     local parts = ns.Parts(ch)
     eq(parts[1].text, "Explore Durotar", "the zone of the level first")
-    eq(parts[2].text, "Explore Winterspring"); eq(parts[2].minLevel, 55); eq(parts[2].icon, nil, "no question mark")
+    eq(parts[2].text, "Explore Winterspring"); eq(parts[2].minLevel, 53); eq(parts[2].icon, nil, "no question mark")
     eq(parts[3].icon, 236850)
     local s = has(ns.Steps(), 80000)
     assert(ns.Detail(s):find("Zones left: 2, above your level: 1", 1, true), ns.Detail(s))
