@@ -265,6 +265,21 @@ test("one Black Lotus stands in a zone, however many places it has", function()
     ok(seen > 0, "zones with a lotus")
 end)
 
+test("every high herb brings a Black Lotus as often", function()
+    Fake({ herb = 300 })
+    local ns = Enter()
+    local seen = 0
+    for key, y in pairs(ns.YIELDS) do
+        for i = 4, #y, 2 do
+            if y[i] == 13468 then
+                seen = seen + 1
+                eq(y[i + 1], .015, key)
+            end
+        end
+    end
+    eq(seen, 8, "herbs with a lotus")
+end)
+
 test("the gold on the screen: per hour, two figures, with what it is made of", function()
     Fake({ herb = 300, ore = 300, level = 60, prices = pricesOf(1000) })
     local ns = Enter()
