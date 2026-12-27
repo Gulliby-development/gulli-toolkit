@@ -86,7 +86,7 @@ function K.ReadNear(now)
             local p = places[i]
             local dx, dy = p.east - east, p.north - north
             local d = dx * dx + dy * dy
-            if d <= K.SEE * K.SEE and ns.Shows(p.node) and not ns.JustTaken(p, t) then
+            if d <= K.SEE * K.SEE and ns.Shows(p.node) and (ns.Grows(p) or not ns.JustTaken(p, t)) then
                 n = n + 1
                 local e = list[n]
                 if not e then e = {} list[n] = e end

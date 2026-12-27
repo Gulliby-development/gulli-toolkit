@@ -374,6 +374,17 @@ local function no(why)
 	Dots.why = why
 	return 0
 end
+local NO_DATA, FLOOR, UNKNOWN = "no ground data here", "the floor under you is not sure", "the ground under you is not known exactly"
+local CEILING = "the camera may be pulled in by a ceiling or a wall"
+local HERE = { [NO_DATA] = true, [FLOOR] = true, [UNKNOWN] = true, [CEILING] = true }
+
+-- Is it this very spot where nothing can be drawn (a cave, a floor the data does not know): true, false while it is
+-- drawn or there is nothing to draw, nil when only the view or the moment is in the way. For Circle.lua.
+function Dots.CannotHere()
+	local why = Dots.why
+	if why == nil or why == OFF or why == NO_ROUTE then return false end
+	return HERE[why]
+end
 
 -- Rings on the ground round the known places near the player (K.near), seen from afar (the game's own glow shows a
 -- node close by).
@@ -388,6 +399,20 @@ local BEAM = ART .. "GroundBeam"
 local BEAM_HEIGHT, BEAM_WIDTH, BEAM_MIN, BEAM_MAX = 8, 0.7, 4, 28
 local RING_COLOR = { 1, 0.78, 0.15 } -- a place without a skill colour
 local rings, ringsUsed = {}, 0
+
+-- the light round the ring of a node that stands there now (Live.lua), and how much wider than the ring it is
+local HALO, HALO_WIDE = ART .. "Halo", 1.8
+local halos = {}
+local function halo(i)
+	local t = halos[i]
+	if not t then
+		t = layer:CreateTexture(nil, "BORDER")
+		t:SetTexture(HALO)
+		t:SetBlendMode("ADD")
+		halos[i] = t
+	end
+	return t
+end
 
 local beams = {}
 local function beam(i)
@@ -517,6 +542,17 @@ local function drawRings(instance, px, py, pz, yaw, pitch)
 				local alpha = min(1, (d - RING_NEAR) / RING_FADE)
 				t:SetAlpha(alpha)
 				t:Show()
+				local h = halo(ringsUsed)
+				if ns.Grows(e.place) then
+					local wide = size * HALO_WIDE
+					h:SetSize(wide, wide * min(1, max(0.15, -dirz)))
+					h:ClearAllPoints()
+					h:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
+					h:SetAlpha(alpha)
+					h:Show()
+				else
+					h:Hide()
+				end
 				-- the column from the ring's middle up, moved with it by the smoothing, turned as the camera sees it
 				local tx, ty, tcf = project(-x, y, z.z + BEAM_HEIGHT)
 				local b = beam(ringsUsed)
@@ -804,7 +840,7 @@ local function draw()
 	local ground = K.Ground.HasGround(instance)
 	if not ground or not K.GroundTrack.Sure() then
 		cam.yaw = nil
-		return no(ground and "the floor under you is not sure" or "no ground data here")
+		return no(ground and FLOOR or NO_DATA)
 	end
 
 	local ui = UIParent:GetEffectiveScale()
@@ -821,7 +857,7 @@ local function draw()
 	local pz = Dots.PlayerZ(instance, px, py)
 	if not pz then
 		cam.yaw = nil
-		return no("the ground under you is not known exactly")
+		return no(UNKNOWN)
 	end
 	local lift = feetOverGround(pz, GetTime())
 	-- Where the game shows the marker: just after it moves on, the game may still show (and measure) it at the
@@ -935,7 +971,7 @@ local function draw()
 		return no(m and "the camera does not fit the waypoint" or "the game's waypoint is not where the anchor was put")
 	end
 	yaw, pitch = steady(yaw, pitch, facing, now, spot)
-	if cameraDoubt(instance, F, yaw, pitch, d, pz) then return no("the camera may be pulled in by a ceiling or a wall") end
+	if cameraDoubt(instance, F, yaw, pitch, d, pz) then return no(CEILING) end
 	-- (a far flight point leaves no doubt about the way the camera looks: the check is for the anchor's camera)
 	if check.off and not (spot and spot.id) then return no("the camera does not fit what the game shows (looking again every second)") end
 	Dots.why = nil
@@ -992,6 +1028,7 @@ local function onUpdate()
 	end
 	Dots.shown, Dots.rings = res or 0, ringsUsed
 	hideFrom(rings, ringsUsed + 1)
+	hideFrom(halos, ringsUsed + 1)
 	hideFrom(beams, ringsUsed + 1)
 	hideFrom(labels, ringsUsed + 1)
 	hideFrom(WAY.lines, linesUsed + 1)

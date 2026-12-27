@@ -270,6 +270,7 @@ function ns.StartLoop(map, which, index, off)
     ns.cdb.loop = { map = map, which = which, loop = index, dir = 1, off = off or {}, skip = {} }
     if not begin() then return false end
     if ns.GroundApply then ns.GroundApply() end
+    if ns.CircleApply then ns.CircleApply() end
     ns.Changed()
     return true
 end
@@ -283,6 +284,7 @@ function ns.StopLoop()
     if was and ns.GroundDone then ns.GroundDone() end
     if GulliHUD and GulliHUD.guide and GulliHUD.guide.owner == "Gathering" then GulliHUD.guide = nil end
     if ns.GroundApply then ns.GroundApply() end
+    if ns.CircleApply then ns.CircleApply() end
     if was then ns.Changed() end
 end
 

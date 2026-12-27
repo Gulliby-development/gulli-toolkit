@@ -9,6 +9,7 @@ local THEN = 4          -- the stops shown after the next one
 local SKILL_H = 28
 local TURN_EVERY = 0.05 -- the arrow turns this often
 local HEAD_H = 76       -- the next stop and the ones after it
+local NEAR = 40         -- yards from which a node that stands there is "near"
 
 local panel, moving
 

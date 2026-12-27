@@ -65,6 +65,12 @@ function ns.Grows(p)
     local k = known[p]
     return k ~= nil and k.stands == true
 end
+-- The same for a stop of a loop, which may join several places.
+function ns.StopGrows(stop)
+    if not stop then return false end
+    for _, p in ipairs(stop.places or {}) do if ns.Grows(p) then return true end end
+    return stop.place ~= nil and ns.Grows(stop.place)
+end
 -- Goes up whenever what stands has changed.
 function ns.LiveVersion() return version end
 -- One place for each node that stands now.

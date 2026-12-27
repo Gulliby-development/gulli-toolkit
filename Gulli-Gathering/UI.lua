@@ -848,22 +848,36 @@ local function buildSettings(p, h)
     local function fmt(f) return function(v) return f:format(v) end end
     local function word(prefix) return function(v) return ns.Text(prefix .. v:upper()) end end
     local percent = function(v) return v .. "%" end
-    -- is the ground of this continent installed: a word and a colour at the row's right
+    -- is the ground of this continent installed
     local function ground() local s = ns.GroundState() return s == "ready" or s == "there" end
-    local data = CreateFrame("Frame", nil, sheet.inner)
-    data:SetSize(260, S.CELL_H)
-    data.text = S.Text(data, 13)
-    data.text:SetPoint("LEFT")
-    data.text:SetPoint("RIGHT", -4, 0)
-    data.text:SetJustifyH("RIGHT")
-    data.text:SetWordWrap(false)
-    data.Look = function(self)
+    -- a row that only says something: say() gives the words and whether all is well
+    local function says(say)
+        local f = CreateFrame("Frame", nil, sheet.inner)
+        f:SetSize(260, S.CELL_H)
+        f.text = S.Text(f, 13)
+        f.text:SetPoint("LEFT")
+        f.text:SetPoint("RIGHT", -4, 0)
+        f.text:SetJustifyH("RIGHT")
+        f.text:SetWordWrap(false)
+        f.Look = function(self)
+            local text, good = say()
+            local c = good and S.GOOD or S.WARN
+            self.text:SetText(text)
+            self.text:SetTextColor(c[1], c[2], c[3])
+        end
+        return f
+    end
+    local data = says(function()
         local s = ns.GroundState()
         local waits = ground() and ns.GroundWaits()
-        local c = ground() and not waits and S.GOOD or S.WARN
-        self.text:SetText(waits == "quest" and L.DATA_QUEST or waits and L.DATA_PIN or ground() and L.DATA_THERE or s == "off" and L.DATA_OFF or L.DATA_NONE)
-        self.text:SetTextColor(c[1], c[2], c[3])
-    end
+        return waits == "quest" and L.DATA_QUEST or waits and L.DATA_PIN or ground() and L.DATA_THERE
+            or s == "off" and L.DATA_OFF or L.DATA_NONE, ground() and not waits
+    end)
+    p.live = says(function()
+        if not ns.db.live then return L.LIVE_OFF, false end
+        local waits = ns.LiveWaits()
+        return waits and ns.Text("LIVE_" .. waits) or L.LIVE_ON, not waits
+    end)
     p.data = data
     local card, ch = S.CompactCard(sheet.inner, W - 10, {
         { L.SET_MAP, {
@@ -876,6 +890,7 @@ local function buildSettings(p, h)
             row("groundPath", { when = ground }),
             row("groundPrice", { when = function() return ground() and ns.db.groundRings end }),
             { L.OPT_GROUNDDATA, L.TIP_GROUNDDATA, control = data, icon = ns.OPT_ICON.groundData, wide = true },
+            row("circle"),
         } },
         { L.SET_FARM, {
             { L.OPT_FARMKEY, L.TIP_FARMKEY, control = p.key, icon = ns.OPT_ICON.farmKey }, row("farmMount"),
@@ -886,6 +901,8 @@ local function buildSettings(p, h)
         { L.SET_FIND, {
             row("swap"),
             values("swapEvery", { 3, 5, 8, 10, 15, 20, 30 }, fmt(L.SECONDS), { when = function() return ns.db.swap end }),
+            row("near"), row("live"),
+            { L.OPT_LIVESTATE, L.TIP_LIVESTATE, control = p.live, icon = ns.OPT_ICON.liveState, wide = true },
         } },
         { L.SET_TELL, { row("tellTrack"), row("tellSkin"), row("tellTrainer") } },
     })
@@ -898,6 +915,7 @@ local function refreshSettings(p)
     p.grid:Refresh()
     p.key:Look()
     p.data:Look()
+    p.live:Look()
 end
 
 -- The window -------------------------------------------------------------------------------------------------

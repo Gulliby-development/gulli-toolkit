@@ -481,8 +481,8 @@ function W.Pass(seconds, step)
 end
 
 W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Yields.lua", "Core.lua", "Gold.lua", "Loop.lua", "Track.lua", "Skin.lua",
-    "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
-    "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
+    "LiveTiles.lua", "LiveMap.lua", "LiveCover.lua", "Live.lua", "Near.lua", "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
+    "Circle.lua", "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
 function Load()
     local ns = W.Load("Gulli-Gathering", W.FILES)
     ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o return o end
