@@ -10,6 +10,8 @@ local function stub()
         if k == "SetWidth" then return function(_, v) rawset(t, "_w", v) end end
         if k == "SetHeight" then return function(_, v) rawset(t, "_h", v) end end
         if k == "SetSize" then return function(_, w, h) rawset(t, "_w", w); rawset(t, "_h", h or w) end end
+        if k == "GetSize" then return function() return t:GetWidth(), t:GetHeight() end end
+        if k == "GetNumMaskTextures" then return function() return 0 end end
         if k == "SetScale" then return function(_, v) rawset(t, "_scale", v) end end
         if k == "GetScale" or k == "GetEffectiveScale" then return function() return rawget(t, "_scale") or 1 end end
         if k == "SetAlpha" then return function(_, v) rawset(t, "_alpha", v) end end
@@ -171,7 +173,8 @@ end
 
 -- spec: herb, ore, skin (rank, or { rank, cap, bonus }), map (the uiMapID the player is on), east, north,
 -- world (continent), facing, items, prices (item id -> copper), tracking ("herb", "ore" or an other's name),
--- finders ({ herb = true, ore = true }), mounted, dead, resting, instance, moving, casting, db, cdb, hub.
+-- finders ({ herb = true, ore = true }), mounted, dead, resting, instance, moving, casting, db, cdb, hub, indoors,
+-- cvars (W.SOFT: the settings of the light), key (the game's interact key).
 local LINE = { herb = 182, ore = 186, skin = 393 }
 W.LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning" }
 function Fake(spec)
@@ -264,6 +267,7 @@ function Fake(spec)
     CheckInteractDistance = function(u) return not (W.units[u] and W.units[u].far) end
     UnitCreatureType = function() return "Beast", 1 end
     UnitPlayerControlled = function() return false end
+    W.SoftTarget(spec)
     IsAltKeyDown = function() return W.alt == true end
     IsMouseButtonDown = function() return false end
     GetCursorPosition = function() return 0, 0 end
@@ -280,18 +284,23 @@ function Fake(spec)
     if have.herb then W.finders[#W.finders + 1] = { name = "Find Herbs", type = "spell", spellID = 2383, texture = 2, kind = "herb" } end
     if have.ore then W.finders[#W.finders + 1] = { name = "Find Minerals", type = "spell", spellID = 2580, texture = 3, kind = "ore" } end
     W.tracking, W.swaps = spec.tracking, {}
+    -- a tracking that is no spell, on or off
+    W.other = spec.other or false
+    W.radius = spec.radius or 233
     C_Minimap = {
         GetNumTrackingTypes = function() return #W.finders end,
         GetTrackingInfo = function(i)
             local t = W.finders[i]
-            return t and { name = t.name, texture = t.texture, type = t.type, spellID = t.spellID, active = t.kind ~= nil and t.kind == W.tracking }
+            return t and { name = t.name, texture = t.texture, type = t.type, spellID = t.spellID, active = t.kind == nil and W.other == true or t.kind ~= nil and t.kind == W.tracking }
         end,
         SetTracking = function(i, on)
             local t = W.finders[i]
+            if not t.kind then W.other = on return end
             W.swaps[#W.swaps + 1] = t.kind
             if not W.refuse then W.tracking = on and t.kind or nil end
         end,
-        GetViewRadius = function() return 233 end,
+        GetTrackingFilter = function(i) return W.finders[i] and { filterID = 10 + i } end,
+        GetViewRadius = function() return W.radius end,
     }
     C_Spell = {
         GetSpellCooldown = function() return { isActive = W.cooling == true, startTime = 0, duration = 0 } end,
@@ -317,6 +326,7 @@ function Fake(spec)
     rawset(Minimap, "IsMouseEnabled", function() return true end)
     rawset(Minimap, "IsMouseWheelEnabled", function() return true end)
     for _, key in ipairs({ "ZoomIn", "ZoomOut", "ZoomHitArea" }) do rawset(Minimap, key, W.stub()) end
+    if spec.dots then W.LiveMap(spec) else W.DrawMap = nil end
     MinimapCluster, MinimapBackdrop = W.stub(), W.stub()
     rawset(MinimapCluster, "ZoneTextButton", W.stub())
     rawset(MinimapCluster, "Tracking", W.stub())
@@ -398,6 +408,73 @@ function W.WayAt()
     if not z then return nil end
     return -(z[3] - W.way.x * (z[3] - z[5])), z[2] - W.way.y * (z[2] - z[4]), W.height
 end
+-- The game's settings: all of them strings. spec.cvars: those the client has beside the camera's. The game refuses
+-- a change of the soft target's in a fight.
+function W.Settings(spec)
+    W.cvars = { cameraFov = tostring(FOV), rotateMinimap = "0" }
+    for name, value in pairs(spec.cvars or {}) do W.cvars[name] = value end
+    C_CVar = {
+        GetCVar = function(name) return W.cvars[name] end,
+        SetCVar = function(name, value)
+            if W.cvars[name] == nil then error("no such setting " .. name) end
+            if W.combat then W.refused = name return false end
+            W.cvars[name] = tostring(value)
+            return true
+        end,
+    }
+    W.refused = nil
+end
+-- What the player keeps in the settings the light needs.
+W.SOFT = { SoftTargetInteract = "1", SoftTargetInteractRange = "10", SoftTargetInteractArc = "0",
+    SoftTargetInteractOnlyInRange = "1", SoftTargetIconInteract = "1", SoftTargetLowPriorityIcons = "1",
+    SoftTargetNameplateInteract = "0", SoftTargetIconGameObject = "0" }
+
+-- What stands before the character, as the game's soft interact target: { name, guid, cursor, near, creature }.
+-- An object has a nameplate only while the settings ask for one, and does not exist to UnitExists.
+local CURSOR_FILES = { Mine = 101, UnableMine = 102, GatherHerbs = 103, UnableGatherHerbs = 104, Speak = 105 }
+function W.Front(o)
+    local was = W.front
+    W.front = o
+    if was and was.plate then W.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1") end
+    if not o then return end
+    o.frame = W.stub()
+    local icon = W.stub()
+    rawset(o.frame, "UnitFrame", { SoftTargetFrame = icon })
+    o.icon = icon
+    W.Fire("PLAYER_SOFT_INTERACT_CHANGED", was and was.guid, o.guid)
+end
+local function frontOf(u)
+    local o = W.front
+    if o and (u == "softinteract" or (u == "nameplate1" and o.plate)) then return o end
+end
+local function plateShown(o)
+    return o.creature or (W.cvars.SoftTargetNameplateInteract == "1" and W.cvars.SoftTargetIconGameObject == "1")
+end
+function W.SoftTarget(spec)
+    W.front = nil
+    W.key = spec.key
+    UnitIsGameObject = function(u) local o = frontOf(u) return o ~= nil and not o.creature end
+    UnitIsUnit = function(a, b) return a == b or (frontOf(a) ~= nil and frontOf(a) == frontOf(b)) end
+    UnitIsInInteractRange = function(u) local o = frontOf(u) return o and o.near end
+    C_NamePlate = { GetNamePlateForUnit = function(u)
+        local o = frontOf(u)
+        if o and plateShown(o) then return o.frame end
+    end }
+    SetUnitCursorTexture = function(texture, u)
+        local o = frontOf(u)
+        if not (o and o.cursor) then return false end
+        texture:SetTexture(CURSOR_FILES[o.cursor])
+        return true
+    end
+    GetFileIDFromPath = function(path) return CURSOR_FILES[path:match("Cursor\\(%a+)$")] end
+    GetBindingKey = function(name) if name == "INTERACTTARGET" then return W.key end end
+    GetBindingText = function(key) return key end
+    local exists, guid, name = UnitExists, UnitGUID, UnitName
+    UnitExists = function(u) local o = frontOf(u) if o then return o.creature == true end return exists(u) end
+    UnitGUID = function(u) local o = frontOf(u) if o then return o.guid end return guid(u) end
+    UnitName = function(u) local o = frontOf(u) if o then return o.name end return name(u) end
+end
+
 function W.Ground(spec)
     W.ground, W.loaded, W.errors, W.textures = spec.ground, {}, {}, {}
     W.height, W.camera, W.zone = spec.height or 10, { yaw = 0, pitch = 0.35, zoom = 12 }, nil
@@ -441,14 +518,14 @@ function W.Ground(spec)
     rawset(WorldFrame, "_w", SCREEN_W); rawset(WorldFrame, "_h", SCREEN_H)
     rawset(WorldFrame, "GetCenter", function() return SCREEN_W / 2, SCREEN_H / 2 end)
     GetCameraZoom = function() return W.camera.zoom end
-    C_CVar = { GetCVar = function(name) return name == "cameraFov" and tostring(FOV) or nil end }
+    W.Settings(spec)
     GetBuildInfo = function() return "1.16.1", "70990", "Dec 1 2026", 16001 end
     geterrorhandler = function() return function(e) W.errors[#W.errors + 1] = e end end
     Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
     debugprofilestop = function() return 0 end
-    IsIndoors, IsSwimming, IsFalling = function() return false end, function() return false end, function() return false end
-    UnitOnTaxi = function() return false end
-    IsMouseButtonDown = function() return false end
+    IsMouseButtonDown = function() return W.pressed == true end
+    W.indoors, W.pressed = spec.indoors or false, false
+    IsIndoors, IsSwimming, IsFalling = function() return W.indoors end, function() return false end, function() return false end
     JumpOrAscendStart = function() end
 end
 -- n pictures of the screen: every shown frame's OnUpdate
@@ -461,7 +538,90 @@ function W.Frames(n, dt)
             local fn = rawget(f, "_OnUpdate")
             if fn and rawget(f, "_shown") then fn(f, dt) end
         end
+        if W.DrawMap then W.DrawMap() end
     end
+end
+
+-- A minimap that is where it is put and draws what stands: spec.dots, a list of { east, north, name }. A reading under
+-- the cursor answers for the map as the last frame drew it: 16 pixels across a dot, with the name kept secret unless
+-- the dot has one of its own. A new size counts only from the second frame on the screen. spec.cursor: x, y.
+local MAP_W, MAP_H = 1024, 768
+function W.LiveMap(spec)
+    W.dots, W.secret = spec.dots, setmetatable({}, { __tostring = function() error("a secret value was read") end })
+    W.cursor, W.focus, W.looking, W.readings = spec.cursor or { 512, 300 }, nil, false, 0
+    local m, drawn, size = Minimap, nil, 140
+    local state = { mask = "home", icons = 1, strata = "LOW", clamped = true, clicks = true, motion = true, wheel = true,
+        blips = 0 }
+    W.mapState = state
+    local function set(name, fn) rawset(m, name, fn) end
+    local function corner()
+        local p = rawget(m, "_point")
+        if p[1] == "CENTER" then return p[4], p[5] end
+        -- its own place: the top right corner
+        return MAP_W + p[4] - rawget(m, "_w") / 2, MAP_H + p[5] - rawget(m, "_h") / 2
+    end
+    set("GetCenter", corner)
+    set("GetSize", function() return rawget(m, "_w"), rawget(m, "_h") end)
+    W.children, W.refuseAll = {}, nil
+    set("GetNumChildren", function() return #W.children end)
+    set("GetChildren", function() return unpack(W.children) end)
+    -- its border, which the cover copies
+    local border = m:CreateTexture()
+    for name, value in pairs({ GetObjectType = "Texture", IsVisible = true, GetTexture = "border", GetAtlas = "", GetDrawLayer = "ARTWORK" }) do
+        rawset(border, name, function() return value end)
+    end
+    set("GetRegions", function() return border end)
+    set("SetMaskTexture", function(_, mask) state.mask = mask end)
+    set("SetIconScale", function(_, scale) state.icons = scale end)
+    set("UpdateBlips", function() state.blips = state.blips + 1 end)
+    set("GetFrameStrata", function() return state.strata end)
+    set("SetFrameStrata", function(_, v) state.strata = v end)
+    set("IsClampedToScreen", function() return state.clamped end)
+    set("SetClampedToScreen", function(_, v) state.clamped = v end)
+    set("IsMouseClickEnabled", function() return state.clicks end)
+    set("SetMouseClickEnabled", function(_, v) state.clicks = v end)
+    set("IsMouseMotionEnabled", function() return state.motion end)
+    set("SetMouseMotionEnabled", function(_, v) state.motion = v end)
+    set("IsMouseWheelEnabled", function() return state.wheel end)
+    set("EnableMouseWheel", function(_, v) state.wheel = v end)
+    set("GetEffectiveAlpha", function() return rawget(m, "_alpha") or 1 end)
+    -- everything the player would see, to compare
+    function W.MapLook()
+        local p = rawget(m, "_point")
+        return table.concat({ p[1], p[3], p[4], p[5], rawget(m, "_w"), rawget(m, "_h"), rawget(m, "_alpha") or 1, state.icons,
+            state.strata, tostring(state.clamped), tostring(state.clicks), tostring(state.motion), tostring(state.wheel), rawget(m, "_zoom"),
+            tostring(W.other) }, " ")
+    end
+    function W.DrawMap()
+        local x, y = corner()
+        if x < -MAP_W or y < -MAP_H then drawn = nil return end
+        drawn = { x = x, y = y, size = size, east = W.east, north = W.north }
+        size = rawget(m, "_w")
+    end
+    C_TooltipInfo.GetMinimapMouseover = function()
+        W.readings = W.readings + 1
+        if W.refuseAll then return W.secret end
+        if not drawn then return nil end
+        local yards = W.radius / (drawn.size / 2)
+        local lines = {}
+        for _, dot in ipairs(W.dots) do
+            local dx, dy = dot.east - drawn.east, dot.north - drawn.north
+            if dx * dx + dy * dy <= 190 * 190 and math.abs(drawn.x + dx / yards - W.cursor[1]) <= 8
+                and math.abs(drawn.y + dy / yards - W.cursor[2]) <= 8 then
+                lines[#lines + 1] = { leftText = dot.name or W.secret }
+            end
+        end
+        if #lines > 0 then return { type = 9, lines = lines } end
+    end
+    issecretvalue = function(v) return v == W.secret end
+    C_Texture = { GetAtlasInfo = function(name) return { file = 1, width = 32, height = 32, name = name } end }
+    GetCursorPosition = function() return W.cursor[1], W.cursor[2] end
+    GetMouseFoci = function() return { W.focus or WorldFrame } end
+    IsMouselooking = function() return W.looking end
+    SpellIsTargeting = function() return false end
+    GetCursorInfo = function() return nil end
+    IsInRaid = function() return false end
+    GetNumGroupMembers = function() return 0 end
 end
 
 -- Let the clock run: the timers that come due and every ticker's steps.
@@ -481,8 +641,8 @@ function W.Pass(seconds, step)
 end
 
 W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Yields.lua", "Core.lua", "Gold.lua", "Loop.lua", "Track.lua", "Skin.lua",
-    "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
-    "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
+    "LiveTiles.lua", "LiveMap.lua", "LiveCover.lua", "Live.lua", "Near.lua", "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
+    "Circle.lua", "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
 function Load()
     local ns = W.Load("Gulli-Gathering", W.FILES)
     ns.Skin.Toast = function(o) W.toasts[#W.toasts + 1] = o return o end

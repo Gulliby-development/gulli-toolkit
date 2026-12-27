@@ -673,7 +673,7 @@ local function texHtml(t, rect, prect)
             box(rect, prect), at - 2.8, css(c), m, m)
     end
     -- The star of the Recommended tweaks.
-    if tostring(tex):find("\\Art\\Star$") then
+    if tostring(tex):find("\\Art\\Star$") and not tostring(tex):find("Gathering") then
         local m = "polygon(50% 5%,61.8% 36.5%,95.6% 38.2%,69% 59.2%,78.2% 91.8%,50% 73.2%,21.8% 91.8%,31% 59.2%,4.4% 38.2%,38.2% 36.5%)"
         return string.format('<div class="tx" style="%sbackground:%s;clip-path:%s"></div>', box(rect, prect), css(c), m)
     end

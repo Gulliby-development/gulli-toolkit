@@ -1478,4 +1478,652 @@ test("broken saves of the ground are mended", function()
     end
 end)
 
+-- The light at the herb or vein before the character -----------------------------------------------------------------
+
+local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
+-- A character who can pick Peacebloom, not Dreamfoil; the settings are the player's own.
+local function soft(spec)
+    spec = spec or {}
+    spec.herb, spec.east, spec.north = spec.herb or 60, spec.east or 4000, spec.north or 0
+    spec.cvars, spec.key = spec.cvars or copy(W.SOFT), spec.key or "F"
+    Fake(spec)
+    return Enter()
+end
+local function lit(ns)
+    local now, frame = ns.NearState()
+    return now.anchor ~= nil and frame:IsShown() and now.state or nil
+end
+local HERB = { name = "Peacebloom", guid = "GameObject-0-1-1-1-1618-1", cursor = "GatherHerbs", near = true }
+local function own(cvars, what)
+    for name, value in pairs(W.SOFT) do eq(cvars[name], value, what .. " " .. name) end
+end
+
+test("the light: on the herb before the character, with the key", function()
+    local ns = soft()
+    eq(lit(ns), nil, "nothing in front")
+    eq(W.cvars.SoftTargetInteract, "3", "the game looks for objects")
+    eq(W.cvars.SoftTargetIconGameObject, "0", "no nameplates for objects while none is a node")
+    local o = copy(HERB)
+    W.Front(o)
+    W.Frames(10)
+    eq(lit(ns), "ready", "lit")
+    eq(o.icon:GetAlpha(), 0, "the game's icon gives way")
+    local plate = select(2, ns.NearState()).plate
+    eq(plate.key:GetText(), "F", "the key")
+    eq(plate.word:GetText(), ns.L.NEAR_PICK, "what it does")
+    eq(plate.name:GetText(), "Peacebloom", "what stands there")
+    W.Front(nil)
+    W.Frames(5)
+    eq(lit(ns), nil, "gone with it")
+    eq(o.icon:GetAlpha(), 1, "the icon is back")
+    eq(W.cvars.SoftTargetIconGameObject, "0", "the nameplates too")
+end)
+
+test("the light: far, in reach, too high, no key", function()
+    local ns = soft({ ore = 60 })
+    local o = { name = "Copper Vein", guid = "GameObject-0-1-1-1-1731-1", cursor = "Mine", near = false }
+    W.Front(o)
+    W.Frames(10)
+    eq(lit(ns), "far", "out of reach")
+    local plate = select(2, ns.NearState()).plate
+    eq(plate.cap:IsShown(), false, "no key there")
+    o.near = true
+    W.Frames(10)
+    eq(lit(ns), "ready", "in reach")
+    eq(plate.word:GetText(), ns.L.NEAR_MINE, "mining")
+    W.Front({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", cursor = "UnableGatherHerbs", near = true })
+    W.Frames(20)
+    eq(lit(ns), "locked", "the skill is too low")
+    eq(plate.word:GetText(), ns.L.BOOK_NEED:format(270), "says what it asks for")
+    eq(plate.cap:IsShown(), false, "no key")
+    W.key = nil
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(lit(ns), "ready", "without a key")
+    eq(plate.cap:IsShown(), false, "no empty key")
+end)
+
+test("the light: nothing but herbs and ore, and only what the character gathers", function()
+    local ns = soft()
+    for what, o in pairs({
+        chest = { name = "Chest", guid = "GameObject-0-1-1-1-2843-1", near = true },
+        ["a vein without Mining"] = { name = "Copper Vein", guid = "GameObject-0-1-1-1-1731-1", cursor = "Mine", near = true },
+        ["a creature"] = { name = "Peacebloom", guid = "Creature-0-1-1-1-1618-1", cursor = "Speak", near = true, creature = true },
+    }) do
+        W.Front(o)
+        W.Frames(10)
+        eq(lit(ns), nil, what)
+        eq(W.cvars.SoftTargetNameplateInteract, "0", "no nameplate for " .. what)
+    end
+end)
+
+test("the light: hidden names leave the cursor", function()
+    local ns = soft()
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    W.Front({ name = hidden, guid = hidden, cursor = "GatherHerbs", near = true })
+    W.Frames(10)
+    eq(lit(ns), "ready", "the cursor says herb")
+    eq(select(2, ns.NearState()).plate.name:GetText(), ns.KindName("herb"), "without a name of a node")
+    W.Front({ name = hidden, guid = hidden, cursor = hidden, near = hidden })
+    W.Frames(10)
+    eq(lit(ns), nil, "nothing known")
+end)
+
+test("the light: a known place near by is no reason to light something else", function()
+    local ns = soft()
+    -- the character stands at a Peacebloom place
+    local at
+    for _, map in ipairs(ns.Routes.Maps and ns.Routes.Maps() or { ns.Here() }) do
+        for _, p in ipairs(ns.Routes.Places(map)) do if p.node == ns.NodeByName("Peacebloom") then at = at or p end end
+    end
+    ok(at, "a place")
+    W.east, W.north = at.east, at.north
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    for what, o in pairs({
+        ["a mailbox"] = { name = "Mailbox", guid = "GameObject-0-1-1-1-142075-1", near = true },
+        ["a hidden thing with another cursor"] = { name = hidden, guid = hidden, cursor = "Mail", near = true },
+    }) do
+        W.Front(o)
+        W.Frames(20)
+        eq(lit(ns), nil, what)
+    end
+    W.Front({ name = hidden, guid = hidden, cursor = "GatherHerbs", near = true })
+    W.Frames(20)
+    eq(lit(ns), "ready", "a hidden herb")
+    eq(select(2, ns.NearState()).plate.name:GetText(), ns.NodeName(at.node), "named by the place")
+    -- how far it is
+    W.east = at.east + 30
+    W.Front({ name = "Peacebloom", guid = "GameObject-0-1-1-1-1618-1", cursor = "GatherHerbs", near = false })
+    W.Frames(30)
+    eq(lit(ns), "far", "too far")
+    local word = select(2, ns.NearState()).plate.word:GetText()
+    ok(word and word:find("%d"), "says how far: " .. tostring(word))
+end)
+
+test("the light: a setting the player changes while it runs stays", function()
+    local ns = soft()
+    W.cvars.SoftTargetInteractRange = "25"
+    ns.NearApply()
+    W.herb = 61
+    W.Fire("SKILL_LINES_CHANGED")
+    W.Pass(3)
+    W.Frames(10)
+    eq(W.cvars.SoftTargetInteractRange, "25", "the player's")
+end)
+
+test("the light: with the toolkit the settings go through its one store", function()
+    local ns = soft()
+    ns.SetPref("near", false)
+    local held, asked = {}, 0
+    GulliToolkit = { HoldCVars = function(owner, want) held[owner], asked = want, asked + 1 end }
+    ns.SetPref("near", true)
+    eq(held.gathering.SoftTargetInteract, 3, "asked for")
+    eq(held.gathering.SoftTargetIconGameObject, nil, "the gate is closed")
+    own(W.cvars, "nothing set by the module itself")
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(held.gathering.SoftTargetIconGameObject, 1, "the gate is open")
+    local n = asked
+    W.Frames(30)
+    eq(asked, n, "asked once")
+    ns.Pause(true)
+    eq(held.gathering, nil, "given back")
+    eq(next(ns.db.nearSaved or {}), nil, "nothing kept here")
+    GulliToolkit = nil
+end)
+
+test("the light: the player's settings come back", function()
+    for what, leave in pairs({
+        ["switched off"] = function(ns) ns.SetPref("near", false) end,
+        paused = function(ns) ns.Pause(true) end,
+        ["left the game"] = function() W.Fire("PLAYER_LOGOUT") end,
+    }) do
+        local ns = soft()
+        W.Front(copy(HERB))
+        W.Frames(10)
+        eq(W.cvars.SoftTargetNameplateInteract, "1", "open")
+        leave(ns)
+        own(W.cvars, what)
+        eq(next(ns.db.nearSaved or {}), nil, "nothing kept: " .. what)
+        if what ~= "left the game" then
+            eq(lit(ns), nil, "dark: " .. what)
+            W.Frames(10)
+            own(W.cvars, what .. ", later")
+        end
+    end
+    -- a setting the player changed meanwhile stays
+    local ns = soft()
+    W.cvars.SoftTargetInteractRange = "25"
+    ns.SetPref("near", false)
+    eq(W.cvars.SoftTargetInteractRange, "25", "the player's")
+    eq(W.cvars.SoftTargetInteract, "1", "the others back")
+end)
+
+test("the light: after a crash, and what a broken save holds", function()
+    local ns = soft()
+    W.Front(copy(HERB))
+    W.Frames(10)
+    local saved, cvars = ns.db.nearSaved, copy(W.cvars)
+    -- the next login finds the switch off
+    soft({ db = { near = false, nearSaved = saved }, cvars = cvars })
+    own(W.cvars, "after the crash")
+    for _, odd in ipairs({ 5, "x", { SoftTargetInteract = 3 }, { SoftTargetInteract = { owner = "near" } } }) do
+        ns = soft({ db = { nearSaved = odd } })
+        W.Front(copy(HERB))
+        W.Frames(10)
+        eq(lit(ns), "ready", "runs")
+        ns.SetPref("near", false)
+        own(W.cvars, "a broken save")
+    end
+end)
+
+test("the light in a fight changes no setting", function()
+    local ns = soft()
+    W.combat = true
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(W.refused, nil, "nothing asked for")
+    eq(lit(ns), nil, "no nameplate, no light")
+    ns.SetPref("near", false)
+    eq(W.refused, nil, "not when it goes off either")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    own(W.cvars, "after the fight")
+end)
+
+test("the light does nothing without the profession or the game's settings", function()
+    Fake({ cvars = copy(W.SOFT), east = 4000, north = 0 })
+    local ns = Enter()
+    own(W.cvars, "no profession")
+    eq(ns.NearWanted(), false, "not wanted")
+    Fake({ herb = 60, east = 4000, north = 0 })
+    ns = Enter()
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(lit(ns), nil, "a client without them")
+end)
+
+-- The circle where the ground cannot be drawn ------------------------------------------------------------------------
+
+local function circle(ns)
+    local f = ns.CircleFrame()
+    return f ~= nil and f:IsShown()
+end
+
+test("the circle comes in a cave and goes outside", function()
+    local ns, _, best = onGround({ ground = false })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    eq(circle(ns), false, "outside")
+    W.indoors = true
+    W.Frames(20)
+    eq(circle(ns), false, "not for a doorway")
+    W.Frames(30)
+    eq(circle(ns), true, "in the cave")
+    local f = ns.CircleFrame()
+    ok(#f.list > 0 and #f.list <= 6, "marks: " .. #f.list)
+    eq(f.list[1].next, true, "the loop's next stop first")
+    eq(f.marks[1].far:GetText(), ns.L.YARDS:format(math.floor(f.list[1].d + 0.5)), "how far")
+    W.indoors = false
+    W.Frames(30)
+    eq(circle(ns), false, "outside again")
+end)
+
+test("the circle turns with the character", function()
+    local ns, _, best = onGround({ ground = false, indoors = true })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    local f = ns.CircleFrame()
+    local e = f.list[1]
+    -- facing it, its arrow is ahead: on top of the circle, in the middle
+    W.facing = -e.angle % (2 * math.pi)
+    W.Frames(1)
+    local _, _, _, x, y = f.marks[1].arrow:GetPoint()
+    ok(math.abs(x) < 1 and y > 10, "ahead")
+    -- turned to the left by a quarter, it is on the right
+    W.facing = (W.facing + math.pi / 2) % (2 * math.pi)
+    W.Frames(1)
+    _, _, _, x, y = f.marks[1].arrow:GetPoint()
+    ok(x > 10 and math.abs(y) < 1, "on the right")
+end)
+
+test("the circle hides where nobody gathers", function()
+    local ns, _, best = onGround({ ground = false, indoors = true })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    eq(circle(ns), true, "there")
+    for _, why in ipairs({ "combat", "resting", "taxi", "dead", "instance" }) do
+        W[why] = true
+        W.Frames(10)
+        eq(circle(ns), false, why)
+        W[why] = false
+        W.Frames(60)
+        eq(circle(ns), true, "back after " .. why)
+    end
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    W.facing = hidden
+    W.Frames(10)
+    eq(circle(ns), false, "a hidden facing")
+    W.facing = 0
+    W.Frames(20)
+    eq(circle(ns), true, "and back")
+    ns.Pause(true)
+    eq(circle(ns), false, "paused")
+    ns.Pause(false)
+    W.Pass(3)
+    W.Frames(60)
+    eq(circle(ns), true, "goes on")
+    ns.SetPref("circle", false)
+    W.Frames(60)
+    eq(circle(ns), false, "the switch")
+end)
+
+-- What stands right now ----------------------------------------------------------------------------------------------
+
+-- On the best zone's loop with the scanner on: every fourth place of the zone holds a node.
+local function scanning(spec)
+    spec = spec or {}
+    spec.ground, spec.dots, spec.along = false, {}, nil
+    spec.db = spec.db or { live = true }
+    spec.ore = 0
+    local ns, route, best = onGround(spec)
+    local n = 0
+    local places = ns.Routes.Places(best.map)
+    W.tracking = "herb"
+    W.Fire("MINIMAP_UPDATE_TRACKING")
+    return ns, route, best, places
+end
+local function run(seconds) for _ = 1, seconds / 0.05 do W.Frames(1) W.RunTimers() end end
+local function far(p) return math.sqrt((p.east - W.east) ^ 2 + (p.north - W.north) ^ 2) end
+
+-- The places near the player that a node of the search fits, those with nothing else within 30 yards.
+local function alone(ns, places)
+    local out = {}
+    for _, p in ipairs(places) do
+        if far(p) < 170 and ns.NODES[p.node][2] == "herb" and ns.Shows(p.node) then
+            local only = true
+            for _, q in ipairs(places) do
+                if q ~= p and (q.east - p.east) ^ 2 + (q.north - p.north) ^ 2 < 900 then only = false end
+            end
+            if only then out[#out + 1] = p end
+        end
+    end
+    return out
+end
+
+test("the scanner finds what stands and nothing else, and gives the minimap back", function()
+    local ns, _, _, places = scanning({ other = true })
+    local free = alone(ns, places)
+    ok(#free >= 2, "two places of their own near the player")
+    local look, busy = W.MapLook(), 0
+    W.dots[1] = free[1]
+    -- a mailbox stands at the other one: its name can be read, so it is no herb
+    W.dots[2] = { east = free[2].east, north = free[2].north, name = "Mailbox" }
+    for _ = 1, 200 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then
+            busy = busy + 1
+        else
+            eq(W.MapLook(), look, "the minimap between two looks")
+        end
+    end
+    ok(busy > 0, "it looked")
+    ok(busy < 100, "the minimap is at home most of the time: " .. busy)
+    ok(ns.Grows(free[1]), "stands")
+    ok(not ns.Grows(free[2]), "a mailbox is no herb")
+    eq(#ns.Standing(), 1, "nothing else")
+    eq(ns.cdb.trackingOff, nil, "no search left off")
+
+    -- gathered by somebody: gone after two empty looks from near by
+    W.dots = {}
+    W.east, W.north = free[1].east - 40, free[1].north
+    run(20)
+    ok(not ns.Grows(free[1]), "gone")
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner: a picture of the minimap stands in while it is away", function()
+    local ns = scanning()
+    local cover, seen = nil, 0
+    for _ = 1, 200 do
+        W.Frames(1); W.RunTimers()
+        for _, f in ipairs(W.frames) do cover = cover or rawget(f, "holders") and f end
+        if ns.LiveMap.IsAway() then
+            seen = seen + 1
+            ok(cover and cover:IsShown(), "the cover shows")
+            local border = 0
+            for _, h in pairs(cover.holders) do
+                for _, t in ipairs(h.textures) do if t:IsShown() and t:GetTexture() == "border" then border = border + 1 end end
+            end
+            eq(border, 1, "with the minimap's border")
+        end
+    end
+    ok(seen > 0, "it looked")
+    ns.SetPref("live", false)
+    run(3)
+    ok(not cover:IsShown(), "gone afterwards")
+    eq(#W.errors, 0, tostring(W.errors[1]))
+end)
+
+test("the scanner: a place gathered just now does not stand", function()
+    local ns, _, _, places = scanning()
+    local p = alone(ns, places)[1]
+    W.dots[1] = p
+    run(10)
+    ok(ns.Grows(p), "stands")
+    ns.LiveTaken(p)
+    ok(not ns.Grows(p), "gathered")
+    run(5)
+    ok(not ns.Grows(p), "the client still draws its dot for a moment")
+end)
+
+test("the scanner is off at first and costs nothing", function()
+    local ns = scanning({ db = {} })
+    eq(ns.db.live, false, "off")
+    run(5)
+    eq(W.readings, 0, "no reading")
+    ok(not ns.LiveMap.IsHeld(), "the minimap is not touched")
+    eq(#ns.Standing(), 0, "nothing known")
+end)
+
+test("the scanner says what it waits for and rests then", function()
+    local ns, _, _, places = scanning()
+    local look, dot = W.MapLook(), alone(ns, places)[1]
+    W.dots[1] = dot
+    run(10)
+    eq(ns.LiveWaits(), nil, "it looks")
+    local function waits(why, on, off)
+        on()
+        run(1)
+        eq(ns.LiveWaits(), why, why)
+        ok(ns.L["LIVE_" .. why] ~= nil, "a text: " .. why)
+        eq(W.MapLook(), look, "the minimap is back: " .. why)
+        local n = W.readings
+        run(6)
+        eq(W.readings, n, "no reading: " .. why)
+        off()
+        run(6)
+        eq(ns.LiveWaits(), nil, "goes on after " .. why)
+        ok(W.readings > n, "reads again after " .. why)
+    end
+    waits("FINDER", function() W.tracking = nil; W.Fire("MINIMAP_UPDATE_TRACKING") end,
+        function() W.tracking = "herb"; W.Fire("MINIMAP_UPDATE_TRACKING") end)
+    waits("ROTATE", function() W.cvars.rotateMinimap = "1" end, function() W.cvars.rotateMinimap = "0" end)
+    waits("MOMENT", function() W.combat = true; W.Fire("PLAYER_REGEN_DISABLED") end,
+        function() W.combat = false; W.Fire("PLAYER_REGEN_ENABLED") end)
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner: a fight, a pause, the switch and the farm map give the minimap back in the middle of a look", function()
+    for what, stop in pairs({
+        fight = function() W.combat = true; W.Fire("PLAYER_REGEN_DISABLED") end,
+        pause = function(ns) ns.Pause(true) end,
+        switch = function(ns) ns.SetPref("live", false) end,
+        logout = function() W.Fire("PLAYER_LOGOUT") end,
+    }) do
+        local ns, _, _, places = scanning({ other = true })
+        local look = W.MapLook()
+        W.dots[1] = alone(ns, places)[1]
+        for _ = 1, 400 do
+            W.Frames(1); W.RunTimers()
+            if ns.LiveMap.IsAway() then break end
+        end
+        ok(ns.LiveMap.IsAway(), "in the middle of a look: " .. what)
+        stop(ns)
+        eq(W.MapLook(), look, "at once: " .. what)
+        run(2)
+        eq(W.MapLook(), look, "later: " .. what)
+        ok(not ns.LiveMap.IsAway(), "stays: " .. what)
+        eq(#W.errors, 0, what .. ": " .. tostring(W.errors[1]))
+        W.combat = false
+    end
+end)
+
+test("the way on the ground leads to what grows before what is nearer", function()
+    local ns = scanning()
+    local K, list = ns.Kit, {}
+    ns.Grows = function(p) return p == list.grows end
+    K.NearStale()
+    K.ReadNear(W.now)
+    ok(K.nearCount >= 2, "places near by")
+    local first = K.near[1].place
+    list.last = K.near[K.nearCount].place
+    eq(K.WayTo(), first.east, "nothing known: the nearest")
+    list.grows = list.last
+    K.NearStale()
+    K.ReadNear(W.now)
+    local east, north = K.WayTo()
+    eq(east, list.last.east, "what grows")
+    eq(north, list.last.north, "what grows")
+    list.grows = nil
+    K.NearStale()
+    K.ReadNear(W.now)
+    -- gathered or gone: back to the nearest, unless the last one is hardly farther
+    local e = K.near[K.nearCount]
+    if e.d > K.near[1].d + 25 then eq(K.WayTo(), first.east, "the nearest again") end
+end)
+
+-- Runs frames until the minimap is away for a look.
+local function away(ns)
+    for _ = 1, 400 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then return true end
+    end
+    return false
+end
+
+test("the scanner gives every frame on the minimap its own clicks and hover back", function()
+    local ns = scanning()
+    local made = {}
+    for what, mouse in pairs({ both = { true, true }, hover = { false, true }, clicks = { true, false } }) do
+        local f = CreateFrame("Frame")
+        rawset(f, "IsMouseClickEnabled", function() return mouse[1] end)
+        rawset(f, "IsMouseMotionEnabled", function() return mouse[2] end)
+        rawset(f, "SetMouseClickEnabled", function(_, v) mouse[1] = v end)
+        rawset(f, "SetMouseMotionEnabled", function(_, v) mouse[2] = v end)
+        rawset(f, "EnableMouse", function(_, v) mouse[1], mouse[2] = v, v end)
+        rawset(f, "GetAlpha", function() return 1 end)
+        rawset(f, "GetNumPoints", function() return 0 end)
+        rawset(f, "GetChildren", function() end)
+        rawset(f, "GetRegions", function() end)
+        W.children[#W.children + 1], made[what] = f, mouse
+    end
+    -- the player's minimap may not even hear the cursor
+    W.mapState.motion = false
+    local look = W.MapLook()
+    ok(away(ns), "it looks")
+    for what, mouse in pairs(made) do ok(not mouse[1] and not mouse[2], "deaf meanwhile: " .. what) end
+    eq(W.mapState.motion, true, "the minimap hears the cursor for the look")
+    ns.SetPref("live", false)
+    eq(W.MapLook(), look, "the minimap as it was")
+    eq(made.both[1] and made.both[2], true, "both")
+    eq(made.hover[1], false, "never took clicks")
+    eq(made.hover[2], true, "hover")
+    eq(made.clicks[1], true, "clicks")
+    eq(made.clicks[2], false, "never heard the cursor")
+    eq(#W.errors, 0, tostring(W.errors[1]))
+end)
+
+test("the scanner: an error on the way to a look gives the minimap back and ends it", function()
+    local ns = scanning()
+    local look, raise = W.MapLook(), Minimap.SetFrameStrata
+    rawset(Minimap, "SetFrameStrata", function(m, v)
+        if v == "TOOLTIP" then error("another addon") end
+        return raise(m, v)
+    end)
+    run(10)
+    eq(W.MapLook(), look, "as it was")
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(#W.errors, 1, "told once")
+    rawset(Minimap, "SetFrameStrata", raise)
+    ns.SetPref("live", false)
+    ns.SetPref("live", true)
+    ok(away(ns), "starts anew by the switch")
+end)
+
+test("the scanner says so when the game hides every answer", function()
+    local ns = scanning()
+    local look = W.MapLook()
+    W.refuseAll = true
+    run(60)
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(W.MapLook(), look, "the minimap is at home")
+    local n = W.readings
+    run(10)
+    eq(W.readings, n, "and stays there")
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner never hides a tooltip that is the player's", function()
+    local ns = scanning()
+    local tip, data, owner = GameTooltip, nil, nil
+    rawset(tip, "GetTooltipData", function() return data end)
+    rawset(tip, "GetOwner", function() return owner end)
+    rawset(tip, "GetAlpha", function() return rawget(tip, "_alpha") or 1 end)
+    rawset(tip, "SetAlpha", function(_, v) rawset(tip, "_alpha", v) end)
+    ok(away(ns), "a look")
+    -- the reading's own
+    data = { type = Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover }
+    tip:Show()
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 0, "hidden")
+    tip:Hide()
+    rawget(tip, "_OnHide")(tip)
+    eq(tip:GetAlpha(), 1, "and its look is back")
+    -- a plain text of a button, right after a look
+    data, owner = nil, CreateFrame("Button")
+    tip:Show()
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 1, "a button's tooltip shows")
+    -- a plain text nobody owns may be the reading's for a moment, no longer
+    owner = nil
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 0, "not sure yet")
+    ns.SetPref("live", false)
+    W.Pass(1)
+    rawget(tip, "_OnUpdate")(tip, 0.01)
+    eq(tip:GetAlpha(), 1, "the player's after all")
+    tip:Hide()
+end)
+
+test("the farm map waits for a look to end, and the scanner rests while it is open", function()
+    local ns, _, _, places = scanning()
+    W.dots[1] = alone(ns, places)[1]
+    for _ = 1, 400 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then break end
+    end
+    ns.ToggleFarm()
+    run(2)
+    ok(ns.FarmOpen(), "the farm map is open")
+    ok(not ns.LiveMap.IsHeld(), "the scanner let go")
+    eq(ns.LiveWaits(), "FARM", "and says so")
+    local n = W.readings
+    run(6)
+    eq(W.readings, n, "no reading in the farm map")
+    ns.ToggleFarm()
+    ok(not ns.FarmOpen(), "closed")
+    W.Frames(1)
+    eq(rawget(Minimap, "_w"), 140, "the size of before")
+    run(8)
+    ok(W.readings > n, "it looks again")
+    eq(#W.errors, 0, tostring(W.errors[1]))
+end)
+
+test("the scanner leaves a busy cursor alone", function()
+    local ns, _, _, places = scanning()
+    W.dots[1] = alone(ns, places)[1]
+    W.looking = true
+    run(8)
+    eq(W.readings, 0, "the camera turns")
+    W.looking, W.focus = false, CreateFrame("Button")
+    run(8)
+    eq(W.readings, 0, "over a button")
+    W.focus = nil
+    -- a mouse that jerks: where it will be cannot be told
+    for i = 1, 160 do W.cursor[1] = 400 + (i % 2) * 30 + i; W.Frames(1); W.RunTimers() end
+    eq(W.readings, 0, "a moving mouse")
+    run(8)
+    ok(W.readings > 0, "a cursor at rest")
+    ok(ns.Grows(W.dots[1]), "and it finds the place")
+end)
+
+test("the scanner: searches left off by a crash come back, also from a broken save", function()
+    Fake({ herb = 75, map = 1411, east = 0, north = 0, dots = {}, other = false, cdb = { trackingOff = { 11 } } })
+    local ns = Enter()
+    eq(W.other, true, "on again")
+    eq(ns.cdb.trackingOff, nil, "forgotten")
+    for _, bad in ipairs({ "x", 5, { "a", {} } }) do
+        Fake({ herb = 75, map = 1411, east = 0, north = 0, dots = {}, other = false, cdb = { trackingOff = bad } })
+        ns = Enter()
+        eq(ns.cdb.trackingOff, nil, "dropped")
+        eq(W.other, false, "nothing switched")
+        eq(#W.errors, 0, tostring(W.errors[1]))
+    end
+end)
+
 W.finish()

@@ -39,6 +39,9 @@ ns.DEFAULTS = {
     farmMount = false, farmSize = 65, farmAlpha = 30, farmShape = "round", farmCombat = "close",
     -- drawn on the ground, once the ground data is installed (Ground.lua)
     groundLoop = true, groundRings = true, groundPath = true, groundPrice = true,
+    live = false,                        -- look which places have something standing now (Live.lua moves the minimap)
+    near = true,                         -- light up the herb or vein in front of the player, with its key (Near.lua)
+    circle = true,                       -- directions round the feet where the ground cannot be drawn (Circle.lua)
     swap = false, swapEvery = 5,         -- Find Herbs and Find Minerals in turn
     tellTrack = true, tellTrainer = true,
     tellSkin = false,                    -- a card for every beast skinned is a card every minute
@@ -577,6 +580,9 @@ function ns.SetPref(key, value)
     ns.db[key] = value
     if key == "waypoint" and ns.LoopPin then ns.LoopPin() end
     if key:sub(1, 6) == "ground" and ns.GroundApply then ns.GroundApply() end
+    if key == "live" and ns.LiveApply then ns.LiveApply() end
+    if key == "near" and ns.NearApply then ns.NearApply() end
+    if key == "circle" and ns.CircleApply then ns.CircleApply() end
     if key == "swap" or key == "swapEvery" then ns.ApplySwap() end
     if key:sub(1, 4) == "farm" and ns.FarmChanged then ns.FarmChanged(key) end
     ns.Changed(true)
@@ -600,6 +606,9 @@ function ns.Reset()
     if ns.FarmChanged then ns.FarmChanged("farmSize") end
     if ns.PlacePanel then ns.PlacePanel() end
     if ns.GroundApply then ns.GroundApply() end
+    if ns.LiveApply then ns.LiveApply() end
+    if ns.NearApply then ns.NearApply() end
+    if ns.CircleApply then ns.CircleApply() end
     ns.Changed(true)
 end
 
@@ -650,6 +659,13 @@ function ns.Mend()
         if l.dir ~= -1 then l.dir = 1 end
     end
     if type(cdb.trainer) ~= "table" then cdb.trainer = {} end
+    if cdb.trackingOff ~= nil then
+        local good = {}
+        for _, id in ipairs(type(cdb.trackingOff) == "table" and cdb.trackingOff or {}) do
+            if type(id) == "number" then good[#good + 1] = id end
+        end
+        cdb.trackingOff = #good > 0 and good or nil
+    end
     if ns.GroundMend then ns.GroundMend() end
 end
 
@@ -687,6 +703,9 @@ function ns.Pause(on)
     end
     if ns.ApplySwap then ns.ApplySwap() end
     if on and ns.GroundApply then ns.GroundApply() end
+    if on and ns.LiveApply then ns.LiveApply() end
+    if on and ns.NearApply then ns.NearApply() end
+    if on and ns.CircleApply then ns.CircleApply() end
     if not on and ns.db then
         ns.ForgetSkills()
         ns.GoldChanged()
@@ -739,6 +758,9 @@ function ns.Enter()
         if ns.StartPins then ns.StartPins() end
         if ns.GroundApply then ns.GroundApply() end
         ns.StartTracking()
+        if ns.LiveApply then ns.LiveApply() end
+        if ns.NearApply then ns.NearApply() end
+        if ns.CircleApply then ns.CircleApply() end
         ns.CheckTrainer()
     end)
 end
@@ -754,7 +776,11 @@ local function later()
         if ns.paused then return end
         ns.CheckTrainer()
         ns.Changed(true)
-        if ns.entered and ns.GroundApply then ns.GroundApply() end -- a profession learned or dropped
+        if not ns.entered then return end
+        -- a profession learned or dropped
+        if ns.GroundApply then ns.GroundApply() end
+        if ns.NearApply then ns.NearApply() end
+        if ns.CircleApply then ns.CircleApply() end
     end)
 end
 
@@ -773,7 +799,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if type(GulliGatheringDB) ~= "table" then GulliGatheringDB = {} end
         if type(GulliGatheringCharDB) ~= "table" then GulliGatheringCharDB = {} end
         ns.db, ns.cdb = GulliGatheringDB, GulliGatheringCharDB
-        ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint")
+        ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint", "nearSaved")
         ns.Skin.SavedTables(ns.cdb, "loop", "trainer", "ground")
         -- on at first until 1.2.0, so an older save holds a choice nobody made: off once for everybody
         if not ns.db.skinOff then ns.db.skinOff, ns.db.tellSkin = true, false end
@@ -782,14 +808,24 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         for _, e in ipairs(EVENTS) do self:RegisterEvent(e) end
         return
     end
-    if ns.paused then return end
+    if ns.paused then
+        -- what a crash left behind goes back also while the module is switched off
+        if event == "PLAYER_ENTERING_WORLD" then
+            if ns.LiveMap then ns.LiveMap.Leftover() end
+            if ns.NearApply then ns.NearApply() end
+        end
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then
         ns.ForgetSkills()
         if ns.GroundEnter then ns.GroundEnter() end
+        if ns.LiveEvent then ns.LiveEvent(event) end
         ns.Enter()
         if ns.FarmEvent then ns.FarmEvent(event, a1 or a2) end
     elseif event == "PLAYER_LOGOUT" then
         if ns.GroundLeave then ns.GroundLeave() end
+        if ns.LiveEvent then ns.LiveEvent(event) end
+        if ns.NearEvent then ns.NearEvent(event) end
     elseif event == "MODIFIER_STATE_CHANGED" then
         if ns.FarmEvent then ns.FarmEvent(event) end
     elseif event == "LOOT_READY" then
@@ -807,6 +843,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     elseif event == "SKILL_LINES_CHANGED" or event == "PLAYER_LEVEL_UP" or event == "LEARNED_SPELL_IN_SKILL_LINE" then
         later()
     else
+        -- the minimap goes home before the farm map or a fight can keep it
+        if ns.LiveEvent then ns.LiveEvent(event) end
         if ns.TrackEvent then ns.TrackEvent(event) end
         if ns.FarmEvent then ns.FarmEvent(event) end
         if event == "ZONE_CHANGED_NEW_AREA" then ns.Changed() end
@@ -827,7 +865,9 @@ ns.OPT_ICON = {
     hideMin = "Interface\\Icons\\INV_Misc_PocketWatch_01", waypoint = "Interface\\Icons\\INV_Misc_Spyglass_03",
     groundLoop = "Interface\\Icons\\Ability_TownWatch", groundRings = "Interface\\Icons\\INV_Misc_Flower_02",
     groundPath = "Interface\\Icons\\Ability_Rogue_Sprint", groundPrice = "Interface\\Icons\\INV_Misc_Coin_02",
-    groundData = "Interface\\Icons\\INV_Misc_Map_01",
+    groundData = "Interface\\Icons\\INV_Misc_Map_01", circle = "Interface\\Icons\\INV_Misc_Spyglass_02",
+    live = "Interface\\Icons\\INV_Misc_Eye_01", liveState = "Interface\\Icons\\INV_Misc_Eye_01",
+    near = "Interface\\Icons\\Spell_Holy_HolyBolt",
     farmKey = "Interface\\Icons\\INV_Misc_Key_04", farmMount = "Interface\\Icons\\Ability_Mount_RidingHorse",
     farmSize = "Interface\\Icons\\INV_Misc_Map_01", farmAlpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
     farmShape = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", farmCombat = "Interface\\Icons\\Ability_DualWield",

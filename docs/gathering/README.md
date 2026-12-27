@@ -25,6 +25,9 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **On both maps.** The places and the loop are on the zone map and at the minimap. At the minimap and on the farm map a place is an empty ring, so the game's yellow dot shows inside it when something grows there. A small bar of icons in the top right corner of the zone map shows or hides herbs, ore, the loop and what is above your skill. A place you gathered a moment ago stays pale (unless another one right beside it is still open) and out of the loop for ten minutes.
 - **Gold per hour.** The number counts all that a round brings: the herb or ore, the side herbs such as Swiftthistle, gems, stones and the scarce materials, each by its chance and its auction price. Your rank in the Legacy talent **Bountiful Harvest** counts too. The tooltip of a zone shows what the sum is made of, and the tooltip of a herb or vein shows its loot.
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, with the price above. A blue way leads to the nearest one. Each part has its own switch.
+- **Light on the target.** The herb or vein in front of you gets a glow and sparks, and beside it stands the key that gathers it. Too far away, the plate says how far. Not enough skill, it says what you need.
+- **Directions in caves.** Where nothing can be drawn on the ground, a thin circle round your feet points to the nearest places, each with its distance.
+- **What grows now.** The addon can ask the minimap which of the known places have something standing at this moment. Those get a white glow on both maps, and the way on the ground and the circle lead there first. This is off at first, because your minimap may flicker. Turn it on in **Settings**, **Finding**.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
 - **Short reminders.** The search went off after a death. A trainer can teach you the next rank. And, when you switch it on, a looted body near you can be skinned. Each one has its own switch.
@@ -56,7 +59,19 @@ Commands: `/ggt` opens the window, `/ggt lead` leads along the best loop of your
 <details>
 <summary><b>I am at the place and nothing is there.</b></summary>
 
-The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now: look for a ring with a yellow dot inside.
+The map shows places where a herb or an ore can grow. Not all of them have something at the same moment, and another player may have been faster. The game's yellow dot on the minimap shows what stands there now: look for a ring with a yellow dot inside. Or turn on **What grows now** in **Settings**: such places then get a white glow.
+</details>
+
+<details>
+<summary><b>"What grows now" does nothing, or my minimap flickers.</b></summary>
+
+The line **Right now** in **Settings** says what it waits for. It needs Find Herbs or Find Minerals on, a mouse that rests, and no fight. It waits in a town, in flight, in gamepad mode, with a rotating minimap and while the farm map is open. To look at a place, the addon moves the minimap away for a split second and shows a picture of it meanwhile, so you may see a short flicker. If that disturbs you, turn it off: everything else works without it. A game update can close this way at any time. The line then says so.
+</details>
+
+<details>
+<summary><b>Does the light change my game settings?</b></summary>
+
+Yes, while it is on. The game must mark the thing in front of you, so the addon turns on a few settings for interacting. Your own values come back when you turn off **Light on the target**, and when you leave the game.
 </details>
 
 <details>

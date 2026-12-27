@@ -172,7 +172,9 @@ local lost -- the kind that was on when the character died
 local function noteTracking()
     if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
     local _, active = ns.ReadTracking()
+    local was = ns.tracking
     ns.tracking = active and active.kind ~= "other" and active.kind or nil
+    if ns.tracking ~= was and ns.LiveFinder then ns.LiveFinder() end
     if active then lost = nil end
 end
 

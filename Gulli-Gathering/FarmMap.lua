@@ -321,6 +321,8 @@ local function reconcile()
     if show == open then return end
     -- the minimap moves only out of the lockdown; PLAYER_REGEN_DISABLED comes just before it
     if G.InCombat() then return end
+    -- a look for what stands now may have the minimap under the cursor (Live.lua)
+    if show and ns.LiveRest and not ns.LiveRest() then return end
     if show then farmOn() else farmOff() end
     if ns.PinsChanged then ns.PinsChanged() end
 end

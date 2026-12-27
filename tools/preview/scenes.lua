@@ -2625,18 +2625,83 @@ local function gaWorldMap(id)
     map.GetMapID = function() return id end
     return map
 end
-local function gaMapScene(prefs)
+local function gaMapScene(prefs, live)
     return { spec = gaSpec(), crop = "WorldMapFrame", margin = 24, before = gaNames, open = function(ns)
         local map = gaWorldMap(1417)
         ns.Enter()
+        -- one place in thirty has something standing now
+        local seen, count = {}, 0
+        if live then ns.Grows = function(p)
+            if seen[p] == nil then count = count + 1; seen[p] = count % 30 == 1 end
+            return seen[p]
+        end end
         for key, value in pairs(prefs) do ns.SetPref(key, value) end
         ns.HookWorldMap()
         map:Show()
     end }
 end
+-- Scenes whose frames move by themselves: every frame made is kept, so that a scene can let time pass for them.
+local gaFrames = {}
+local function gaMoving()
+    gaNames()
+    local make = CreateFrame
+    CreateFrame = function(...)
+        local f = make(...)
+        gaFrames[#gaFrames + 1] = f
+        return f
+    end
+end
+local function gaRun(W, n)
+    for _ = 1, n do
+        W.now = W.now + 0.05
+        for i = 1, #gaFrames do
+            local f = gaFrames[i]
+            local fn = f:GetScript("OnUpdate")
+            if fn and f:IsShown() then fn(f, 0.05) end
+        end
+    end
+end
+-- An herb or vein before the character: the light on it and the plate with the key.
+local function gaNear(o)
+    local spec = gaSpec({ key = "F", cvars = { SoftTargetInteract = "1", SoftTargetNameplateInteract = "0",
+        SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", SoftTargetInteractRange = "10" } })
+    return { spec = spec, crop = "GaPreviewPlate", margin = 8, before = gaMoving, open = function(ns, W)
+        CreateFrame("Frame", "GaPreviewPlate", UIParent):SetSize(420, 220)
+        GaPreviewPlate:SetPoint("CENTER")
+        o.plate = true
+        W.Front(o)
+        o.frame = CreateFrame("Frame", nil, GaPreviewPlate)
+        o.frame:SetSize(120, 20)
+        o.frame:SetPoint("CENTER", -90, 30)
+        o.frame.UnitFrame = { SoftTargetFrame = o.icon }
+        ns.Enter()
+        ns.entered = true
+        ns.NearApply()
+        ns.CircleApply()
+        gaRun(W, 20)
+    end }
+end
 S.gathering = {
+    -- the light on what stands before the character: ready, too far, the skill too low
+    near = gaNear({ name = "Goldthorn", guid = "GameObject-0-1-1-1-2046-1", cursor = "GatherHerbs", near = true }),
+    nearfar = gaNear({ name = "Mithril Deposit", guid = "GameObject-0-1-1-1-2040-1", cursor = "Mine", near = false }),
+    nearlow = gaNear({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", cursor = "UnableGatherHerbs", near = true }),
+    -- the circle in a cave, on a loop
+    circle = { spec = gaSpec({ indoors = true, ground = false }), crop = "GulliGatheringCircle", margin = 60, before = gaMoving, open = function(ns, W)
+        ns.Enter()
+        ns.entered = true
+        ns.NearApply()
+        ns.CircleApply()
+        ns.LeadBest()
+        local route = ns.Loop().route
+        W.map, W.world, W.zone, W.indoors = route.map, route.continent, ns.Routes.Zone, true
+        W.east, W.north = ns.Routes.PointAt(route, 40)
+        W.facing = 0.6
+        gaRun(W, 80)
+    end },
     -- the marks over the world map with the bar of what shows, all on and half of it off
     map = gaMapScene({ high = true }),
+    maplive = gaMapScene({}, true),
     mapoff = gaMapScene({ mapOre = false, high = false }),
     default = gaScene("go", { skin = { 168, 225 } }),
     gold = gaScene("go", nil, function(ns) ns.SetPref("mode", "gold") end),
@@ -2660,6 +2725,12 @@ S.gathering = {
     end },
     book = gaScene("book"),
     settings = gaScene("settings"),
+    settingslow = gaScene("settings", nil, function(ns)
+        ns.SetPref("live", true)
+        ns.Refresh()
+        local sheet = ns.Parts().settings
+        ;(sheet.scroll or sheet):SetVerticalScroll(170)
+    end),
 }
 
 -- Simple Macros: the one panel. Every spell of the templates has a name and an icon from
