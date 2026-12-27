@@ -1943,6 +1943,30 @@ test("the scanner: a fight, a pause, the switch and the farm map give the minima
     end
 end)
 
+test("the way on the ground leads to what grows before what is nearer", function()
+    local ns = scanning()
+    local K, list = ns.Kit, {}
+    ns.Grows = function(p) return p == list.grows end
+    K.NearStale()
+    K.ReadNear(W.now)
+    ok(K.nearCount >= 2, "places near by")
+    local first = K.near[1].place
+    list.last = K.near[K.nearCount].place
+    eq(K.WayTo(), first.east, "nothing known: the nearest")
+    list.grows = list.last
+    K.NearStale()
+    K.ReadNear(W.now)
+    local east, north = K.WayTo()
+    eq(east, list.last.east, "what grows")
+    eq(north, list.last.north, "what grows")
+    list.grows = nil
+    K.NearStale()
+    K.ReadNear(W.now)
+    -- gathered or gone: back to the nearest, unless the last one is hardly farther
+    local e = K.near[K.nearCount]
+    if e.d > K.near[1].d + 25 then eq(K.WayTo(), first.east, "the nearest again") end
+end)
+
 -- Runs frames until the minimap is away for a look.
 local function away(ns)
     for _ = 1, 400 do

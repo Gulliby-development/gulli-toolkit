@@ -107,9 +107,8 @@ function K.ReadNear(now)
 end
 
 -- Where the blue way leads: with no loop to the nearest place where something stands right now, else to the nearest
--- known one, and it stays with the one chosen until another
--- is nearer by a good stretch, so the line does not jump; with a loop only back to it, once the player strayed off.
--- East, north and a key of the target, or nil.
+-- known one, and it stays with the one chosen until another is nearer by a good stretch, so the line does not jump;
+-- with a loop only back to it, once the player strayed off. East, north and a key of the target, or nil.
 local OFF_LOOP, STAY = 40, 25
 local chosen
 function K.WayTo()
