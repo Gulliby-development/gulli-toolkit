@@ -86,6 +86,8 @@ local function rulesPage(body)
         { L.OPT_ROWS, L.OPT_ROWS_D, icon = "Interface\\Icons\\INV_Misc_Note_01", short = short("mobRows"),
           control = S.Stepper(p, function() return ns.db.mobRows end, function(v) ns.SetMobRows(v) end, 1, 0, ns.LIST_MAX,
               function(v) return v == 0 and L.OFF or tostring(v) end, 104) },
+        { L.OPT_USEITEM, L.OPT_USEITEM_D, icon = ns.OPT_ICON.useItem, short = short("useItem"),
+          get = function() return ns.db.useItem end, set = function(on) ns.SetUseItem(on) end },
         row("itemQuests", L.OPT_ITEMS, L.OPT_ITEMS_D),
         row("skipElite", L.OPT_ELITE), row("skipDungeon", L.OPT_DUNGEON), row("skipGroup", L.OPT_GROUP),
         row("pickBest", L.OPT_BEST, L.OPT_BEST_D),
@@ -196,14 +198,32 @@ end
 
 ns.TIP_MOBS = 3
 
+-- An item's picture for a line of text, and the tooltip's line of the item a press uses.
+local function itemTag(id)
+    local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+    return icon and S.IconTag(icon) or ""
+end
+
+local function addItemLine(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    GameTooltip:AddLine(L.TARGET_ITEM:format(itemTag(id) .. " " .. (name or "...")), 0.9, 0.82, 0.6, true)
+end
+
 local function tip(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText(L.TARGET_BTN)
-    local names = ns.QuestMobs()
-    for i = 1, math.min(#names, ns.TIP_MOBS) do GameTooltip:AddLine(names[i], 1, 1, 1) end
-    if #names > ns.TIP_MOBS then GameTooltip:AddLine(L.TARGET_MORE:format(#names - ns.TIP_MOBS), 0.6, 0.6, 0.6) end
-    if #names == 0 then GameTooltip:AddLine(L.TARGET_NONE, 0.6, 0.6, 0.6) end
+    local list, told = ns.QuestMobList(), {}
+    for i = 1, math.min(#list, ns.TIP_MOBS) do
+        local m = list[i]
+        GameTooltip:AddLine(m.use and (m.name .. " " .. itemTag(m.use)) or m.name, 1, 1, 1)
+    end
+    if #list > ns.TIP_MOBS then GameTooltip:AddLine(L.TARGET_MORE:format(#list - ns.TIP_MOBS), 0.6, 0.6, 0.6) end
+    if #list == 0 then GameTooltip:AddLine(L.TARGET_NONE, 0.6, 0.6, 0.6) end
+    for i = 1, math.min(#list, ns.TIP_MOBS) do
+        local use = list[i].use
+        if use and not told[use] then told[use] = true; addItemLine(use) end
+    end
     GameTooltip:AddLine(L.TARGET_TIP, 0.55, 0.55, 0.58, true)
     GameTooltip:Show()
 end
@@ -217,6 +237,8 @@ end
 -- The action runs on the release (useOnKeyDown false), so the press half does nothing here.
 -- A press of the big button that found no living target first puts the next pick of
 -- ns.NextPick in front: the kinds at the top of the list come up more often.
+-- While the target still waits for its quest's item and is in its range, the press only uses the
+-- item (ns.UseMacro); a mob that has had it is left for the next one.
 local function wire(b, main)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("useOnKeyDown", false)
@@ -225,7 +247,10 @@ local function wire(b, main)
         if down or InCombatLockdown() or not self.names then return end
         local i = ns.CycleIndex(self.names)
         self.kept = i ~= nil
-        if i then set(self, "macrotext", ns.TargetMacro(ns.PressOrder(self.names, i), 1, true)) end
+        if not i then return end
+        local item = self.uses and self.uses[self.names[i]]
+        set(self, "macrotext", item and ns.UseHere(item) and ns.UseMacro(item)
+            or ns.TargetMacro(ns.PressOrder(self.names, i), 1, true, ns.BlindUses(self.uses)))
     end)
     b:HookScript("PostClick", function(self, _, down)
         if down then return end
@@ -233,10 +258,15 @@ local function wire(b, main)
             self.flash:Show()
             C_Timer.After(0.15, function() self.flash:Hide() end)
         end
-        if InCombatLockdown() or not self.names then return end
+        if not self.names then return end
+        local on = self.uses and not ns.UsedOnTarget() and ns.CycleIndex(self.names)
+        local did = (self:GetAttribute("macrotext") or ""):find("/use ", 1, true) ~= nil
+        local learned = ns.NotePress(on and self.uses[self.names[on]], did)
+        if InCombatLockdown() then return end
         if main and not self.kept and #self.names > 1 then ns.cycle = ns.NextPick(#self.names, ns.cycle) end
         self.kept = nil
-        set(self, "macrotext", ns.TargetMacro(ns.PressOrder(self.names, main and ns.cycle or 1)))
+        set(self, "macrotext", ns.TargetMacro(ns.PressOrder(self.names, main and ns.cycle or 1), 1, false, ns.BlindUses(self.uses)))
+        if learned then ns.UpdateTargetMacro() end
         if main then ns.PaintFaces() end
     end)
 end
@@ -285,6 +315,8 @@ local function rowTip(self)
     if not GameTooltip or not self.mob then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(self.mob)
+    local item = rawget(self, "uses") and self.uses[self.mob]
+    if item then addItemLine(item) end
     GameTooltip:AddLine(L.TARGET_ROW, 0.55, 0.55, 0.58, true)
     GameTooltip:Show()
 end
@@ -305,7 +337,12 @@ local function row(i)
     r.count:SetPoint("RIGHT", -8, 0)
     r.label = S.Text(r, 12, S.TEXT)
     r.label:SetPoint("LEFT", r.face, "RIGHT", 6, 0)
-    r.label:SetPoint("RIGHT", r.count, "LEFT", -6, 0)
+    -- The quest's item for this mob, left of the count.
+    r.item = r:CreateTexture(nil, "ARTWORK")
+    r.item:SetSize(16, 16)
+    r.item:SetPoint("RIGHT", r.count, "LEFT", -6, 0)
+    r.item:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.item:Hide()
     r.label:SetJustifyH("LEFT")
     r.label:SetWordWrap(false)
     flash(r)
@@ -364,10 +401,15 @@ local function paintRows(list)
         local m = r.mob and by[r.mob]
         r.label:SetText(r.mob or "")
         if m then
+            local icon = m.use and C_Item.GetItemIconByID and C_Item.GetItemIconByID(m.use)
+            if icon then r.item:SetTexture(icon) end
+            r.item:SetShown(icon ~= nil and icon ~= false)
+            r.label:SetPoint("RIGHT", icon and r.item or r.count, "LEFT", -6, 0)
             r.count:SetText(m.need > 0 and (S.Emph(tostring(m.have)) .. "/" .. m.need) or "")
             r:SetAlpha(1)
         else
             r.count:SetText("")
+            r.item:Hide()
             r:SetAlpha(0.45)
         end
     end
@@ -430,8 +472,10 @@ end
 
 -- Aims the buttons; secure attributes change only out of combat (the macros of a fight are the
 -- ones set just before it). The big button tries the name at ns.cycle, then the others in the
--- list's order (the kinds worked on last first); a row tries its own.
-function ns.UpdateTargetMacro()
+-- list's order (the kinds worked on last first); a row tries its own. fight: a fight starts now;
+-- when its mob waits for its quest's item, the buttons of that kind use it for the whole fight
+-- (ns.FightMacro), and the usual macros come back after it.
+function ns.UpdateTargetMacro(fight)
     if not ns.db or not (ns.db.targetKey or ns.db.targetButton) then return end
     local list, pending = ns.QuestMobList()
     -- A dropper whose name the client still fetches joins a moment later.
@@ -450,11 +494,17 @@ function ns.UpdateTargetMacro()
     local b = targetButton()
     -- The list: the kinds worked on last first (a kill, a fight), then the log's order.
     local order = ns.RowOrder(list)
-    local names = {}
-    for i, m in ipairs(order) do names[i] = m.name end
+    local names, uses = {}, {}
+    for i, m in ipairs(order) do names[i] = m.name; uses[m.name] = m.use end
     if ns.cycle > #names then ns.cycle = 1 end
-    b.names = names
-    set(b, "macrotext", ns.TargetMacro(ns.PressOrder(names, ns.cycle)))
+    b.names, b.uses = names, uses
+    local blind = ns.BlindUses(uses)
+    local foe = fight and ns.CycleIndex(names)
+    if foe and not ns.FightUse(uses[names[foe]]) then foe = nil end
+    if foe then waiting = true end
+    local fought = foe and names[foe]
+    local fightMacro = fought and ns.FightMacro(fought, uses[fought])
+    set(b, "macrotext", fightMacro or ns.TargetMacro(ns.PressOrder(names, ns.cycle), 1, false, blind))
     b:SetCount(#names > 1 and tostring(#names) or "")
     b:SetKey(ns.db.targetKey)
     rawset(b, "doneNow", #names == 0)
@@ -470,7 +520,8 @@ function ns.UpdateTargetMacro()
             end
             r.mob = name
             r.names = name and { name } or nil
-            set(r, "macrotext", name and ns.TargetMacro(r.names) or nil)
+            r.uses = uses
+            set(r, "macrotext", name and (name == fought and fightMacro or ns.TargetMacro(r.names, 1, false, blind)) or nil)
             r:SetShown(name ~= nil)
         end
     end
@@ -487,6 +538,12 @@ function ns.SetMobRows(n)
     ns.db.mobRows = n
     if InCombatLockdown() then waiting = true; return end
     if target then ns.UpdateTargetMacro() end
+end
+
+-- The switch of the quest's item (the Rules tab).
+function ns.SetUseItem(on)
+    ns.db.useItem = on and true or false
+    if active() then ns.UpdateTargetMacro() end
 end
 
 -- The hub's Unlock mode; the button is secure, so nothing changes in a fight.
@@ -598,9 +655,18 @@ local function soon()
         if ns.db and not ns.paused then ns.UpdateTargetMacro() end
     end)
 end
+ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 local SEE = { PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }
-ev:SetScript("OnEvent", function(_, event, unit)
+ev:SetScript("OnEvent", function(_, event, unit, _, spell)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if unit == "player" and ns.OnItemCast(spell) and active() then ns.UpdateTargetMacro() end
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" and waiting and ns.db then return ns.ApplyTargetKey() end
+    if event == "PLAYER_LOGIN" then
+        -- A quest's item that came into the bags or was used up changes the macros.
+        S.OnBags("mobItems", function() if active() and ns.hasUseItem then soon() end end)
+    end
     if not ns.db or not (ns.db.targetKey or ns.db.targetButton) then return end
     if event == "PLAYER_LOGIN" then
         ns.ApplyTargetKey()
@@ -610,6 +676,6 @@ ev:SetScript("OnEvent", function(_, event, unit)
         if event == "QUEST_LOG_UPDATE" then return soon() end
         if event == "PLAYER_REGEN_DISABLED" then ns.NoteFight() end
         -- PLAYER_REGEN_DISABLED comes just before the lockdown: the last chance to set the macros.
-        ns.UpdateTargetMacro()
+        ns.UpdateTargetMacro(event == "PLAYER_REGEN_DISABLED")
     end
 end)
