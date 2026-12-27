@@ -10,6 +10,8 @@ local function stub()
         if k == "SetWidth" then return function(_, v) rawset(t, "_w", v) end end
         if k == "SetHeight" then return function(_, v) rawset(t, "_h", v) end end
         if k == "SetSize" then return function(_, w, h) rawset(t, "_w", w); rawset(t, "_h", h or w) end end
+        if k == "GetSize" then return function() return t:GetWidth(), t:GetHeight() end end
+        if k == "GetNumMaskTextures" then return function() return 0 end end
         if k == "SetScale" then return function(_, v) rawset(t, "_scale", v) end end
         if k == "GetScale" or k == "GetEffectiveScale" then return function() return rawget(t, "_scale") or 1 end end
         if k == "SetAlpha" then return function(_, v) rawset(t, "_alpha", v) end end
@@ -560,6 +562,12 @@ function W.LiveMap(spec)
     set("GetCenter", corner)
     set("GetSize", function() return rawget(m, "_w"), rawget(m, "_h") end)
     set("GetNumChildren", function() return 0 end)
+    -- its border, which the cover copies
+    local border = m:CreateTexture()
+    for name, value in pairs({ GetObjectType = "Texture", IsVisible = true, GetTexture = "border", GetAtlas = "", GetDrawLayer = "ARTWORK" }) do
+        rawset(border, name, function() return value end)
+    end
+    set("GetRegions", function() return border end)
     set("SetMaskTexture", function(_, mask) state.mask = mask end)
     set("SetIconScale", function(_, scale) state.icons = scale end)
     set("UpdateBlips", function() state.blips = state.blips + 1 end)
@@ -600,6 +608,7 @@ function W.LiveMap(spec)
         if #lines > 0 then return { type = 9, lines = lines } end
     end
     issecretvalue = function(v) return v == W.secret end
+    C_Texture = { GetAtlasInfo = function(name) return { file = 1, width = 32, height = 32, name = name } end }
     GetCursorPosition = function() return W.cursor[1], W.cursor[2] end
     GetMouseFoci = function() return { W.focus or WorldFrame } end
     IsMouselooking = function() return W.looking end

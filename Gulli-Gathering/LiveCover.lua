@@ -319,6 +319,7 @@ local function holderFor(source)
         holder = CreateFrame("Frame", nil, frame)
         holder:SetAllPoints()
         holder.textures, holder.texts, holder.masks = {}, {}, {}
+        holder.inUse = false
         frame.holders[key] = holder
     end
     if not holder.inUse then

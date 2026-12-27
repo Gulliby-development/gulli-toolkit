@@ -1750,6 +1750,29 @@ test("the scanner finds what stands and nothing else, and gives the minimap back
     eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
 end)
 
+test("the scanner: a picture of the minimap stands in while it is away", function()
+    local ns = scanning()
+    local cover, seen = nil, 0
+    for _ = 1, 200 do
+        W.Frames(1); W.RunTimers()
+        for _, f in ipairs(W.frames) do cover = cover or rawget(f, "holders") and f end
+        if ns.LiveMap.IsAway() then
+            seen = seen + 1
+            ok(cover and cover:IsShown(), "the cover shows")
+            local border = 0
+            for _, h in pairs(cover.holders) do
+                for _, t in ipairs(h.textures) do if t:IsShown() and t:GetTexture() == "border" then border = border + 1 end end
+            end
+            eq(border, 1, "with the minimap's border")
+        end
+    end
+    ok(seen > 0, "it looked")
+    ns.SetPref("live", false)
+    run(3)
+    ok(not cover:IsShown(), "gone afterwards")
+    eq(#W.errors, 0, tostring(W.errors[1]))
+end)
+
 test("the scanner: a place gathered just now does not stand", function()
     local ns, _, _, places = scanning()
     local p = alone(ns, places)[1]
@@ -1822,6 +1845,30 @@ test("the scanner: a fight, a pause, the switch and the farm map give the minima
         eq(#W.errors, 0, what .. ": " .. tostring(W.errors[1]))
         W.combat = false
     end
+end)
+
+test("the farm map waits for a look to end, and the scanner rests while it is open", function()
+    local ns, _, _, places = scanning()
+    W.dots[1] = alone(ns, places)[1]
+    for _ = 1, 400 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then break end
+    end
+    ns.ToggleFarm()
+    run(2)
+    ok(ns.FarmOpen(), "the farm map is open")
+    ok(not ns.LiveMap.IsHeld(), "the scanner let go")
+    eq(ns.LiveWaits(), "FARM", "and says so")
+    local n = W.readings
+    run(6)
+    eq(W.readings, n, "no reading in the farm map")
+    ns.ToggleFarm()
+    ok(not ns.FarmOpen(), "closed")
+    W.Frames(1)
+    eq(rawget(Minimap, "_w"), 140, "the size of before")
+    run(8)
+    ok(W.readings > n, "it looks again")
+    eq(#W.errors, 0, tostring(W.errors[1]))
 end)
 
 test("the scanner leaves a busy cursor alone", function()
