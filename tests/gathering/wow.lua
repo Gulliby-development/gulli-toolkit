@@ -171,7 +171,8 @@ end
 
 -- spec: herb, ore, skin (rank, or { rank, cap, bonus }), map (the uiMapID the player is on), east, north,
 -- world (continent), facing, items, prices (item id -> copper), tracking ("herb", "ore" or an other's name),
--- finders ({ herb = true, ore = true }), mounted, dead, resting, instance, moving, casting, db, cdb, hub.
+-- finders ({ herb = true, ore = true }), mounted, dead, resting, instance, moving, casting, db, cdb, hub, indoors,
+-- cvars (W.SOFT: the settings of the light), key (the game's interact key).
 local LINE = { herb = 182, ore = 186, skin = 393 }
 W.LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning" }
 function Fake(spec)
@@ -264,6 +265,7 @@ function Fake(spec)
     CheckInteractDistance = function(u) return not (W.units[u] and W.units[u].far) end
     UnitCreatureType = function() return "Beast", 1 end
     UnitPlayerControlled = function() return false end
+    W.SoftTarget(spec)
     IsAltKeyDown = function() return W.alt == true end
     IsMouseButtonDown = function() return false end
     GetCursorPosition = function() return 0, 0 end
@@ -398,6 +400,73 @@ function W.WayAt()
     if not z then return nil end
     return -(z[3] - W.way.x * (z[3] - z[5])), z[2] - W.way.y * (z[2] - z[4]), W.height
 end
+-- The game's settings: all of them strings. spec.cvars: those the client has beside the camera's. The game refuses
+-- a change of the soft target's in a fight.
+function W.Settings(spec)
+    W.cvars = { cameraFov = tostring(FOV), rotateMinimap = "0" }
+    for name, value in pairs(spec.cvars or {}) do W.cvars[name] = value end
+    C_CVar = {
+        GetCVar = function(name) return W.cvars[name] end,
+        SetCVar = function(name, value)
+            if W.cvars[name] == nil then error("no such setting " .. name) end
+            if W.combat then W.refused = name return false end
+            W.cvars[name] = tostring(value)
+            return true
+        end,
+    }
+    W.refused = nil
+end
+-- What the player keeps in the settings the light needs.
+W.SOFT = { SoftTargetInteract = "1", SoftTargetInteractRange = "10", SoftTargetInteractArc = "0",
+    SoftTargetInteractOnlyInRange = "1", SoftTargetIconInteract = "1", SoftTargetLowPriorityIcons = "1",
+    SoftTargetNameplateInteract = "0", SoftTargetIconGameObject = "0" }
+
+-- What stands before the character, as the game's soft interact target: { name, guid, cursor, near, creature }.
+-- An object has a nameplate only while the settings ask for one, and does not exist to UnitExists.
+local CURSOR_FILES = { Mine = 101, UnableMine = 102, GatherHerbs = 103, UnableGatherHerbs = 104, Speak = 105 }
+function W.Front(o)
+    local was = W.front
+    W.front = o
+    if was and was.plate then W.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1") end
+    if not o then return end
+    o.frame = W.stub()
+    local icon = W.stub()
+    rawset(o.frame, "UnitFrame", { SoftTargetFrame = icon })
+    o.icon = icon
+    W.Fire("PLAYER_SOFT_INTERACT_CHANGED", was and was.guid, o.guid)
+end
+local function frontOf(u)
+    local o = W.front
+    if o and (u == "softinteract" or (u == "nameplate1" and o.plate)) then return o end
+end
+local function plateShown(o)
+    return o.creature or (W.cvars.SoftTargetNameplateInteract == "1" and W.cvars.SoftTargetIconGameObject == "1")
+end
+function W.SoftTarget(spec)
+    W.front = nil
+    W.key = spec.key
+    UnitIsGameObject = function(u) local o = frontOf(u) return o ~= nil and not o.creature end
+    UnitIsUnit = function(a, b) return a == b or (frontOf(a) ~= nil and frontOf(a) == frontOf(b)) end
+    UnitIsInInteractRange = function(u) local o = frontOf(u) return o and o.near end
+    C_NamePlate = { GetNamePlateForUnit = function(u)
+        local o = frontOf(u)
+        if o and plateShown(o) then return o.frame end
+    end }
+    SetUnitCursorTexture = function(texture, u)
+        local o = frontOf(u)
+        if not (o and o.cursor) then return false end
+        texture:SetTexture(CURSOR_FILES[o.cursor])
+        return true
+    end
+    GetFileIDFromPath = function(path) return CURSOR_FILES[path:match("Cursor\\(%a+)$")] end
+    GetBindingKey = function(name) if name == "INTERACTTARGET" then return W.key end end
+    GetBindingText = function(key) return key end
+    local exists, guid, name = UnitExists, UnitGUID, UnitName
+    UnitExists = function(u) local o = frontOf(u) if o then return o.creature == true end return exists(u) end
+    UnitGUID = function(u) local o = frontOf(u) if o then return o.guid end return guid(u) end
+    UnitName = function(u) local o = frontOf(u) if o then return o.name end return name(u) end
+end
+
 function W.Ground(spec)
     W.ground, W.loaded, W.errors, W.textures = spec.ground, {}, {}, {}
     W.height, W.camera, W.zone = spec.height or 10, { yaw = 0, pitch = 0.35, zoom = 12 }, nil
@@ -441,14 +510,13 @@ function W.Ground(spec)
     rawset(WorldFrame, "_w", SCREEN_W); rawset(WorldFrame, "_h", SCREEN_H)
     rawset(WorldFrame, "GetCenter", function() return SCREEN_W / 2, SCREEN_H / 2 end)
     GetCameraZoom = function() return W.camera.zoom end
-    C_CVar = { GetCVar = function(name) return name == "cameraFov" and tostring(FOV) or nil end }
+    W.Settings(spec)
     GetBuildInfo = function() return "1.16.1", "70990", "Dec 1 2026", 16001 end
     geterrorhandler = function() return function(e) W.errors[#W.errors + 1] = e end end
     Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
     debugprofilestop = function() return 0 end
-    IsIndoors, IsSwimming, IsFalling = function() return false end, function() return false end, function() return false end
-    UnitOnTaxi = function() return false end
-    IsMouseButtonDown = function() return false end
+    W.indoors = spec.indoors or false
+    IsIndoors, IsSwimming, IsFalling = function() return W.indoors end, function() return false end, function() return false end
     JumpOrAscendStart = function() end
 end
 -- n pictures of the screen: every shown frame's OnUpdate

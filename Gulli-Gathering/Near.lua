@@ -49,9 +49,14 @@ end
 
 -- The game's settings ----------------------------------------------------------------------------------
 
+-- What the player had, by setting. An entry that lost its value is dropped, else our own would stay for good.
 local function store()
     if type(ns.db.nearSaved) ~= "table" then ns.db.nearSaved = {} end
-    return ns.db.nearSaved
+    local saved = ns.db.nearSaved
+    for name, s in pairs(saved) do
+        if type(s) ~= "table" or type(s.was) ~= "string" then saved[name] = nil end
+    end
+    return saved
 end
 local function setGate(open)
     if open == gate or G.InCombat() then return end

@@ -1446,4 +1446,244 @@ test("broken saves of the ground are mended", function()
     end
 end)
 
+-- The light at the herb or vein before the character -----------------------------------------------------------------
+
+local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
+-- A character who can pick Peacebloom, not Dreamfoil; the settings are the player's own.
+local function soft(spec)
+    spec = spec or {}
+    spec.herb, spec.east, spec.north = spec.herb or 60, spec.east or 4000, spec.north or 0
+    spec.cvars, spec.key = spec.cvars or copy(W.SOFT), spec.key or "F"
+    Fake(spec)
+    return Enter()
+end
+local function lit(ns)
+    local now, frame = ns.NearState()
+    return now.anchor ~= nil and frame:IsShown() and now.state or nil
+end
+local HERB = { name = "Peacebloom", guid = "GameObject-0-1-1-1-1618-1", cursor = "GatherHerbs", near = true }
+local function own(cvars, what)
+    for name, value in pairs(W.SOFT) do eq(cvars[name], value, what .. " " .. name) end
+end
+
+test("the light: on the herb before the character, with the key", function()
+    local ns = soft()
+    eq(lit(ns), nil, "nothing in front")
+    eq(W.cvars.SoftTargetInteract, "3", "the game looks for objects")
+    eq(W.cvars.SoftTargetIconGameObject, "0", "no nameplates for objects while none is a node")
+    local o = copy(HERB)
+    W.Front(o)
+    W.Frames(10)
+    eq(lit(ns), "ready", "lit")
+    eq(o.icon:GetAlpha(), 0, "the game's icon gives way")
+    local plate = select(2, ns.NearState()).plate
+    eq(plate.key:GetText(), "F", "the key")
+    eq(plate.word:GetText(), ns.L.NEAR_PICK, "what it does")
+    eq(plate.name:GetText(), "Peacebloom", "what stands there")
+    W.Front(nil)
+    W.Frames(5)
+    eq(lit(ns), nil, "gone with it")
+    eq(o.icon:GetAlpha(), 1, "the icon is back")
+    eq(W.cvars.SoftTargetIconGameObject, "0", "the nameplates too")
+end)
+
+test("the light: far, in reach, too high, no key", function()
+    local ns = soft({ ore = 60 })
+    local o = { name = "Copper Vein", guid = "GameObject-0-1-1-1-1731-1", cursor = "Mine", near = false }
+    W.Front(o)
+    W.Frames(10)
+    eq(lit(ns), "far", "out of reach")
+    local plate = select(2, ns.NearState()).plate
+    eq(plate.cap:IsShown(), false, "no key there")
+    o.near = true
+    W.Frames(10)
+    eq(lit(ns), "ready", "in reach")
+    eq(plate.word:GetText(), ns.L.NEAR_MINE, "mining")
+    W.Front({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", cursor = "UnableGatherHerbs", near = true })
+    W.Frames(20)
+    eq(lit(ns), "locked", "the skill is too low")
+    eq(plate.word:GetText(), ns.L.BOOK_NEED:format(270), "says what it asks for")
+    eq(plate.cap:IsShown(), false, "no key")
+    W.key = nil
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(lit(ns), "ready", "without a key")
+    eq(plate.cap:IsShown(), false, "no empty key")
+end)
+
+test("the light: nothing but herbs and ore, and only what the character gathers", function()
+    local ns = soft()
+    for what, o in pairs({
+        chest = { name = "Chest", guid = "GameObject-0-1-1-1-2843-1", near = true },
+        ["a vein without Mining"] = { name = "Copper Vein", guid = "GameObject-0-1-1-1-1731-1", cursor = "Mine", near = true },
+        ["a creature"] = { name = "Peacebloom", guid = "Creature-0-1-1-1-1618-1", cursor = "Speak", near = true, creature = true },
+    }) do
+        W.Front(o)
+        W.Frames(10)
+        eq(lit(ns), nil, what)
+        eq(W.cvars.SoftTargetNameplateInteract, "0", "no nameplate for " .. what)
+    end
+end)
+
+test("the light: hidden names leave the cursor", function()
+    local ns = soft()
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    W.Front({ name = hidden, guid = hidden, cursor = "GatherHerbs", near = true })
+    W.Frames(10)
+    eq(lit(ns), "ready", "the cursor says herb")
+    eq(select(2, ns.NearState()).plate.name:GetText(), ns.KindName("herb"), "without a name of a node")
+    W.Front({ name = hidden, guid = hidden, cursor = hidden, near = hidden })
+    W.Frames(10)
+    eq(lit(ns), nil, "nothing known")
+end)
+
+test("the light: the player's settings come back", function()
+    for what, leave in pairs({
+        ["switched off"] = function(ns) ns.SetPref("near", false) end,
+        paused = function(ns) ns.Pause(true) end,
+        ["left the game"] = function() W.Fire("PLAYER_LOGOUT") end,
+    }) do
+        local ns = soft()
+        W.Front(copy(HERB))
+        W.Frames(10)
+        eq(W.cvars.SoftTargetNameplateInteract, "1", "open")
+        leave(ns)
+        own(W.cvars, what)
+        eq(next(ns.db.nearSaved or {}), nil, "nothing kept: " .. what)
+        if what ~= "left the game" then
+            eq(lit(ns), nil, "dark: " .. what)
+            W.Frames(10)
+            own(W.cvars, what .. ", later")
+        end
+    end
+    -- a setting the player changed meanwhile stays
+    local ns = soft()
+    W.cvars.SoftTargetInteractRange = "25"
+    ns.SetPref("near", false)
+    eq(W.cvars.SoftTargetInteractRange, "25", "the player's")
+    eq(W.cvars.SoftTargetInteract, "1", "the others back")
+end)
+
+test("the light: after a crash, and what a broken save holds", function()
+    local ns = soft()
+    W.Front(copy(HERB))
+    W.Frames(10)
+    local saved, cvars = ns.db.nearSaved, copy(W.cvars)
+    -- the next login finds the switch off
+    soft({ db = { near = false, nearSaved = saved }, cvars = cvars })
+    own(W.cvars, "after the crash")
+    for _, odd in ipairs({ 5, "x", { SoftTargetInteract = 3 }, { SoftTargetInteract = { owner = "near" } } }) do
+        ns = soft({ db = { nearSaved = odd } })
+        W.Front(copy(HERB))
+        W.Frames(10)
+        eq(lit(ns), "ready", "runs")
+        ns.SetPref("near", false)
+        own(W.cvars, "a broken save")
+    end
+end)
+
+test("the light in a fight changes no setting", function()
+    local ns = soft()
+    W.combat = true
+    W.Fire("PLAYER_REGEN_DISABLED")
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(W.refused, nil, "nothing asked for")
+    eq(lit(ns), nil, "no nameplate, no light")
+    ns.SetPref("near", false)
+    eq(W.refused, nil, "not when it goes off either")
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    own(W.cvars, "after the fight")
+end)
+
+test("the light does nothing without the profession or the game's settings", function()
+    Fake({ cvars = copy(W.SOFT), east = 4000, north = 0 })
+    local ns = Enter()
+    own(W.cvars, "no profession")
+    eq(ns.NearWanted(), false, "not wanted")
+    Fake({ herb = 60, east = 4000, north = 0 })
+    ns = Enter()
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(lit(ns), nil, "a client without them")
+end)
+
+-- The circle where the ground cannot be drawn ------------------------------------------------------------------------
+
+local function circle(ns)
+    local f = ns.CircleFrame()
+    return f ~= nil and f:IsShown()
+end
+
+test("the circle comes in a cave and goes outside", function()
+    local ns, _, best = onGround({ ground = false })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    eq(circle(ns), false, "outside")
+    W.indoors = true
+    W.Frames(20)
+    eq(circle(ns), false, "not for a doorway")
+    W.Frames(30)
+    eq(circle(ns), true, "in the cave")
+    local f = ns.CircleFrame()
+    ok(#f.list > 0 and #f.list <= 6, "marks: " .. #f.list)
+    eq(f.list[1].next, true, "the loop's next stop first")
+    eq(f.marks[1].far:GetText(), ns.L.YARDS:format(math.floor(f.list[1].d + 0.5)), "how far")
+    W.indoors = false
+    W.Frames(30)
+    eq(circle(ns), false, "outside again")
+end)
+
+test("the circle turns with the character", function()
+    local ns, _, best = onGround({ ground = false, indoors = true })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    local f = ns.CircleFrame()
+    local e = f.list[1]
+    -- facing it, its arrow is ahead: on top of the circle, in the middle
+    W.facing = -e.angle % (2 * math.pi)
+    W.Frames(1)
+    local _, _, _, x, y = f.marks[1].arrow:GetPoint()
+    ok(math.abs(x) < 1 and y > 10, "ahead")
+    -- turned to the left by a quarter, it is on the right
+    W.facing = (W.facing + math.pi / 2) % (2 * math.pi)
+    W.Frames(1)
+    _, _, _, x, y = f.marks[1].arrow:GetPoint()
+    ok(x > 10 and math.abs(y) < 1, "on the right")
+end)
+
+test("the circle hides where nobody gathers", function()
+    local ns, _, best = onGround({ ground = false, indoors = true })
+    ns.StartLoop(best.map, best.which, best.loop)
+    W.Frames(60)
+    eq(circle(ns), true, "there")
+    for _, why in ipairs({ "combat", "resting", "taxi", "dead", "instance" }) do
+        W[why] = true
+        W.Frames(10)
+        eq(circle(ns), false, why)
+        W[why] = false
+        W.Frames(60)
+        eq(circle(ns), true, "back after " .. why)
+    end
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    W.facing = hidden
+    W.Frames(10)
+    eq(circle(ns), false, "a hidden facing")
+    W.facing = 0
+    W.Frames(20)
+    eq(circle(ns), true, "and back")
+    ns.Pause(true)
+    eq(circle(ns), false, "paused")
+    ns.Pause(false)
+    W.Pass(3)
+    W.Frames(60)
+    eq(circle(ns), true, "goes on")
+    ns.SetPref("circle", false)
+    W.Frames(60)
+    eq(circle(ns), false, "the switch")
+end)
+
 W.finish()
