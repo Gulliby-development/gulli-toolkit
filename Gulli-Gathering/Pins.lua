@@ -170,11 +170,10 @@ function ns.PickLoop(map, which, index, off)
 end
 function ns.BestLoop(map)
     local which = ns.Which(map)
-    local z, best, rate = R.Zone(map), nil, 0
+    local z, best, most, mode = R.Zone(map), nil, 0, ns.Mode()
     for i, loop in ipairs(which and z[which] or {}) do
-        local sum = ns.LoopValue(loop, ns.Mode())
-        local r = ns.Rate(loop, sum)
-        if r > rate then best, rate = i, r end
+        local value = ns.LoopBrings(map, loop, mode)
+        if value > most then best, most = i, value end
     end
     return best and { map = map, which = which, loop = best, off = {} } or nil
 end
@@ -227,6 +226,8 @@ function ns.PlaceTip(p, stop, following)
     if s then row(L.TIP_SKILL, ns.BandText(ns.Band(p.node))) end
     local price = ns.Price(p.node)
     if price then row(L.TIP_AUCTION, S.MoneyText(price, true)) end
+    local whole = ns.NodeGold(p.node)
+    if whole > 0 then row(L.TIP_NODE, S.MoneyText(whole, true)) end
     local need = ns.NodeNeed(p.node)
     if need then row("Craft Profit", L.TIP_STILL:format(need)) end
     local at, count = ns.TakenAt(p)
@@ -825,6 +826,11 @@ function ns.NodeTip(guid, name)
     if price then
         out[#out + 1] = { group = "price", icon = "Interface\\Minimap\\Tracking\\Auctioneer", left = L.TIP_AUCTION,
                           right = S.MoneyText(price, true), color = S.MUTED, rcolor = S.TEXT }
+    end
+    local whole = ns.NodeGold(node)
+    if whole > 0 then
+        out[#out + 1] = { group = "price", icon = not price and "Interface\\Icons\\INV_Misc_Coin_02" or nil, sub = price ~= nil,
+                          left = L.TIP_NODE, right = S.MoneyText(whole, true), color = S.MUTED, rcolor = S.TEXT }
     end
     local need = ns.NodeNeed(node)
     if need then

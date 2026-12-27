@@ -67,6 +67,7 @@ except (OSError, ValueError):
 # Hand-made lists of item ids: (file, where the table starts, how to read its ids).
 #   all          every number of the table (a plain list of item ids)
 #   nth:N        the N-th number of each innermost {...} (1 the first)
+#   over:N       every number above N (rows that mix ids with small counts)
 #   first        the first number of each row of the table (rows that hold tables of their own)
 #   keys         the [N] = keys
 #   values       the = N values
@@ -97,6 +98,8 @@ LISTS = [
     ("Gulli-Toolkit/Tweaks/Macros.lua", r"local BUFF\s*=", "first"),
     ("Gulli-Fishing/Core.lua", r"ns\.LURES\s*=", "nth:1"),
     ("Gulli-Gathering/Nodes.lua", r"ns\.NODES\s*=", "nth:2"),
+    ("Gulli-Gathering/Yields.lua", r"ns\.YIELDS\s*=", "over:100"),
+    ("Gulli-Gathering/Yields.lua", r"ns\.SCARCE\s*=", "keys"),
     ("Gulli-SimpleMacros/Data.lua", r"ns\.ITEMS\s*=", "nth:1"),
     ("Gulli-CraftProfit/Scan.lua", r"ns\.TOOL_ITEMS\s*=", "nth:1"),
     ("Gulli-MyBisList/Core.lua", r"ns\.ENCH_ITEM\s*=", "values"),
@@ -195,6 +198,8 @@ def ids_of(path, start, how):
         body = re.sub(r"--[^\n]*", "", _body(f.read(), start))
     if how == "all":
         return [int(x) for x in re.findall(r"\b\d+\b", body[1:-1])]
+    if how.startswith("over:"):
+        return [int(x) for x in re.findall(r"(?<![\w.])\d+\b(?!\.)", body) if int(x) > int(how[5:])]
     if how.startswith("nth:"):
         n = int(how[4:])
         out = []

@@ -2584,6 +2584,7 @@ local function gaNames()
         return m
     end
     C_Item.GetItemIconByID = function(id) return "Interface\\Icons\\" .. (gaData.icons[id] or "INV_Misc_QuestionMark") end
+    C_Item.GetItemNameByID = function(id) return gaData.items[id] or "Item" .. id end
     C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
     C_Map.GetMapArtLayerTextures = function(id)
         local z, files = gaData.art[id], {}
@@ -2639,6 +2640,8 @@ S.gathering = {
     mapoff = gaMapScene({ mapOre = false, high = false }),
     default = gaScene("go", { skin = { 168, 225 } }),
     gold = gaScene("go", nil, function(ns) ns.SetPref("mode", "gold") end),
+    -- herbs alone at the top level: more places of more kinds
+    goldherb = gaScene("go", { level = 60, herb = { 300, 300 }, ore = false, map = 1448 }, function(ns) ns.SetPref("mode", "gold") end),
     craft = gaScene("go", { needs = { [3356] = 20, [2772] = 40, [3821] = 10 } }, function(ns) ns.SetPref("mode", "craft") end),
     none = gaScene("go", { herb = false, ore = false }),
     -- nothing to rank by: a character without a profession, and nothing needed

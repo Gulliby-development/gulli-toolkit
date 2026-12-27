@@ -72,7 +72,7 @@ test("the zones for the skill: every one gives points, in order", function()
     for i, r in ipairs(rows) do
         ok(r.value > 0, r.name)
         ok(ns.Routes.Get(r.map, r.which, r.loop), "a loop of " .. r.name)
-        if i > 1 and rows[i - 1].far == r.far then ok(rows[i - 1].rate >= r.rate, "order at " .. i) end
+        if i > 1 and rows[i - 1].far == r.far then ok(rows[i - 1].value >= r.value, "order at " .. i) end
     end
 end)
 
@@ -91,6 +91,197 @@ test("the zones for gold need prices, for crafting the plan", function()
     local craft = ns.ZoneRows("craft")
     ok(#craft > 0, "zones for crafting")
     for _, r in ipairs(craft) do ok(ns.Routes.Count(r.map, node) > 0, r.name .. " has it") end
+end)
+
+local function nodeOf(ns, key)
+    for i, n in ipairs(ns.NODES) do if n[1] == key then return i end end
+end
+local function itemOf(y, id)
+    for _, e in ipairs(y.items) do if e[1] == id then return e end end
+end
+-- A price for everything a node can bring: `copper` each, then the ones of `own`.
+local function pricesOf(copper, own)
+    local out = {}
+    for _, row in pairs(Load().YIELDS) do for i = 2, #row, 2 do out[row[i]] = copper end end
+    for id, c in pairs(own or {}) do out[id] = c end
+    return out
+end
+
+test("every node of the loot table is one of ours and every ordinary node has its loot", function()
+    Fake({})
+    local ns = Load()
+    for key, row in pairs(ns.YIELDS) do
+        ok(nodeOf(ns, key), key)
+        ok(#row >= 3 and #row % 2 == 1, "pairs of " .. key)
+        for i = 2, #row, 2 do ok(row[i] % 1 == 0 and row[i + 1] > 0 and row[i + 1] < 30, key .. " " .. row[i]) end
+    end
+    -- nobody has counted these yet; a new node gets its loot or its place here
+    local unknown = {}
+    for _, n in ipairs(ns.NODES) do if not ns.YIELDS[n[1]] then unknown[#unknown + 1] = n[1] end end
+    table.sort(unknown)
+    eq(table.concat(unknown, " "), "bloodstone coldiron dreamroot foolsgold indurium moonroot moonstone nightmaremoss silphium "
+        .. "starlotus starsilver tombweed")
+end)
+
+test("the gold of a node counts all that it brings, less the cut", function()
+    local tin
+    Fake({ ore = 100, prices = pricesOf(1000) })
+    local ns = Enter()
+    tin = nodeOf(ns, "tin")
+    local y, count = ns.NodeYield(tin), 0
+    for i = 3, #ns.YIELDS.tin, 2 do count = count + ns.YIELDS.tin[i] end
+    ok(math.abs(y.sum - count * 950) < 1, "all of it: " .. y.sum)
+    ok((y.parts.gem or 0) > 0 and (y.parts.stone or 0) > 0, "gems and stone")
+    ok(y.sum > (y.parts.main or 0) * 1.05, "more than the ore alone")
+    eq(ns.NodeGold(tin), y.sum)
+end)
+
+test("the Legacy talent raises the scarce materials only", function()
+    Fake({ herb = 300, ore = 300, prices = pricesOf(1000) })
+    local ns = Enter()
+    local rank = 0
+    ns.Game.KnowsSpell = function(id) return id == 1225435 and rank > 0 end
+    C_Traits = nil
+    for _, key in ipairs({ "richthorium", "briarthorn" }) do
+        local node = nodeOf(ns, key)
+        rank = 0
+        ns.GoldChanged()
+        local before = ns.NodeYield(node)
+        eq(ns.HarvestRank(), 0)
+        rank = 1
+        W.Fire("TRAIT_CONFIG_UPDATED", 1)
+        local after = ns.NodeYield(node)
+        eq(ns.HarvestRank(), 1, "read again")
+        for _, e in ipairs(before.items) do
+            local now = itemOf(after, e[1])
+            ok(math.abs(now[2] - e[2] * (ns.SCARCE[e[1]] and 1.2 or 1)) < 1e-6, key .. " " .. e[1])
+        end
+    end
+    -- the trees do not answer yet after a login: they are asked again, and win over the spellbook
+    local answer
+    C_Traits = {
+        GetConfigIDByTreeID = function(tree) return answer and tree end,
+        GetTreeNodes = function(tree) return tree == 1188 and { 7 } or {} end,
+        GetNodeInfo = function() return { entryIDs = { 8 }, currentRank = 5 } end,
+        GetEntryInfo = function() return { definitionID = 9 } end,
+        GetDefinitionInfo = function() return { spellID = 1225435 } end,
+    }
+    ns.GoldChanged()
+    eq(ns.HarvestRank(), 1, "the spellbook only")
+    answer = true
+    W.Pass(11)
+    eq(ns.HarvestRank(), 5, "the trees answer")
+    answer = nil
+    ns.GoldChanged()
+    eq(ns.HarvestRank(), 5, "no answer takes nothing away")
+    -- a client whose talent calls break or hide their answer has no talent
+    C_Traits = setmetatable({}, { __index = function() return function() error("boom") end end })
+    ns.Game.KnowsSpell = function() return false end
+    ns.GoldChanged()
+    eq(ns.HarvestRank(), 0, "it broke")
+    C_Traits = nil
+end)
+
+test("a vendor's price is the floor, and alone it is no gold per hour", function()
+    Fake({ ore = 100, prices = pricesOf(10) })
+    local ns = Enter()
+    local tin = nodeOf(ns, "tin")
+    C_Item.GetItemInfo = function() return "x", nil, 1, 1, 1, "", "", 20, "", 1, 50 end
+    ns.GoldChanged()
+    eq(itemOf(ns.NodeYield(tin), 2771)[3], 50 * itemOf(ns.NodeYield(tin), 2771)[2], "the vendor pays more")
+    eq(ns.NodeGold(tin), 0, "no auction price is worth it")
+    W.prices = {}
+    ns.GoldChanged()
+    eq(#ns.ZoneRows("gold"), 0, "no zones")
+    local map, z = next(ns.Routes.Zones())
+    local g = ns.LoopGold(map, z.ore and z.ore[1] or z.both and z.both[1] or z.herb[1])
+    ok(g.gold == 0 and not next(g.node) and not next(g.parts) and not g.extra[1], "and nothing beside the 0")
+    C_Item.GetItemInfo = nil
+end)
+
+test("an old price and an odd listing do not make a zone rich", function()
+    local gem
+    Fake({ ore = 300, prices = pricesOf(1000) })
+    local ns = Enter()
+    local node, y = nodeOf(ns, "thorium"), nil
+    y = ns.NodeYield(node)
+    for _, e in ipairs(y.items) do if e[4] == "gem" and e[2] < 0.05 then gem = gem or e[1] end end
+    ok(gem, "a gem")
+    W.prices[gem] = 1000 * 10000
+    ns.GoldChanged()
+    ok(itemOf(ns.NodeYield(node), gem)[3] < itemOf(y, gem)[3] * 10, "one gem at a silly price")
+    local age = Auctionator.API.v1.GetAuctionAgeByItemID
+    Auctionator.API.v1.GetAuctionAgeByItemID = function() return 60 end
+    ns.GoldChanged()
+    eq(ns.NodeGold(node), 0, "too old to count")
+    local _, why = ns.EmptyText("gold")
+    eq(why, ns.L.EMPTY_SCAN_D, "a new scan is what it needs")
+    Auctionator.API.v1.GetAuctionAgeByItemID = function() return 6 end
+    ns.GoldChanged()
+    ok(ns.NodeGold(node) > 0, "six days are fine")
+    Auctionator.API.v1.GetAuctionAgeByItemID = age
+end)
+
+test("a zone's gold is of an hour, by what the player takes", function()
+    Fake({ herb = 300, ore = 300, level = 60, prices = pricesOf(1000) })
+    local ns = Enter()
+    local rows = ns.ZoneRows("gold")
+    ok(#rows > 10, "zones: " .. #rows)
+    for i, z in ipairs(rows) do
+        local loop = ns.Routes.Zone(z.map)[z.which][z.loop]
+        local g = ns.LoopGold(z.map, loop)
+        eq(z.value, g.gold, z.name)
+        if i > 1 and rows[i - 1].far == z.far then ok(rows[i - 1].value >= z.value, "order") end
+        local parts, nodes = 0, 0
+        for _, sum in pairs(g.parts) do parts = parts + sum end
+        for _, sum in pairs(g.node) do nodes = nodes + sum end
+        ok(math.abs(parts - g.gold) < 1 and math.abs(nodes - g.gold) < 1, "the parts add up")
+        ok(g.nodes > 3 and g.nodes < 200, z.name .. " nodes an hour: " .. g.nodes)
+        local before
+        for _, n in ipairs(ns.LoopNodes(z.map, z.which, z.loop, "gold")) do
+            local sum = g.node[n.node] or 0
+            ok(not before or before >= sum, z.name .. " rows by the gold they show")
+            before = sum
+        end
+        -- a node taken out of the loop brings nothing, and what is left comes round no slower
+        local off = next(g.node)
+        local less = ns.LoopGold(z.map, loop, { [off] = true })
+        eq(less.node[off], nil, "out")
+        for node, sum in pairs(less.node) do ok(sum >= g.node[node] - 1, "the others stay") end
+    end
+end)
+
+test("one Black Lotus stands in a zone, however many places it has", function()
+    Fake({ herb = 300, level = 60, prices = pricesOf(1, { [13468] = 1000000 }) })
+    local ns = Enter()
+    local seen = 0
+    for _, z in ipairs(ns.ZoneRows("gold")) do
+        local lotus = ns.LoopGold(z.map, ns.Routes.Zone(z.map)[z.which][z.loop]).parts.lotus
+        if lotus then
+            seen = seen + 1
+            ok(lotus <= 1000000, z.name .. " " .. lotus)
+        end
+    end
+    ok(seen > 0, "zones with a lotus")
+end)
+
+test("the gold on the screen: per hour, two figures, with what it is made of", function()
+    Fake({ herb = 300, ore = 300, level = 60, prices = pricesOf(1000) })
+    local ns = Enter()
+    eq(ns.RoundGold(124700), 120000)
+    eq(ns.RoundGold(48321), 48000)
+    eq(ns.RoundGold(99), 99)
+    eq(ns.RoundGold(0), 0)
+    ns.SetPref("mode", "gold")
+    ns.Toggle()
+    local lines = {}
+    local function note(_, a, b) lines[#lines + 1] = tostring(a) .. "|" .. tostring(b) end
+    local add, double = GameTooltip.AddLine, GameTooltip.AddDoubleLine
+    GameTooltip.AddLine, GameTooltip.AddDoubleLine = note, note
+    ns.LootTip(nodeOf(ns, "tin"))
+    ok(#lines >= 4, "the loot of a vein: " .. #lines)
+    ok(table.concat(lines, " "):find("Item2771"), "by name")
+    GameTooltip.AddLine, GameTooltip.AddDoubleLine = add, double
 end)
 
 test("a goal of Farm Tracker counts like a need, until it is reached", function()

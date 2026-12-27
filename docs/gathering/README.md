@@ -18,11 +18,12 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 
 ## Features
 
-- **Where to go.** All zones in one list, the best one first. Pick what counts: skill points, gold from the auction house, or what your route in Craft Profit and your goals in Farm Tracker still need.
+- **Where to go.** All zones in one list, the best one first. Pick what counts: skill points, gold per hour, or what your route in Craft Profit and your goals in Farm Tracker still need.
 - **A loop for every zone.** Each zone has ready loops for herbs, for ore and for both. You see how many places a loop has and how long one round takes. Untick a herb or an ore you do not want, and the loop leaves its places out.
 - **Lead me.** The addon starts at the nearest point of the loop. A small panel shows the next place, how far it is and what grows there. The game's own waypoint stands on it. You can turn the loop around, skip a place, and leave the loop for a while: the panel shows the way back.
 - **Your skill in colours.** Every place shows if it gives skill always, often, rarely or never. The mark has a shape too, not only a colour. What you cannot gather yet stays hidden until you ask for it.
 - **On both maps.** The places and the loop are on the zone map and at the minimap. At the minimap and on the farm map a place is an empty ring, so the game's yellow dot shows inside it when something grows there. A small bar of icons in the top right corner of the zone map shows or hides herbs, ore, the loop and what is above your skill. A place you gathered a moment ago stays pale (unless another one right beside it is still open) and out of the loop for ten minutes.
+- **Gold per hour.** The number counts all that a round brings: the herb or ore, the side herbs such as Swiftthistle, gems, stones and the scarce materials, each by its chance and its auction price. Your rank in the Legacy talent **Bountiful Harvest** counts too. The tooltip of a zone shows what the sum is made of, and the tooltip of a herb or vein shows its loot.
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, with the price above. A blue way leads to the nearest one. Each part has its own switch.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
@@ -83,9 +84,15 @@ Every zone and every loop, ordered by how many places you pass. Once you learn a
 </details>
 
 <details>
+<summary><b>How exact is the gold per hour?</b></summary>
+
+It is an estimate, best used to compare zones. It takes the average loot of each herb and vein, today's auction prices, the length of the loop and your speed, and it counts that other players take most of what grows. We set it beside 22 zones that players measured: half of the zones were within 1.6 times of the real number, some were farther off. An empty server gives more, a crowded zone less. **Bountiful Harvest** raises only the scarce materials (Pyrite, Bauxite, Pitchblende, Frilled Lichen, Rosecap, Stranglevine), so gems and Swiftthistle do not change with it. The loot of a few new herbs and veins is not known yet. They say so in the list and add nothing to the sum.
+</details>
+
+<details>
 <summary><b>The Gold list shows places, not gold.</b></summary>
 
-Prices come from an addon that reads the auction house, such as Gulli Vendor Flip or Auctionator. Read the auction house once with it.
+Prices come from an addon that reads the auction house, such as Gulli Vendor Flip or Auctionator. Read the auction house with it at least once a week: prices older than 7 days do not count.
 </details>
 
 <details>

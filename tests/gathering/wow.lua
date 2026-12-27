@@ -480,7 +480,7 @@ function W.Pass(seconds, step)
     end
 end
 
-W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Core.lua", "Loop.lua", "Track.lua", "Skin.lua",
+W.FILES = { "Locales.lua", "Nodes.lua", "Data.lua", "Routes.lua", "Yields.lua", "Core.lua", "Gold.lua", "Loop.lua", "Track.lua", "Skin.lua",
     "GroundKit.lua", "Ground.lua", "GroundTrack.lua", "GroundPath.lua", "GroundRoute.lua", "GroundMarker.lua", "GroundDots.lua",
     "FarmMap.lua", "Pins.lua", "Panel.lua", "UI.lua" }
 function Load()
