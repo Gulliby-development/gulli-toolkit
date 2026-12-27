@@ -1686,4 +1686,174 @@ test("the circle hides where nobody gathers", function()
     eq(circle(ns), false, "the switch")
 end)
 
+-- What stands right now ----------------------------------------------------------------------------------------------
+
+-- On the best zone's loop with the scanner on: every fourth place of the zone holds a node.
+local function scanning(spec)
+    spec = spec or {}
+    spec.ground, spec.dots, spec.along = false, {}, nil
+    spec.db = spec.db or { live = true }
+    spec.ore = 0
+    local ns, route, best = onGround(spec)
+    local n = 0
+    local places = ns.Routes.Places(best.map)
+    W.tracking = "herb"
+    W.Fire("MINIMAP_UPDATE_TRACKING")
+    return ns, route, best, places
+end
+local function run(seconds) for _ = 1, seconds / 0.05 do W.Frames(1) W.RunTimers() end end
+local function far(p) return math.sqrt((p.east - W.east) ^ 2 + (p.north - W.north) ^ 2) end
+
+-- The places near the player that a node of the search fits, those with nothing else within 30 yards.
+local function alone(ns, places)
+    local out = {}
+    for _, p in ipairs(places) do
+        if far(p) < 170 and ns.NODES[p.node][2] == "herb" and ns.Shows(p.node) then
+            local only = true
+            for _, q in ipairs(places) do
+                if q ~= p and (q.east - p.east) ^ 2 + (q.north - p.north) ^ 2 < 900 then only = false end
+            end
+            if only then out[#out + 1] = p end
+        end
+    end
+    return out
+end
+
+test("the scanner finds what stands and nothing else, and gives the minimap back", function()
+    local ns, _, _, places = scanning({ other = true })
+    local free = alone(ns, places)
+    ok(#free >= 2, "two places of their own near the player")
+    local look, busy = W.MapLook(), 0
+    W.dots[1] = free[1]
+    -- a mailbox stands at the other one: its name can be read, so it is no herb
+    W.dots[2] = { east = free[2].east, north = free[2].north, name = "Mailbox" }
+    for _ = 1, 200 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then
+            busy = busy + 1
+        else
+            eq(W.MapLook(), look, "the minimap between two looks")
+        end
+    end
+    ok(busy > 0, "it looked")
+    ok(busy < 100, "the minimap is at home most of the time: " .. busy)
+    ok(ns.Grows(free[1]), "stands")
+    ok(not ns.Grows(free[2]), "a mailbox is no herb")
+    eq(#ns.Standing(), 1, "nothing else")
+    eq(ns.cdb.trackingOff, nil, "no search left off")
+
+    -- gathered by somebody: gone after two empty looks from near by
+    W.dots = {}
+    W.east, W.north = free[1].east - 40, free[1].north
+    run(20)
+    ok(not ns.Grows(free[1]), "gone")
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner: a place gathered just now does not stand", function()
+    local ns, _, _, places = scanning()
+    local p = alone(ns, places)[1]
+    W.dots[1] = p
+    run(10)
+    ok(ns.Grows(p), "stands")
+    ns.LiveTaken(p)
+    ok(not ns.Grows(p), "gathered")
+    run(5)
+    ok(not ns.Grows(p), "the client still draws its dot for a moment")
+end)
+
+test("the scanner is off at first and costs nothing", function()
+    local ns = scanning({ db = {} })
+    eq(ns.db.live, false, "off")
+    run(5)
+    eq(W.readings, 0, "no reading")
+    ok(not ns.LiveMap.IsHeld(), "the minimap is not touched")
+    eq(#ns.Standing(), 0, "nothing known")
+end)
+
+test("the scanner says what it waits for and rests then", function()
+    local ns, _, _, places = scanning()
+    local look, dot = W.MapLook(), alone(ns, places)[1]
+    W.dots[1] = dot
+    run(10)
+    eq(ns.LiveWaits(), nil, "it looks")
+    local function waits(why, on, off)
+        on()
+        run(1)
+        eq(ns.LiveWaits(), why, why)
+        ok(ns.L["LIVE_" .. why] ~= nil, "a text: " .. why)
+        eq(W.MapLook(), look, "the minimap is back: " .. why)
+        local n = W.readings
+        run(6)
+        eq(W.readings, n, "no reading: " .. why)
+        off()
+        run(6)
+        eq(ns.LiveWaits(), nil, "goes on after " .. why)
+        ok(W.readings > n, "reads again after " .. why)
+    end
+    waits("FINDER", function() W.tracking = nil; W.Fire("MINIMAP_UPDATE_TRACKING") end,
+        function() W.tracking = "herb"; W.Fire("MINIMAP_UPDATE_TRACKING") end)
+    waits("ROTATE", function() W.cvars.rotateMinimap = "1" end, function() W.cvars.rotateMinimap = "0" end)
+    waits("MOMENT", function() W.combat = true; W.Fire("PLAYER_REGEN_DISABLED") end,
+        function() W.combat = false; W.Fire("PLAYER_REGEN_ENABLED") end)
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner: a fight, a pause, the switch and the farm map give the minimap back in the middle of a look", function()
+    for what, stop in pairs({
+        fight = function() W.combat = true; W.Fire("PLAYER_REGEN_DISABLED") end,
+        pause = function(ns) ns.Pause(true) end,
+        switch = function(ns) ns.SetPref("live", false) end,
+        logout = function() W.Fire("PLAYER_LOGOUT") end,
+    }) do
+        local ns, _, _, places = scanning({ other = true })
+        local look = W.MapLook()
+        W.dots[1] = alone(ns, places)[1]
+        for _ = 1, 400 do
+            W.Frames(1); W.RunTimers()
+            if ns.LiveMap.IsAway() then break end
+        end
+        ok(ns.LiveMap.IsAway(), "in the middle of a look: " .. what)
+        stop(ns)
+        eq(W.MapLook(), look, "at once: " .. what)
+        run(2)
+        eq(W.MapLook(), look, "later: " .. what)
+        ok(not ns.LiveMap.IsAway(), "stays: " .. what)
+        eq(#W.errors, 0, what .. ": " .. tostring(W.errors[1]))
+        W.combat = false
+    end
+end)
+
+test("the scanner leaves a busy cursor alone", function()
+    local ns, _, _, places = scanning()
+    W.dots[1] = alone(ns, places)[1]
+    W.looking = true
+    run(8)
+    eq(W.readings, 0, "the camera turns")
+    W.looking, W.focus = false, CreateFrame("Button")
+    run(8)
+    eq(W.readings, 0, "over a button")
+    W.focus = nil
+    -- a mouse that jerks: where it will be cannot be told
+    for i = 1, 160 do W.cursor[1] = 400 + (i % 2) * 30 + i; W.Frames(1); W.RunTimers() end
+    eq(W.readings, 0, "a moving mouse")
+    run(8)
+    ok(W.readings > 0, "a cursor at rest")
+    ok(ns.Grows(W.dots[1]), "and it finds the place")
+end)
+
+test("the scanner: searches left off by a crash come back, also from a broken save", function()
+    Fake({ herb = 75, map = 1411, east = 0, north = 0, dots = {}, other = false, cdb = { trackingOff = { 11 } } })
+    local ns = Enter()
+    eq(W.other, true, "on again")
+    eq(ns.cdb.trackingOff, nil, "forgotten")
+    for _, bad in ipairs({ "x", 5, { "a", {} } }) do
+        Fake({ herb = 75, map = 1411, east = 0, north = 0, dots = {}, other = false, cdb = { trackingOff = bad } })
+        ns = Enter()
+        eq(ns.cdb.trackingOff, nil, "dropped")
+        eq(W.other, false, "nothing switched")
+        eq(#W.errors, 0, tostring(W.errors[1]))
+    end
+end)
+
 W.finish()

@@ -282,18 +282,23 @@ function Fake(spec)
     if have.herb then W.finders[#W.finders + 1] = { name = "Find Herbs", type = "spell", spellID = 2383, texture = 2, kind = "herb" } end
     if have.ore then W.finders[#W.finders + 1] = { name = "Find Minerals", type = "spell", spellID = 2580, texture = 3, kind = "ore" } end
     W.tracking, W.swaps = spec.tracking, {}
+    -- a tracking that is no spell, on or off
+    W.other = spec.other or false
+    W.radius = spec.radius or 233
     C_Minimap = {
         GetNumTrackingTypes = function() return #W.finders end,
         GetTrackingInfo = function(i)
             local t = W.finders[i]
-            return t and { name = t.name, texture = t.texture, type = t.type, spellID = t.spellID, active = t.kind ~= nil and t.kind == W.tracking }
+            return t and { name = t.name, texture = t.texture, type = t.type, spellID = t.spellID, active = t.kind == nil and W.other == true or t.kind ~= nil and t.kind == W.tracking }
         end,
         SetTracking = function(i, on)
             local t = W.finders[i]
+            if not t.kind then W.other = on return end
             W.swaps[#W.swaps + 1] = t.kind
             if not W.refuse then W.tracking = on and t.kind or nil end
         end,
-        GetViewRadius = function() return 233 end,
+        GetTrackingFilter = function(i) return W.finders[i] and { filterID = 10 + i } end,
+        GetViewRadius = function() return W.radius end,
     }
     C_Spell = {
         GetSpellCooldown = function() return { isActive = W.cooling == true, startTime = 0, duration = 0 } end,
@@ -319,6 +324,7 @@ function Fake(spec)
     rawset(Minimap, "IsMouseEnabled", function() return true end)
     rawset(Minimap, "IsMouseWheelEnabled", function() return true end)
     for _, key in ipairs({ "ZoomIn", "ZoomOut", "ZoomHitArea" }) do rawset(Minimap, key, W.stub()) end
+    if spec.dots then W.LiveMap(spec) else W.DrawMap = nil end
     MinimapCluster, MinimapBackdrop = W.stub(), W.stub()
     rawset(MinimapCluster, "ZoneTextButton", W.stub())
     rawset(MinimapCluster, "Tracking", W.stub())
@@ -515,7 +521,8 @@ function W.Ground(spec)
     geterrorhandler = function() return function(e) W.errors[#W.errors + 1] = e end end
     Enum = { SuperTrackingMapPinType = { TaxiNode = 2 } }
     debugprofilestop = function() return 0 end
-    W.indoors = spec.indoors or false
+    IsMouseButtonDown = function() return W.pressed == true end
+    W.indoors, W.pressed = spec.indoors or false, false
     IsIndoors, IsSwimming, IsFalling = function() return W.indoors end, function() return false end, function() return false end
     JumpOrAscendStart = function() end
 end
@@ -529,7 +536,77 @@ function W.Frames(n, dt)
             local fn = rawget(f, "_OnUpdate")
             if fn and rawget(f, "_shown") then fn(f, dt) end
         end
+        if W.DrawMap then W.DrawMap() end
     end
+end
+
+-- A minimap that is where it is put and draws what stands: spec.dots, a list of { east, north, name }. A reading under
+-- the cursor answers for the map as the last frame drew it: 16 pixels across a dot, with the name kept secret unless
+-- the dot has one of its own. A new size counts only from the second frame on the screen. spec.cursor: x, y.
+local MAP_W, MAP_H = 1024, 768
+function W.LiveMap(spec)
+    W.dots, W.secret = spec.dots, setmetatable({}, { __tostring = function() error("a secret value was read") end })
+    W.cursor, W.focus, W.looking, W.readings = spec.cursor or { 512, 300 }, nil, false, 0
+    local m, drawn, size = Minimap, nil, 140
+    local state = { mask = "home", icons = 1, strata = "LOW", clamped = true, clicks = true, wheel = true, blips = 0 }
+    W.mapState = state
+    local function set(name, fn) rawset(m, name, fn) end
+    local function corner()
+        local p = rawget(m, "_point")
+        if p[1] == "CENTER" then return p[4], p[5] end
+        -- its own place: the top right corner
+        return MAP_W + p[4] - rawget(m, "_w") / 2, MAP_H + p[5] - rawget(m, "_h") / 2
+    end
+    set("GetCenter", corner)
+    set("GetSize", function() return rawget(m, "_w"), rawget(m, "_h") end)
+    set("GetNumChildren", function() return 0 end)
+    set("SetMaskTexture", function(_, mask) state.mask = mask end)
+    set("SetIconScale", function(_, scale) state.icons = scale end)
+    set("UpdateBlips", function() state.blips = state.blips + 1 end)
+    set("GetFrameStrata", function() return state.strata end)
+    set("SetFrameStrata", function(_, v) state.strata = v end)
+    set("IsClampedToScreen", function() return state.clamped end)
+    set("SetClampedToScreen", function(_, v) state.clamped = v end)
+    set("IsMouseClickEnabled", function() return state.clicks end)
+    set("SetMouseClickEnabled", function(_, v) state.clicks = v end)
+    set("IsMouseWheelEnabled", function() return state.wheel end)
+    set("EnableMouseWheel", function(_, v) state.wheel = v end)
+    set("GetEffectiveAlpha", function() return rawget(m, "_alpha") or 1 end)
+    -- everything the player would see, to compare
+    function W.MapLook()
+        local p = rawget(m, "_point")
+        return table.concat({ p[1], p[3], p[4], p[5], rawget(m, "_w"), rawget(m, "_h"), rawget(m, "_alpha") or 1, state.icons,
+            state.strata, tostring(state.clamped), tostring(state.clicks), tostring(state.wheel), rawget(m, "_zoom"),
+            tostring(W.other) }, " ")
+    end
+    function W.DrawMap()
+        local x, y = corner()
+        if x < -MAP_W or y < -MAP_H then drawn = nil return end
+        drawn = { x = x, y = y, size = size, east = W.east, north = W.north }
+        size = rawget(m, "_w")
+    end
+    C_TooltipInfo.GetMinimapMouseover = function()
+        W.readings = W.readings + 1
+        if not drawn then return nil end
+        local yards = W.radius / (drawn.size / 2)
+        local lines = {}
+        for _, dot in ipairs(W.dots) do
+            local dx, dy = dot.east - drawn.east, dot.north - drawn.north
+            if dx * dx + dy * dy <= 190 * 190 and math.abs(drawn.x + dx / yards - W.cursor[1]) <= 8
+                and math.abs(drawn.y + dy / yards - W.cursor[2]) <= 8 then
+                lines[#lines + 1] = { leftText = dot.name or W.secret }
+            end
+        end
+        if #lines > 0 then return { type = 9, lines = lines } end
+    end
+    issecretvalue = function(v) return v == W.secret end
+    GetCursorPosition = function() return W.cursor[1], W.cursor[2] end
+    GetMouseFoci = function() return { W.focus or WorldFrame } end
+    IsMouselooking = function() return W.looking end
+    SpellIsTargeting = function() return false end
+    GetCursorInfo = function() return nil end
+    IsInRaid = function() return false end
+    GetNumGroupMembers = function() return 0 end
 end
 
 -- Let the clock run: the timers that come due and every ticker's steps.
