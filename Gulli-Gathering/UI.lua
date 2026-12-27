@@ -832,6 +832,7 @@ end
 local function buildSettings(p, h)
     local sheet = S.ScrollPage(p, W)
     sheet:SetAllPoints()
+    parts.settings = sheet
     p.key = ns.KeyButton(sheet.inner)
     local function row(key, more)
         local up = key:upper()

@@ -129,7 +129,7 @@ local function turn()
         m.arrow:SetPoint("CENTER", frame, "CENTER", x, y)
         m.arrow:SetRotation(-atan2(x, y))
         m:ClearAllPoints()
-        m:SetPoint("CENTER", frame, "CENTER", x * OUT, y * OUT + (y >= 0 and ICON * 0.7 or -ICON * 0.5))
+        m:SetPoint("CENTER", frame, "CENTER", x * OUT, y * OUT + (y >= 0 and ICON * 1.05 or -ICON * 0.5))
     end
     return true
 end
