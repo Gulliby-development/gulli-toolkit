@@ -6,6 +6,7 @@ lower Gulli-Toolkit/Core.lua 3 module keys and folder names, plain ASCII
 lower Gulli-Toolkit/Tweaks/MinimapList.lua 2 folder and frame names, plain ASCII
 lower Gulli-Toolkit/Tweaks/SkipGossip.lua 1 the game's gossip type token
 macro-by-name Gulli-SimpleMacros/Core.lua 3 a fallback without GetMacroInfo, and a name no macro of either kind has yet
+map-levels Gulli-Gathering/Core.lua 2 asks the game first and falls back to our own levels on 0
 no-pause Gulli-BagSpace 1 only shows things or acts on a click, the game's switch turns it off
 no-pause Gulli-CraftProfit 1 only shows things or acts on a click, the game's switch turns it off
 no-pause Gulli-GroupBuffs 1 only shows things or acts on a click, the game's switch turns it off

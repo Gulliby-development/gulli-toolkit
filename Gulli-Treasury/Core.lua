@@ -1152,7 +1152,7 @@ ns.RAID_FACTIONS = { [2819] = true }                      -- The Watchers (Barro
 ns.CRAFT_MIN = 3                                          -- recipes that make a faction a crafting one
 -- The level a faction is worked on at, where the data cannot tell (an estimate, only for the order).
 ns.FACTION_LEVEL = { [609] = 60, [529] = 60, [576] = 60, [589] = 60, [2765] = 60, [2747] = 60, [2819] = 60,
-                     [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60,
+                     [729] = 60, [730] = 60, [509] = 60, [510] = 60, [889] = 60, [890] = 60, [2798] = 60, [2799] = 60,
                      [2827] = 45, [87] = 45, [21] = 45, [92] = 35, [93] = 35, [470] = 25, [630] = 55, [369] = 45, [577] = 55 }
 -- A faction's picture. The game has none per faction, so each one gets a game icon that shows
 -- who they are: a city its crest, Timbermaw a furbolg, Booty Bay a goblin. Every icon is in the
@@ -1183,21 +1183,16 @@ ns.FACTION_ICON_OTHER = FI .. "INV_Misc_Note_02"
 function ns.FactionIcon(id) return ns.FACTION_ICON[id] or ns.FACTION_ICON_OTHER end
 
 -- A faction's level for the order: the table's, else from the skill of the recipes it sells
--- (300 is level 60), else the top level of the zone its vendor stands in.
+-- (300 is level 60). The client gives no zone levels (C_Map.GetMapLevels is 0 everywhere), so a
+-- faction without recipes that is no city needs its row; the test fails on one without a level.
 function ns.FactionLevel(id)
     if ns.FACTION_LEVEL[id] then return ns.FACTION_LEVEL[id] end
-    local top, zone = 0, 0
+    local top = 0
     for _, e in ipairs(ns.repRows[id] or {}) do
         local r = e.spell > 0 and ns.bySpell[e.spell]
         if r and r.learn > top then top = r.learn end
-        local n = ns.Data.npc[e.npc]
-        if zone == 0 and n and n[2] > 0 and MAP.GetMapLevels then
-            local _, _, _, max = MAP.GetMapLevels(n[2])
-            if type(max) == "number" then zone = max end
-        end
     end
-    if top > 0 then return math.min(60, math.ceil(top / 5)) end
-    return zone
+    return math.min(60, math.ceil(top / 5))
 end
 
 function ns.FactionGroup(id)

@@ -142,6 +142,20 @@ test("which quest items go to the auction: Farm Tracker and Loot's feed", functi
     C_Item = old
 end)
 
+test("the levels of the zones: Legacy and Gathering", function()
+    local legacy, gathering = module("legacy"), module("gathering")
+    local seen = 0
+    for map, lv in pairs(legacy.ZONE_LEVELS) do
+        local zone = gathering.Routes.Zone(map)
+        local own = zone and zone.levels
+        if own then
+            seen = seen + 1
+            assert(own[1] == lv[1] and own[2] == lv[2], "differs: " .. map)
+        end
+    end
+    assert(seen > 35, "only " .. seen .. " zones compared")
+end)
+
 test("every module with tooltip lines has its place in the block", function()
     local S = module("toolkit").Skin
     local order = {}

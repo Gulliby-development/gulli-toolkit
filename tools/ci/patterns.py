@@ -46,6 +46,8 @@ RULES = [
     ("waypoint-pile", r'\bAddWaypoint\b',
      "every new TomTom point stays on the map: remove the one set before (RemoveWaypoint)",
      r'\bRemoveWaypoint\b'),
+    ("map-levels", r'\bGetMapLevels\b',
+     "WoW Forever answers 0 for every zone: take the levels from our own table (Legacy's ns.ZONE_LEVELS)"),
 ]
 
 
