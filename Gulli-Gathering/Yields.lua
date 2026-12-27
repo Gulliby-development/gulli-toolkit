@@ -7,7 +7,7 @@ local _, ns = ...
 --
 -- Herbs: the chances of maxdps.com/forever/gathering (Wowhead's counts of WoW Forever, December 2026), the
 -- herb itself 1-3 a gather and doubled by the hotfix of 2026-12-17, which left the scarce, zone and quest
--- herbs alone and gave the high herbs a 1-3% chance of a Black Lotus (the least of it here).
+-- herbs alone and gave the high herbs a 1-3% chance of a Black Lotus (1.5% here, the owner's pick).
 -- Ore: farmboy.evyl.net/mining, Pitchblende classicwowforever.com, both by the hit; a vein takes 2 to 4
 -- hits, a small thorium vein 1 or 2 (DisenchantInfo by majouli, GPL-3.0), so the numbers are the chance
 -- times 3 or 1.5. Silver, gold, truesilver and dark iron: their recorded gathers for each of their places
@@ -35,15 +35,15 @@ ns.YIELDS = {
     sungrass = { 1, 8838, 4, 249274, .11, 268418, .01 },
     blindweed = { 1, 8839, 4, 249274, .10, 268418, .012 },
     ghostmushroom = { 1, 8845, 1.96, 249274, .12, 268418, .013 },
-    gromsblood = { 1, 8846, 4, 249274, .11, 13468, .01 },
-    goldensansam = { 1, 13464, 4, 249274, .11, 268418, .009, 13468, .01 },
-    dreamfoil = { 1, 13463, 4, 249274, .11, 268418, .011, 248822, .003, 13468, .01 },
-    silversage = { 1, 13465, 4, 249274, .12, 268418, .013, 248822, .004, 13468, .01 },
-    plaguebloom = { 1, 13466, 4, 249274, .12, 268418, .012, 13468, .01 },
-    icecap = { 1, 13467, 4, 249274, .12, 268418, .011, 13468, .01 },
+    gromsblood = { 1, 8846, 4, 249274, .11, 13468, .015 },
+    goldensansam = { 1, 13464, 4, 249274, .11, 268418, .009, 13468, .015 },
+    dreamfoil = { 1, 13463, 4, 249274, .11, 268418, .011, 248822, .003, 13468, .015 },
+    silversage = { 1, 13465, 4, 249274, .12, 268418, .013, 248822, .004, 13468, .015 },
+    plaguebloom = { 1, 13466, 4, 249274, .12, 268418, .012, 13468, .015 },
+    icecap = { 1, 13467, 4, 249274, .12, 268418, .011, 13468, .015 },
     blacklotus = { 0, 13468, 1, 249274, .12 }, -- counted apart: one stands in a zone at a time
-    demonsage = { 1, 13465, 1.88, 248821, 1.76, 249274, .12, 248822, .072, 13468, .01 },
-    marefoil = { 1, 13463, 1.84, 248823, 1.8, 249274, .12, 248822, .069, 13468, .01 },
+    demonsage = { 1, 13465, 1.88, 248821, 1.76, 249274, .12, 248822, .072, 13468, .015 },
+    marefoil = { 1, 13463, 1.84, 248823, 1.8, 249274, .12, 248822, .069, 13468, .015 },
 
     copper = { 1, 2770, 2.88, 2835, 2.01, 249391, .078, 1210, .033, 818, .033, 774, .033 },
     amber = { 1, 2770, 2.82, 2835, 2.64 },

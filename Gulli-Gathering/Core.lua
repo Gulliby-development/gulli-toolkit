@@ -43,7 +43,8 @@ ns.DEFAULTS = {
     near = true,                         -- light up the herb or vein in front of the player, with its key (Near.lua)
     circle = true,                       -- directions round the feet where the ground cannot be drawn (Circle.lua)
     swap = false, swapEvery = 5,         -- Find Herbs and Find Minerals in turn
-    tellTrack = true, tellSkin = true, tellTrainer = true,
+    tellTrack = true, tellTrainer = true,
+    tellSkin = false,                    -- a card for every beast skinned is a card every minute
 }
 ns.MODES = { "skill", "gold", "craft" }
 ns.SHAPES = { "round", "square" }
@@ -800,6 +801,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         ns.db, ns.cdb = GulliGatheringDB, GulliGatheringCharDB
         ns.Skin.SavedTables(ns.db, "taken", "found", "panelPoint", "farmPoint", "nearSaved")
         ns.Skin.SavedTables(ns.cdb, "loop", "trainer", "ground")
+        -- on at first until 1.2.0, so an older save holds a choice nobody made: off once for everybody
+        if not ns.db.skinOff then ns.db.skinOff, ns.db.tellSkin = true, false end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.Mend()
         for _, e in ipairs(EVENTS) do self:RegisterEvent(e) end
