@@ -21,6 +21,9 @@ end
 ns.BAND_ART = { always = ART .. "Always", often = ART .. "Often", rare = ART .. "Rare" }
 ns.ARROW = ART .. "Arrow"
 local SPOT = ART .. "Spot"
+-- The white light round a mark of something that stands there now (Live.lua); its middle is free, and it is this
+-- much wider than the mark.
+local HALO, HALO_WIDE = ART .. "Halo", 1.8
 function ns.BandText(band)
     local text = ns.Text("BAND_" .. band:upper())
     local c = ns.BandColor(band)
@@ -29,13 +32,17 @@ end
 
 -- A stop ----------------------------------------------------------------------------------------------
 
--- A node's icon in a ring of its colour, with the mark of what it gives: mark:Look(node, state), the
--- state "next", "passed" or nil.
+-- A node's icon in a ring of its colour, with the mark of what it gives: mark:Look(node, state, live), the
+-- state "next", "passed" or nil; live = it stands there now.
 function ns.StopMark(parent, kind)
     local m = CreateFrame(kind or "Frame", nil, parent)
     m.glow = m:CreateTexture(nil, "BACKGROUND", nil, 0)
     m.glow:SetTexture(S.GLOW_TEX)
     m.glow:SetPoint("CENTER")
+    m.halo = m:CreateTexture(nil, "BACKGROUND", nil, 0)
+    m.halo:SetTexture(HALO)
+    m.halo:SetPoint("CENTER")
+    m.halo:Hide()
     m.edge = S.Circle(m, 10, BLACK, "BACKGROUND", 1)
     m.ring = S.Circle(m, 10, BLACK, "BACKGROUND", 2)
     m.fill = S.Circle(m, 10, BLACK, "BACKGROUND", 3)
@@ -53,6 +60,7 @@ function ns.StopMark(parent, kind)
         self:SetSize(size, size)
         local thick = max(1.5, size * 0.09)
         self.glow:SetSize(size * 1.9, size * 1.9)
+        self.halo:SetSize(size * HALO_WIDE, size * HALO_WIDE)
         self.edge:SetSize(size, size)
         self.ring:SetSize(size - 2, size - 2)
         self.fill:SetSize(size - 2 - 2 * thick, size - 2 - 2 * thick)
@@ -61,8 +69,9 @@ function ns.StopMark(parent, kind)
         self.badge:SetSize(badge, badge)
         self.mark:SetSize(badge * 0.72, badge * 0.72)
     end
-    function m:Look(node, state)
+    function m:Look(node, state, live)
         local band = ns.Band(node)
+        self.halo:SetShown(live == true)
         local c = state == "passed" and PASSED or ns.BandColor(band)
         self.tex:SetTexture(ns.NodeIcon(node))
         if self.tex.SetDesaturated then self.tex:SetDesaturated(state == "passed") end
@@ -128,8 +137,21 @@ local function ring(d, size, color, alpha)
     d:SetSize(size, size)
     d:SetVertexColor(color[1], color[2], color[3], alpha)
 end
+local function haloPool(layer)
+    return pooled(function()
+        local d = layer:CreateTexture(nil, "BACKGROUND", nil, 7)
+        d:SetTexture(HALO)
+        return d
+    end)
+end
+local function halo(d, size)
+    d:SetSize(size * HALO_WIDE, size * HALO_WIDE)
+end
 local function stopRing(layer)
     local m = CreateFrame("Frame", nil, layer)
+    m.halo = m:CreateTexture(nil, "BACKGROUND", nil, 7)
+    m.halo:SetTexture(HALO)
+    m.halo:SetPoint("CENTER")
     m.ring, m.gold = m:CreateTexture(nil, "BORDER", nil, 2), m:CreateTexture(nil, "BORDER", nil, 1)
     m.ring:SetTexture(SPOT)
     m.gold:SetTexture(SPOT)
@@ -139,8 +161,10 @@ local function stopRing(layer)
     m.badge:SetPoint("CENTER", m, "BOTTOMRIGHT", -2, 2)
     m.mark = m:CreateTexture(nil, "OVERLAY", nil, 2)
     m.mark:SetPoint("CENTER", m.badge, "CENTER")
-    function m:Look(node, state, size)
+    function m:Look(node, state, size, live)
         local band = ns.Band(node)
+        halo(self.halo, state == "next" and size + 7 or size)
+        self.halo:SetShown(live == true)
         local c = state == "passed" and PASSED or ns.BandColor(band)
         self:SetSize(size, size)
         ring(self.ring, size, c, state == "passed" and 0.6 or 1)
@@ -230,6 +254,7 @@ function ns.PlaceTip(p, stop, following)
     if whole > 0 then row(L.TIP_NODE, S.MoneyText(whole, true)) end
     local need = ns.NodeNeed(p.node)
     if need then row("Craft Profit", L.TIP_STILL:format(need)) end
+    if stop and ns.StopGrows(stop) or ns.Grows(p) then GameTooltip:AddLine(L.GROWS_NOW, S.GOOD[1], S.GOOD[2], S.GOOD[3]) end
     local at, count = ns.TakenAt(p)
     if at then row(L.TIP_LAST, (count or 0) > 0 and L.TIP_TOOK:format(ago(at), count) or ago(at)) end
     if stop and #stop.places > 1 then
@@ -269,6 +294,7 @@ local function build(map)
     layer:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 0) + 1900)
     wm.layer = layer
     wm.dark, wm.line, wm.dots = linePool(layer, 5, 1), linePool(layer, 2.5, 2), dotPool(layer)
+    wm.halos = haloPool(layer)
     wm.stops = pooled(function()
         local b = ns.StopMark(layer, "Button")
         b:RegisterForClicks("RightButtonUp")
@@ -443,7 +469,7 @@ local function paintPanels(route, stops, following)
 end
 
 local function hideAll()
-    wm.dots.rest(0); wm.dark.rest(0); wm.line.rest(0); wm.stops.rest(0)
+    wm.dots.rest(0); wm.halos.rest(0); wm.dark.rest(0); wm.line.rest(0); wm.stops.rest(0)
     wm.at = nil
     if wm.top then wm.top:Hide(); wm.low:Hide() end
 end
@@ -514,11 +540,11 @@ function ns.PaintMap()
             icons[#icons + 1] = { x, y }
             n = n + 1
             local b = wm.stops(n)
-            local next = run ~= nil and s == run.next
+            local next, live = run ~= nil and s == run.next, ns.StopGrows(s)
             b.stop, b.lead = s, following
             passClicks(b, following)
             b:Size(next and NEXT or STOP)
-            b:Look(p.node, next and "next" or run and run.seen[s] and "passed" or nil)
+            b:Look(p.node, next and "next" or run and run.seen[s] and not live and "passed" or nil, live)
             b:SetFrameLevel(wm.layer:GetFrameLevel() + (next and 40 or 20))
             b:ClearAllPoints()
             b:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
@@ -527,18 +553,27 @@ function ns.PaintMap()
     end
     wm.stops.rest(n)
     n = 0
+    local lit = 0
     for _, p in ipairs(R.Places(id)) do
         if onLoop[p] ~= "icon" and ns.Shows(p.node) and ns.MapKind(ns.NODES[p.node][2]) then
             n = n + 1
             local d, x, y = wm.dots(n), p.x * w, p.y * h
-            local taken = ns.JustTaken(p, now)
+            local live = ns.Grows(p)
+            local taken = not live and ns.JustTaken(p, now)
+            if live then
+                lit = lit + 1
+                local light = wm.halos(lit)
+                halo(light, DOT + 4)
+                light:ClearAllPoints()
+                light:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
+            end
             dot(d, DOT, taken and PASSED or ns.BandColor(ns.Band(p.node)), taken and 0.35 or onLoop[p] and 1 or 0.7)
             d:ClearAllPoints()
             d:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
             at[n] = { x, y, p }
         end
     end
-    wm.dots.rest(n)
+    wm.dots.rest(n); wm.halos.rest(lit)
     wm.at = at
     paintPanels(route, stops, following)
 end
@@ -633,12 +668,13 @@ end
 -- A stop takes them in too, but not one the player rode past while a place beside it is still open.
 local JOIN = 9
 local GIVES = { always = 6, often = 5, rare = 4, high = 3, never = 2, none = 1 }
-local function joined(out, p, band, taken, near)
+local function joined(out, p, band, taken, near, live)
     for _, o in ipairs(out) do
         if (o.p.east - p.east) ^ 2 + (o.p.north - p.north) ^ 2 < near * near and (o.state ~= "passed" or taken) then
             if not o.stop and (o.taken and not taken or o.taken == taken and GIVES[band] > GIVES[o.band]) then
                 o.band, o.taken = band, taken
             end
+            o.live = o.live or live
             return true
         end
     end
@@ -655,14 +691,18 @@ local function gather(map, east, north, view, half)
         local p = s.place
         if (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach then
             onLoop[p] = true
-            local state = s == run.next and "next" or run.seen[s] and "passed" or nil
-            out[#out + 1] = { p = p, stop = s, state = state }
+            local live = ns.StopGrows(s)
+            local state = s == run.next and "next" or run.seen[s] and not live and "passed" or nil
+            out[#out + 1] = { p = p, stop = s, state = state, live = live }
         end
     end
     for _, p in ipairs(R.Places(map)) do
         if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node) then
-            local band, taken = ns.Band(p.node), ns.JustTaken(p, now) and true or false
-            if not joined(out, p, band, taken, near) then out[#out + 1] = { p = p, band = band, taken = taken } end
+            local band, live = ns.Band(p.node), ns.Grows(p)
+            local taken = not live and ns.JustTaken(p, now) and true or false
+            if not joined(out, p, band, taken, near, live) then
+                out[#out + 1] = { p = p, band = band, taken = taken, live = live }
+            end
         end
     end
     local lines = {}
@@ -707,13 +747,14 @@ end
 local function hideMini()
     if not mm.layer or mm.hidden then return end
     mm.hidden = true
-    mm.stops.rest(0); mm.dots.rest(0); mm.dark.rest(0); mm.line.rest(0)
+    mm.stops.rest(0); mm.dots.rest(0); mm.halos.rest(0); mm.dark.rest(0); mm.line.rest(0)
 end
 
 function ns.PaintMinimap()
     local layer = mm.layer
     if not layer then return end
     if ns.paused or not ns.db.pins then return hideMini() end
+    if ns.LiveMap.IsAway() then return end -- a reading moves the map for a moment
     local map, east, north = ns.Here()
     local view = C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius()
     if not (map and east and G.Readable(view) and type(view) == "number" and view > 0) then return hideMini() end
@@ -734,20 +775,27 @@ function ns.PaintMinimap()
     mm.seen, mm.hidden = seen, nil
     local farm = ns.FarmOpen and ns.FarmOpen()
     local size, small = farm and 30 or 20, farm and 22 or 15
-    local stops, dots, lines, spots = 0, 0, 0, {}
+    local stops, dots, lits, lines, spots = 0, 0, 0, 0, {}
     for _, o in ipairs(mm.places) do
         local x, y, inside = ns.OnMinimap(o.p.east - east, o.p.north - north, half, view, facing, square)
         if inside and o.stop then
             stops = stops + 1
             spots[stops] = { x, y }
             local m = mm.stops(stops)
-            m:Look(o.p.node, o.state, size)
+            m:Look(o.p.node, o.state, size, o.live)
             m:ClearAllPoints()
             m:SetPoint("CENTER", Minimap, "CENTER", x, y)
         elseif inside then
             dots = dots + 1
             local d = mm.dots(dots)
             ring(d, small, o.taken and PASSED or ns.BandColor(o.band), o.taken and 0.3 or 0.8)
+            if o.live then
+                lits = lits + 1
+                local light = mm.halos(lits)
+                halo(light, small)
+                light:ClearAllPoints()
+                light:SetPoint("CENTER", Minimap, "CENTER", x, y)
+            end
             d:ClearAllPoints()
             d:SetPoint("CENTER", Minimap, "CENTER", x, y)
         end
@@ -767,7 +815,7 @@ function ns.PaintMinimap()
             else mm.line(lines):SetColorTexture(S.GOLD[1], S.GOLD[2], S.GOLD[3], 1) end
         end
     end
-    mm.stops.rest(stops); mm.dots.rest(dots); mm.dark.rest(lines); mm.line.rest(lines)
+    mm.stops.rest(stops); mm.dots.rest(dots); mm.halos.rest(lits); mm.dark.rest(lines); mm.line.rest(lines)
 end
 
 function ns.StartPins()
@@ -779,6 +827,7 @@ function ns.StartPins()
     if layer.SetIgnoreParentAlpha then layer:SetIgnoreParentAlpha(true) end
     mm.layer = layer
     mm.dark, mm.line, mm.dots = linePool(layer, 3.5, 1), linePool(layer, 1.75, 2), ringPool(layer)
+    mm.halos = haloPool(layer)
     mm.stops = pooled(function() return stopRing(layer) end)
     local wait = 0
     layer:SetScript("OnUpdate", function(_, elapsed)
@@ -799,8 +848,8 @@ end
 function ns.WorldMarks() return wm end
 function ns.MapMarks()
     local function count(pool) local n = 0; for _, t in ipairs(pool and pool.list or {}) do if t:IsShown() then n = n + 1 end end return n end
-    return { stops = count(wm.stops), dots = count(wm.dots), lines = count(wm.line), top = wm.top, low = wm.low, stop = wm.stops and wm.stops.list },
-        { stops = count(mm.stops), dots = count(mm.dots), lines = count(mm.line), stop = mm.stops and mm.stops.list, dot = mm.dots and mm.dots.list,
+    return { stops = count(wm.stops), dots = count(wm.dots), halos = count(wm.halos), lines = count(wm.line), top = wm.top, low = wm.low, stop = wm.stops and wm.stops.list },
+        { stops = count(mm.stops), dots = count(mm.dots), halos = count(mm.halos), lines = count(mm.line), stop = mm.stops and mm.stops.list, dot = mm.dots and mm.dots.list,
           line = mm.line and mm.line.list }
 end
 

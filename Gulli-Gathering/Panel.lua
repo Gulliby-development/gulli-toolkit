@@ -162,7 +162,10 @@ function ns.PanelView()
     end
     local node = stop.place.node
     v.stop, v.icon, v.name = stop, ns.NodeIcon(node), ns.NodeName(node)
-    v.line = (run.off or 0) > 60 and L.NEXT_BACK or ns.BandText(ns.Band(node))
+    v.live = ns.StopGrows(stop)
+    if (run.off or 0) > 60 then v.line = L.NEXT_BACK
+    elseif v.live then v.line = (ns.NextBearing() or NEAR + 1) <= NEAR and L.GROWS_NEAR or L.GROWS_NOW
+    else v.line = ns.BandText(ns.Band(node)) end
     for _, s in ipairs(ns.StopsAhead(THEN + 1)) do
         if s ~= ns.Loop().next and #v.thens < THEN then v.thens[#v.thens + 1] = s end
     end
@@ -192,6 +195,8 @@ function ns.RefreshPanel()
     panel.icon.box:SetIcon(v.icon)
     panel.name:SetText(v.name)
     panel.line:SetText(v.line)
+    local c = v.live and S.GOOD or S.MUTED
+    panel.line:SetTextColor(c[1], c[2], c[3])
     for i, b in ipairs(panel.thens) do
         local s = v.thens[i]
         b.stop = s

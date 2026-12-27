@@ -342,6 +342,7 @@ end
 
 -- A place was gathered: it is behind the player, whatever the distance.
 function ns.OnTaken(place)
+    if ns.LiveTaken then ns.LiveTaken(place) end
     if ns.Following() then
         for _, s in ipairs(run.stops) do
             for _, p in ipairs(s.places) do if p == place then run.seen[s] = true end end
