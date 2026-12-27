@@ -83,7 +83,7 @@ local function readCursors()
 end
 local function cursorName(name)
     if isSecret(name) or type(name) ~= "string" then return nil end
-    name = name:lower()
+    name = G.Fold(name)
     for _, w in ipairs(CURSOR_WORDS) do
         if name:find(w[1], 1, true) then return w[2], name:find("unable", 1, true) ~= nil end
     end

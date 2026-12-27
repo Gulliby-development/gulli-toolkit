@@ -129,6 +129,7 @@ ERR_LEARN_ABILITY_S
 ERR_LEARN_PASSIVE_S
 ERR_LEARN_SPELL_S
 EditMacro
+EditModeManagerFrame
 EnableAddOn
 Enum
 EnumerateFrames
@@ -185,6 +186,7 @@ GetCursorInfo
 GetCursorPosition
 GetFactionInfo
 GetFactionInfoByID
+GetFileIDFromPath
 GetGuildBankMoney
 GetGuildBankWithdrawMoney
 GetGuildRosterInfo
@@ -231,6 +233,7 @@ GetMerchantNumItems
 GetMinimapShape
 GetMinimapZoneText
 GetMoney
+GetMouseFoci
 GetNextPendingInviteConfirmation
 GetNumActiveQuests
 GetNumAddOns
@@ -338,6 +341,7 @@ ITEM_SET_BONUS
 ITEM_SET_BONUS_GRAY
 IconSelectorPopupFrameTemplateMixin
 InCombatLockdown
+InputUtil
 InterfaceOptions_AddCategory
 InviteUnit
 IsAddOnLoadable
@@ -356,6 +360,7 @@ IsIndoors
 IsModifiedClick
 IsMounted
 IsMouseButtonDown
+IsMouselooking
 IsPlayerMoving
 IsPlayerSpell
 IsQuestCompletable
@@ -423,6 +428,7 @@ QuestGetAutoAccept
 QuestInfoRewardsFrame
 QuestLogPushQuest
 QuestTextContrast
+QuestieLoader
 RAID_CLASS_COLORS
 RETRIEVING_DATA
 RegisterAddonMessagePrefix
@@ -464,6 +470,7 @@ SetCursor
 SetOverrideBindingClick
 SetPortraitTexture
 SetPortraitTextureFromCreatureDisplayID
+SetUnitCursorTexture
 Settings
 SettingsPanel
 ShoppingTooltip1
@@ -474,6 +481,7 @@ SortBags
 Sound_GameSystem_GetNumOutputDrivers
 Sound_GameSystem_GetOutputDriverNameByIndex
 Sound_GameSystem_RestartSoundSystem
+SpellIsTargeting
 SplitContainerItem
 StaticPopup_FindVisible
 StaticPopup_Hide
