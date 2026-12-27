@@ -65,6 +65,7 @@ local BUFF = {
     { 250071, 45, { str = 20 } }, -- Steaming Stag Steak
     { 250072, 45, { agi = 20 } }, -- Swiftstrike Steak
     { 250075, 45, { int = 20 } }, -- Prehistoric Pulled Raptor
+    { 250081, 45, { sta = 20 } }, -- Clam Linguine
     { 16971, 40, { sta = 12, spi = 12 } }, -- Clamlette Surprise
     { 6887, 35, { sp = 22 } }, -- Spotted Yellowtail
     { 12212, 35, { agi = 15 } }, -- Jungle Stew

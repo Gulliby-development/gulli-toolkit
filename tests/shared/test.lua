@@ -142,6 +142,41 @@ test("which quest items go to the auction: Farm Tracker and Loot's feed", functi
     C_Item = old
 end)
 
+-- The hub's macro picks the food of the bags, Buff Advisor plans with it: the same foods, the same
+-- numbers. Below 25 the two sources differ by a level or a holiday food, which no kit turns on.
+test("buff food: the hub's consumable macros and Buff Advisor", function()
+    local hub, advisor = module("toolkit"), module("buffadvisor")
+    local STAT = { str = "STRENGTH", agi = "AGILITY", sta = "STAMINA", int = "INTELLECT", spi = "SPIRIT",
+        ap = "ATTACK_POWER", sp = "SPELL_DAMAGE", heal = "HEALING", crit = "CRIT" }
+    -- armour food is left out of the hub's list on purpose
+    local ONLY_ADVISOR = { [286152] = true }
+    local items, listed, seen, wrong = advisor.Data().items, {}, 0, {}
+    for _, e in ipairs(hub.MACRO_LISTS.BUFF) do
+        local id, level, stats = e[1], e[2], e[3]
+        listed[id] = true
+        if level >= 25 then
+            seen = seen + 1
+            local it = items[id]
+            if not it or it.slot ~= "food" then
+                wrong[id .. " not in Buff Advisor"] = true
+            else
+                if it.level ~= level then wrong[id .. " level"] = true end
+                if size(it.stats or {}) ~= size(stats) then wrong[id .. " stats"] = true end
+                for k, v in pairs(stats) do
+                    if (it.stats or {})[STAT[k]] ~= v then wrong[id .. " " .. k] = true end
+                end
+            end
+        end
+    end
+    for id, it in pairs(items) do
+        if it.slot == "food" and it.level >= 25 and it.stats and next(it.stats) and not listed[id] and not ONLY_ADVISOR[id] then
+            wrong[id .. " not in the hub"] = true
+        end
+    end
+    assert(seen > 30, "only " .. seen .. " foods compared")
+    assert(not next(wrong), "differs: " .. sorted(wrong))
+end)
+
 test("the levels of the zones: Legacy and Gathering", function()
     local legacy, gathering = module("legacy"), module("gathering")
     local seen = 0

@@ -63,6 +63,13 @@ EXTRA = {
     11952: {"slot": "rune", "kind": "rune", "level": 0, "name": "Night Dragon's Breath", "restores": {"health": 425, "mana": 425}},
     18262: {"slot": "weapon", "level": 50, "name": "Elemental Sharpening Stone", "dur": 1800, "fits": "melee",
             "stats": {"CRIT": 2}},
+    # foods the snapshot lacks: the numbers are Wowhead's WoW Forever pages', the same as BUFF
+    # in Gulli-Toolkit/Tweaks/Macros.lua (tests/shared/test.lua compares the two)
+    13929: {"slot": "food", "level": 35, "name": "Hot Smoked Bass", "dur": 900, "xp": True, "stats": {"CRIT": 1}},
+    250066: {"slot": "food", "level": 45, "name": "Soaring Pamplona", "dur": 900, "new": True, "xp": True,
+             "stats": {"INTELLECT": 20}},
+    250078: {"slot": "food", "level": 25, "name": "Giant Scrambled Eggs", "dur": 900, "new": True, "xp": True,
+             "stats": {"STAMINA": 10}},
     12217: {"slot": "chili", "level": 25, "name": "Dragonbreath Chili", "dur": 600},
     10646: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "Goblin Sapper Charge", "eng": 205, "damage": 600},
     18641: {"slot": "bomb", "kind": "bomb", "level": 0, "name": "Dense Dynamite", "eng": 250, "damage": 400},
