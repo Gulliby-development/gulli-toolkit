@@ -22,6 +22,7 @@ local function stub()
         if k == "SetAttribute" then return function(_, n, v) rawset(t, "@" .. n, v) end end
         if k == "GetAttribute" then return function(_, n) return rawget(t, "@" .. n) end end
         if k == "RegisterEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
+        if k == "RegisterUnitEvent" then return function(_, e) rawget(t, "_events")[e] = true end end
         if k == "UnregisterEvent" then return function(_, e) rawget(t, "_events")[e] = nil end end
         return function() return stub() end
     end })

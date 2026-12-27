@@ -2027,6 +2027,17 @@ S.reminders = {
 S.autoquest = {
     default = { spec = { db = { session = { taken = 12, done = 9, clicks = 63 } } } },
     rules = { spec = {}, open = function(ns) ns.ShowTab(2) end },
+    -- The quest mob button with its rows: the first mob has a quest item to use on it.
+    mobs = { spec = { qlog = { { title = "Elwynn Forest", isHeader = true },
+                 { questID = 9900001, obj = { { type = "monster", text = "Raptor of the Northern Hills slain: 2/8" } } },
+                 { questID = 9900002, obj = { { type = "monster", text = "Young Wolf slain: 10/12" } } } } },
+             open = function(ns)
+                 GetQuestLogSpecialItemInfo = function(i) if i == 2 then return "|Hitem:5868::|h[Net]|h" end end
+                 C_Item.GetItemCount = function() return 1 end
+                 C_Item.ItemHasRange = function() return true end
+                 C_Item.GetItemIconByID = function() return "Interface\\Icons\\INV_Misc_Net_01" end
+                 ns.SetTargetButton(true)
+             end, crop = "GulliAutoQuestTargetFrame", margin = 170 },
     ignored = { spec = { db = { ignoreNpc = { [500] = "Marshal Dughan" }, ignoreQuest = { [7] = "Kobold Camp Cleanup" } } },
                 open = function(ns) ns.ShowTab(3) end },
 }
