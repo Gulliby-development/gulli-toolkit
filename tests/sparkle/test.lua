@@ -78,6 +78,7 @@ local function reset()
     W.calm = nil
     Enum = nil
     GulliToolkitDB = {}
+    GulliToolkit = {}
     W.tweak = nil
     W.opts = {}
     ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }
@@ -154,6 +155,79 @@ test("a change in a fight waits for its end and never forgets the player's value
     waiting()
     assert(W.cvars.SoftTargetInteract == "1", "not put back after the fight")
     assert(GulliToolkitDB.sparkleSaved == nil, "saved values left")
+end)
+
+-- What a module holds beside the tweak: Gathering's light.
+local LIGHT = { SoftTargetInteract = 3, SoftTargetInteractRange = 60, SoftTargetIconInteract = 0, SoftTargetNameplateInteract = 1 }
+local function same(want, what)
+    for name, value in pairs(want) do
+        assert(W.cvars[name] == value, what .. ": " .. name .. " is " .. tostring(W.cvars[name]) .. ", not " .. value)
+    end
+end
+
+test("a module that holds the same settings: the player's own come back whoever starts or stops first", function()
+    local function mine()
+        local out = {}
+        for name, value in pairs(W.cvars) do out[name] = value end
+        return out
+    end
+    for _, order in ipairs({ "tweak first, stops first", "tweak first, stops last", "module first, stops first", "module first, stops last" }) do
+        local Q = reset()
+        local own, hold = mine(), GulliToolkit.HoldCVars
+        local tweak, light = function() Q.Enable(Q.Get) end, function() hold("gathering", LIGHT) end
+        local first = order:find("^tweak")
+        if first then tweak() light() else light() tweak() end
+        assert(W.cvars.SoftTargetInteractRange == "60", order .. ": the greater range")
+        assert(W.cvars.SoftTargetIconInteract == "1", order .. ": the tweak's own icons win")
+        local firstGoes = order:find("stops first")
+        if (first and firstGoes) or (not first and not firstGoes) then
+            Q.Disable()
+            assert(W.cvars.SoftTargetIconInteract == "0", order .. ": the module's icons")
+            assert(W.cvars.SoftTargetInteract == "3", order .. ": still held")
+            hold("gathering", nil)
+        else
+            hold("gathering", nil)
+            assert(W.cvars.SoftTargetInteractRange == "15", order .. ": the tweak's range")
+            assert(W.cvars.SoftTargetInteract == "3", order .. ": still held")
+            Q.Disable()
+        end
+        same(own, order)
+        assert(GulliToolkitDB.sparkleSaved == nil, order .. ": nothing kept")
+    end
+end)
+
+test("a module that holds the same settings: a fight, the player's own change, a crash and leaving the game", function()
+    local Q = reset()
+    local hold, waiting = GulliToolkit.HoldCVars, nil
+    ns.Skin.AfterCombat = function(_, fn) waiting = fn end
+    InCombatLockdown = function() return true end
+    hold("gathering", LIGHT)
+    assert(W.cvars.SoftTargetInteract == "1", "changed in a fight")
+    InCombatLockdown = nil
+    waiting()
+    assert(W.cvars.SoftTargetInteract == "3", "after the fight")
+    -- the player's own change stays, now and at the end
+    W.cvars.SoftTargetInteractRange = "25"
+    hold("gathering", LIGHT)
+    assert(W.cvars.SoftTargetInteractRange == "25", "set again over the player")
+    hold("gathering", nil)
+    assert(W.cvars.SoftTargetInteractRange == "25" and W.cvars.SoftTargetInteract == "1", "the player's change is lost")
+
+    -- a crash with only the module on: the next load gives everything back before anybody asks again
+    Q = reset()
+    GulliToolkit.HoldCVars("gathering", LIGHT)
+    local cvars, saved = W.cvars, GulliToolkitDB
+    Q = reset()
+    W.on = false
+    W.cvars, GulliToolkitDB = cvars, saved
+    Q.OnLoad()
+    assert(W.cvars.SoftTargetInteract == "1" and W.cvars.SoftTargetInteractRange == "10", "a crash")
+
+    -- nobody can take the tweak's own place, and odd wishes do nothing
+    GulliToolkit.HoldCVars("sparkle", LIGHT)
+    GulliToolkit.HoldCVars(nil, LIGHT)
+    GulliToolkit.HoldCVars("odd", 5)
+    assert(W.cvars.SoftTargetInteract == "1", "an odd wish")
 end)
 
 test("a broken store of saved settings is treated as empty", function()

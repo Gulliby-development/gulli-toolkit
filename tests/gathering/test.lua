@@ -1570,6 +1570,70 @@ test("the light: hidden names leave the cursor", function()
     eq(lit(ns), nil, "nothing known")
 end)
 
+test("the light: a known place near by is no reason to light something else", function()
+    local ns = soft()
+    -- the character stands at a Peacebloom place
+    local at
+    for _, map in ipairs(ns.Routes.Maps and ns.Routes.Maps() or { ns.Here() }) do
+        for _, p in ipairs(ns.Routes.Places(map)) do if p.node == ns.NodeByName("Peacebloom") then at = at or p end end
+    end
+    ok(at, "a place")
+    W.east, W.north = at.east, at.north
+    local hidden = {}
+    issecretvalue = function(v) return v == hidden end
+    for what, o in pairs({
+        ["a mailbox"] = { name = "Mailbox", guid = "GameObject-0-1-1-1-142075-1", near = true },
+        ["a hidden thing with another cursor"] = { name = hidden, guid = hidden, cursor = "Mail", near = true },
+    }) do
+        W.Front(o)
+        W.Frames(20)
+        eq(lit(ns), nil, what)
+    end
+    W.Front({ name = hidden, guid = hidden, cursor = "GatherHerbs", near = true })
+    W.Frames(20)
+    eq(lit(ns), "ready", "a hidden herb")
+    eq(select(2, ns.NearState()).plate.name:GetText(), ns.NodeName(at.node), "named by the place")
+    -- how far it is
+    W.east = at.east + 30
+    W.Front({ name = "Peacebloom", guid = "GameObject-0-1-1-1-1618-1", cursor = "GatherHerbs", near = false })
+    W.Frames(30)
+    eq(lit(ns), "far", "too far")
+    local word = select(2, ns.NearState()).plate.word:GetText()
+    ok(word and word:find("%d"), "says how far: " .. tostring(word))
+end)
+
+test("the light: a setting the player changes while it runs stays", function()
+    local ns = soft()
+    W.cvars.SoftTargetInteractRange = "25"
+    ns.NearApply()
+    W.herb = 61
+    W.Fire("SKILL_LINES_CHANGED")
+    W.Pass(3)
+    W.Frames(10)
+    eq(W.cvars.SoftTargetInteractRange, "25", "the player's")
+end)
+
+test("the light: with the toolkit the settings go through its one store", function()
+    local ns = soft()
+    ns.SetPref("near", false)
+    local held, asked = {}, 0
+    GulliToolkit = { HoldCVars = function(owner, want) held[owner], asked = want, asked + 1 end }
+    ns.SetPref("near", true)
+    eq(held.gathering.SoftTargetInteract, 3, "asked for")
+    eq(held.gathering.SoftTargetIconGameObject, nil, "the gate is closed")
+    own(W.cvars, "nothing set by the module itself")
+    W.Front(copy(HERB))
+    W.Frames(10)
+    eq(held.gathering.SoftTargetIconGameObject, 1, "the gate is open")
+    local n = asked
+    W.Frames(30)
+    eq(asked, n, "asked once")
+    ns.Pause(true)
+    eq(held.gathering, nil, "given back")
+    eq(next(ns.db.nearSaved or {}), nil, "nothing kept here")
+    GulliToolkit = nil
+end)
+
 test("the light: the player's settings come back", function()
     for what, leave in pairs({
         ["switched off"] = function(ns) ns.SetPref("near", false) end,
@@ -1877,6 +1941,109 @@ test("the scanner: a fight, a pause, the switch and the farm map give the minima
         eq(#W.errors, 0, what .. ": " .. tostring(W.errors[1]))
         W.combat = false
     end
+end)
+
+-- Runs frames until the minimap is away for a look.
+local function away(ns)
+    for _ = 1, 400 do
+        W.Frames(1); W.RunTimers()
+        if ns.LiveMap.IsAway() then return true end
+    end
+    return false
+end
+
+test("the scanner gives every frame on the minimap its own clicks and hover back", function()
+    local ns = scanning()
+    local made = {}
+    for what, mouse in pairs({ both = { true, true }, hover = { false, true }, clicks = { true, false } }) do
+        local f = CreateFrame("Frame")
+        rawset(f, "IsMouseClickEnabled", function() return mouse[1] end)
+        rawset(f, "IsMouseMotionEnabled", function() return mouse[2] end)
+        rawset(f, "SetMouseClickEnabled", function(_, v) mouse[1] = v end)
+        rawset(f, "SetMouseMotionEnabled", function(_, v) mouse[2] = v end)
+        rawset(f, "EnableMouse", function(_, v) mouse[1], mouse[2] = v, v end)
+        rawset(f, "GetAlpha", function() return 1 end)
+        rawset(f, "GetNumPoints", function() return 0 end)
+        rawset(f, "GetChildren", function() end)
+        rawset(f, "GetRegions", function() end)
+        W.children[#W.children + 1], made[what] = f, mouse
+    end
+    -- the player's minimap may not even hear the cursor
+    W.mapState.motion = false
+    local look = W.MapLook()
+    ok(away(ns), "it looks")
+    for what, mouse in pairs(made) do ok(not mouse[1] and not mouse[2], "deaf meanwhile: " .. what) end
+    eq(W.mapState.motion, true, "the minimap hears the cursor for the look")
+    ns.SetPref("live", false)
+    eq(W.MapLook(), look, "the minimap as it was")
+    eq(made.both[1] and made.both[2], true, "both")
+    eq(made.hover[1], false, "never took clicks")
+    eq(made.hover[2], true, "hover")
+    eq(made.clicks[1], true, "clicks")
+    eq(made.clicks[2], false, "never heard the cursor")
+    eq(#W.errors, 0, tostring(W.errors[1]))
+end)
+
+test("the scanner: an error on the way to a look gives the minimap back and ends it", function()
+    local ns = scanning()
+    local look, raise = W.MapLook(), Minimap.SetFrameStrata
+    rawset(Minimap, "SetFrameStrata", function(m, v)
+        if v == "TOOLTIP" then error("another addon") end
+        return raise(m, v)
+    end)
+    run(10)
+    eq(W.MapLook(), look, "as it was")
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(#W.errors, 1, "told once")
+    rawset(Minimap, "SetFrameStrata", raise)
+    ns.SetPref("live", false)
+    ns.SetPref("live", true)
+    ok(away(ns), "starts anew by the switch")
+end)
+
+test("the scanner says so when the game hides every answer", function()
+    local ns = scanning()
+    local look = W.MapLook()
+    W.refuseAll = true
+    run(60)
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(W.MapLook(), look, "the minimap is at home")
+    local n = W.readings
+    run(10)
+    eq(W.readings, n, "and stays there")
+    eq(#W.errors, 0, "no error: " .. tostring(W.errors[1]))
+end)
+
+test("the scanner never hides a tooltip that is the player's", function()
+    local ns = scanning()
+    local tip, data, owner = GameTooltip, nil, nil
+    rawset(tip, "GetTooltipData", function() return data end)
+    rawset(tip, "GetOwner", function() return owner end)
+    rawset(tip, "GetAlpha", function() return rawget(tip, "_alpha") or 1 end)
+    rawset(tip, "SetAlpha", function(_, v) rawset(tip, "_alpha", v) end)
+    ok(away(ns), "a look")
+    -- the reading's own
+    data = { type = Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover }
+    tip:Show()
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 0, "hidden")
+    tip:Hide()
+    rawget(tip, "_OnHide")(tip)
+    eq(tip:GetAlpha(), 1, "and its look is back")
+    -- a plain text of a button, right after a look
+    data, owner = nil, CreateFrame("Button")
+    tip:Show()
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 1, "a button's tooltip shows")
+    -- a plain text nobody owns may be the reading's for a moment, no longer
+    owner = nil
+    rawget(tip, "_OnShow")(tip)
+    eq(tip:GetAlpha(), 0, "not sure yet")
+    ns.SetPref("live", false)
+    W.Pass(1)
+    rawget(tip, "_OnUpdate")(tip, 0.01)
+    eq(tip:GetAlpha(), 1, "the player's after all")
+    tip:Hide()
 end)
 
 test("the farm map waits for a look to end, and the scanner rests while it is open", function()

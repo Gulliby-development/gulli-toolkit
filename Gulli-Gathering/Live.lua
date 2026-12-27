@@ -353,6 +353,8 @@ end
 
 local routine, request
 local phase, resumeAt, freeFrames, settledAt = "idle", 0, 0, 0
+-- answers in a row the game hid altogether, and how many of them mean that it tells nothing any more
+local refused, REFUSED_MAX = 0, 20
 
 local function stop()
     routine, request, phase = nil, nil, "idle"
@@ -360,16 +362,19 @@ local function stop()
 end
 local function start()
     stop()
-    routine, resumeAt, freeFrames, checkSoon = coroutine.create(watch), 0, 0, true
+    routine, resumeAt, freeFrames, checkSoon, refused = coroutine.create(watch), 0, 0, true, 0
+end
+-- The map goes home and stays there until the module starts anew; the hub's log gets the error, when there is one.
+local function broken(err)
+    stop()
+    ns.liveBroken = true
+    pcall(M.GoHome)
+    local handler = err and geterrorhandler and geterrorhandler()
+    if handler then handler(err) end
 end
 local function resume(names)
     local ok, kind, a, b, c = coroutine.resume(routine, names)
-    if not ok then
-        -- the map goes home and stays there until the module starts anew; the hub's log gets the error
-        stop()
-        ns.liveBroken = true
-        local handler = geterrorhandler and geterrorhandler()
-        if handler then handler(kind) end
+    if not ok then broken(kind)
     elseif kind == "wait" then request, resumeAt = nil, GetTime() + a
     else request = { pixels = a, east = b, north = c, tries = 0 } end
 end
@@ -401,7 +406,9 @@ local function step(free)
     if not routine then return end
     freeFrames = free and freeFrames + 1 or 0
     if phase == "read" then
-        local names = M.Read()
+        local names, hidden = M.Read()
+        refused = hidden and refused + 1 or names and 0 or refused
+        if refused >= REFUSED_MAX then return broken() end
         if names and position() then resume(names) else failed() end
         return proceed(free)
     elseif phase == "prepared" then
@@ -421,7 +428,8 @@ local function step(free)
         if not request then return end
     end
     if freeFrames < FREE_FRAMES then return end
-    M.Prepare(request.pixels)
+    local ok, err = pcall(M.Prepare, request.pixels)
+    if not ok then return broken(err) end
     phase = "prepared"
 end
 
@@ -461,7 +469,7 @@ end
 -- A reading's own tooltip never shows: the client brings it up to a few frames late.
 local function ofReading(data)
     if isSecret(data) then return true end
-    if type(data) ~= "table" then return data == nil end
+    if type(data) ~= "table" then return false end
     local kind = data.type
     return isSecret(kind) or kind == (Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover)
 end
@@ -477,6 +485,19 @@ local function unmute(tip)
     tip:SetAlpha(muted.alpha)
     muted = nil
 end
+-- A tooltip some frame of the interface brought up is the player's, whatever it says.
+local function ownersTip(tip)
+    local owner = tip:GetOwner()
+    return owner ~= nil and not isSecret(owner) and owner ~= Minimap and owner ~= UIParent and owner ~= WorldFrame
+end
+-- Whether the tooltip on the screen came from a reading. One without any data (a plain text) counts only while the
+-- reading may still be the reason.
+local function tipOfReading(tip)
+    if ownersTip(tip) then return false end
+    local data = tip:GetTooltipData()
+    if not isSecret(data) and data == nil then return M.JustRead() end
+    return ofReading(data) and (M.JustRead() or not Minimap:IsMouseOver())
+end
 local hooked
 local function hookTooltip()
     if hooked or not GameTooltip then return end
@@ -484,15 +505,17 @@ local function hookTooltip()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
         TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(tip, data)
             if tip ~= GameTooltip then return end
-            if M.JustRead() and ofReading(data) then mute(tip) else unmute(tip) end
+            if M.JustRead() and ofReading(data) and not ownersTip(tip) then mute(tip) else unmute(tip) end
         end)
     end
     GameTooltip:HookScript("OnHide", unmute)
     GameTooltip:HookScript("OnShow", function(tip)
-        if not muted and M.JustRead() and ofReading(tip.GetTooltipData and tip:GetTooltipData()) then mute(tip) end
-        if muted then tip:SetAlpha(0) end
+        if M.JustRead() and tipOfReading(tip) then mute(tip) else unmute(tip) end
     end)
-    GameTooltip:HookScript("OnUpdate", function(tip) if muted then tip:SetAlpha(0) end end)
+    GameTooltip:HookScript("OnUpdate", function(tip)
+        if not muted then return end
+        if tipOfReading(tip) then tip:SetAlpha(0) else unmute(tip) end
+    end)
 end
 
 -- When it waits --------------------------------------------------------------------------------------------------

@@ -550,7 +550,8 @@ function W.LiveMap(spec)
     W.dots, W.secret = spec.dots, setmetatable({}, { __tostring = function() error("a secret value was read") end })
     W.cursor, W.focus, W.looking, W.readings = spec.cursor or { 512, 300 }, nil, false, 0
     local m, drawn, size = Minimap, nil, 140
-    local state = { mask = "home", icons = 1, strata = "LOW", clamped = true, clicks = true, wheel = true, blips = 0 }
+    local state = { mask = "home", icons = 1, strata = "LOW", clamped = true, clicks = true, motion = true, wheel = true,
+        blips = 0 }
     W.mapState = state
     local function set(name, fn) rawset(m, name, fn) end
     local function corner()
@@ -561,7 +562,9 @@ function W.LiveMap(spec)
     end
     set("GetCenter", corner)
     set("GetSize", function() return rawget(m, "_w"), rawget(m, "_h") end)
-    set("GetNumChildren", function() return 0 end)
+    W.children, W.refuseAll = {}, nil
+    set("GetNumChildren", function() return #W.children end)
+    set("GetChildren", function() return unpack(W.children) end)
     -- its border, which the cover copies
     local border = m:CreateTexture()
     for name, value in pairs({ GetObjectType = "Texture", IsVisible = true, GetTexture = "border", GetAtlas = "", GetDrawLayer = "ARTWORK" }) do
@@ -577,6 +580,8 @@ function W.LiveMap(spec)
     set("SetClampedToScreen", function(_, v) state.clamped = v end)
     set("IsMouseClickEnabled", function() return state.clicks end)
     set("SetMouseClickEnabled", function(_, v) state.clicks = v end)
+    set("IsMouseMotionEnabled", function() return state.motion end)
+    set("SetMouseMotionEnabled", function(_, v) state.motion = v end)
     set("IsMouseWheelEnabled", function() return state.wheel end)
     set("EnableMouseWheel", function(_, v) state.wheel = v end)
     set("GetEffectiveAlpha", function() return rawget(m, "_alpha") or 1 end)
@@ -584,7 +589,7 @@ function W.LiveMap(spec)
     function W.MapLook()
         local p = rawget(m, "_point")
         return table.concat({ p[1], p[3], p[4], p[5], rawget(m, "_w"), rawget(m, "_h"), rawget(m, "_alpha") or 1, state.icons,
-            state.strata, tostring(state.clamped), tostring(state.clicks), tostring(state.wheel), rawget(m, "_zoom"),
+            state.strata, tostring(state.clamped), tostring(state.clicks), tostring(state.motion), tostring(state.wheel), rawget(m, "_zoom"),
             tostring(W.other) }, " ")
     end
     function W.DrawMap()
@@ -595,6 +600,7 @@ function W.LiveMap(spec)
     end
     C_TooltipInfo.GetMinimapMouseover = function()
         W.readings = W.readings + 1
+        if W.refuseAll then return W.secret end
         if not drawn then return nil end
         local yards = W.radius / (drawn.size / 2)
         local lines = {}

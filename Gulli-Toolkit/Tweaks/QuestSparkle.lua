@@ -123,35 +123,73 @@ function Q.CVars(g)
     return want
 end
 
--- Sets what `want` names and puts back what we set before and no longer want. The player's own
+-- Who wants which of these settings now (owner -> setting -> value), and what we set last.
+local OWN = "sparkle"
+local wants, set = {}, {}
+
+-- All wishes as one: the tweak's own value wins, but the greater range reaches for everybody.
+local function merged()
+    local out = {}
+    for owner, want in pairs(wants) do
+        for name, value in pairs(want) do
+            local other = out[name]
+            if name == "SoftTargetInteractRange" and other then
+                if (tonumber(value) or 0) > (tonumber(other) or 0) then out[name] = value end
+            elseif other == nil or owner == OWN then
+                out[name] = value
+            end
+        end
+    end
+    return out
+end
+
+-- Sets what is wanted and puts back what we set before and nobody wants any more. The player's own
 -- value is saved the first time, so a reload or a crash never saves our value as theirs. The
 -- game refuses some settings in a fight, so a change there waits for its end: the player's
--- value is never forgotten before the game took it back.
-function Q.ApplyCVars(want)
+-- value is never forgotten before the game took it back. A setting the player changed since stays.
+local function settle()
     if ns.Game.InCombat() then
-        ns.Skin.AfterCombat("sparkleCVars", function() Q.ApplyCVars(want) end)
+        ns.Skin.AfterCombat("sparkleCVars", settle)
         return
     end
     if type(GulliToolkitDB) ~= "table" then GulliToolkitDB = {} end
-    local saved = GulliToolkitDB.sparkleSaved
+    local saved, want = GulliToolkitDB.sparkleSaved, merged()
     if type(saved) ~= "table" then saved = {} end
     for name, value in pairs(want) do
         local cur = getCVar(name)
-        if cur ~= nil then
+        if cur ~= nil and set[name] ~= value then
             if saved[name] == nil then saved[name] = cur end
             if cur ~= value then setCVar(name, value) end
+            if getCVar(name) == value then set[name] = value end
         end
     end
     for name, old in pairs(saved) do
         if want[name] == nil then
-            setCVar(name, old)
-            saved[name] = nil
+            if set[name] == nil or getCVar(name) == set[name] then setCVar(name, old) end
+            saved[name], set[name] = nil, nil
         end
     end
     GulliToolkitDB.sparkleSaved = next(saved) and saved or nil
 end
 
+function Q.ApplyCVars(want)
+    wants[OWN] = want
+    settle()
+end
 function Q.RestoreCVars() Q.ApplyCVars({}) end
+
+-- The same settings for a module (Gathering's light): `want` is setting -> value, nil gives them
+-- back. One place keeps the player's values, so it does not matter who starts or stops first.
+function GulliToolkit.HoldCVars(owner, want)
+    if type(owner) ~= "string" or owner == OWN then return end
+    local copy
+    if type(want) == "table" then
+        copy = {}
+        for name, value in pairs(want) do copy[name] = tostring(value) end
+    end
+    wants[owner] = copy
+    settle()
+end
 
 local st = { on = false, guid = nil, rung = {}, learned = {}, overlays = setmetatable({}, { __mode = "k" }) }
 
@@ -1180,6 +1218,9 @@ do
     f:RegisterEvent("PLAYER_LOGOUT")
     f:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_LOGIN" then Q.OnLoad()
-        elseif event == "PLAYER_LOGOUT" and st.on then Q.RestoreCVars() end
+        elseif event == "PLAYER_LOGOUT" then
+            wants = {}
+            settle()
+        end
     end)
 end

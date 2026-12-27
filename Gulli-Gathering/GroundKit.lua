@@ -69,7 +69,8 @@ end
 
 -- The places round the player: K.near[1..K.nearCount], the nearest first, each { east, north, key, name, node }.
 -- Read again every NEAR_FRESH seconds, or when the places or the settings changed (K.NearStale).
-K.near, K.nearCount = {}, 0
+-- K.nearGrows is the nearest one where something stands right now, also past the RINGS_MAX nearest.
+K.near, K.nearCount, K.nearGrows = {}, 0, nil
 local NEAR_FRESH = 1
 local readAt, readMap
 function K.NearStale() readAt = nil end
@@ -80,6 +81,7 @@ function K.ReadNear(now)
     if readAt and map == readMap and now - readAt < NEAR_FRESH and now >= readAt then return end
     readAt, readMap = now, map
     local list, n = K.near, 0
+    K.nearGrows = nil
     if map and east and north then
         local places, t = R.Places(map), time()
         for i = 1, #places do
@@ -97,11 +99,15 @@ function K.ReadNear(now)
     end
     for i = #list, n + 1, -1 do list[i] = nil end
     table.sort(list, sooner)
+    for i = 1, n do
+        if ns.Grows(list[i].place) then K.nearGrows = list[i] break end
+    end
     for i = #list, K.RINGS_MAX + 1, -1 do list[i] = nil end
     K.nearCount = #list
 end
 
--- Where the blue way leads: with no loop to the nearest known place, and it stays with the one chosen until another
+-- Where the blue way leads: with no loop to the nearest place where something stands right now, else to the nearest
+-- known one, and it stays with the one chosen until another
 -- is nearer by a good stretch, so the line does not jump; with a loop only back to it, once the player strayed off.
 -- East, north and a key of the target, or nil.
 local OFF_LOOP, STAY = 40, 25
@@ -114,11 +120,12 @@ function K.WayTo()
         if not (p and (run.off or 0) > OFF_LOOP) then return nil end
         return p.east, p.north, "stop:" .. ns.PlaceKey(p)
     end
-    local best = K.near[1]
+    local grows = K.nearGrows
+    local best = grows or K.near[1]
     if K.nearCount == 0 or not best then chosen = nil return nil end
     for i = 1, K.nearCount do
         local e = K.near[i]
-        if e.key == chosen and e.d <= best.d + STAY then best = e break end
+        if e.key == chosen and e.d <= best.d + STAY and (not grows or ns.Grows(e.place)) then best = e break end
     end
     chosen = best.key
     return best.east, best.north, best.key

@@ -10,6 +10,7 @@ local _, ns = ...
 local S, L, G, R = ns.Skin, ns.L, ns.Game, ns.Routes
 local isSecret = G.Secret
 local sin, cos, sqrt, random, min, max, pi = math.sin, math.cos, math.sqrt, math.random, math.min, math.max, math.pi
+local floor = math.floor
 
 local SOFT = "softinteract"
 local STAR = "Interface\\AddOns\\Gulli-Gathering\\Art\\Star"
@@ -28,6 +29,8 @@ local STATE_DELAY, LOCK_DELAY = 0.15, 0.6
 -- without a readable cursor or name an object this close to a known place is a node, in yards; and how close one must
 -- be for the gates to stay open through a fight, since no setting changes there
 local PLACE_NEAR, FIGHT_NEAR = 20, 40
+-- the game picks an object up to 60 yards ahead; its place in our data may lie a little farther
+local FAR_NEAR = 65
 -- the game's cursor over a node: a file id, a path or an atlas name
 local CURSORS = { Mine = "ore", GatherHerbs = "herb" }
 local CURSOR_WORDS = { { "gather", "herb" }, { "mine", "ore" } }
@@ -58,12 +61,36 @@ local function store()
     end
     return saved
 end
+-- The toolkit's Quest item sparkle wants the same settings: with the toolkit loaded it holds them for both.
+local function shared() return GulliToolkit and GulliToolkit.HoldCVars end
+local function holdShared(hold, open)
+    local want = {}
+    for name, value in pairs(SETTINGS) do want[name] = value end
+    if open then for _, name in ipairs(GATES) do want[name] = 1 end end
+    hold("gathering", want)
+end
 local function setGate(open)
     if open == gate or G.InCombat() then return end
     gate = open
+    local hold = shared()
+    if hold then return holdShared(hold, open) end
     for _, name in ipairs(GATES) do
         if open then S.CVar(STORE, name, 1, store()) else S.CVarRestoreOne(name, store()) end
     end
+end
+local function takeSettings()
+    local hold = shared()
+    if hold then
+        -- what a run without the toolkit left behind goes back first
+        S.CVarRestore(STORE, store())
+        return holdShared(hold, false)
+    end
+    for name, value in pairs(SETTINGS) do S.CVar(STORE, name, value, store()) end
+end
+local function giveSettings()
+    local hold = shared()
+    if hold then hold("gathering", nil) end
+    if type(ns.db.nearSaved) == "table" then S.CVarRestore(STORE, ns.db.nearSaved) end
 end
 
 -- What is in front ---------------------------------------------------------------------------------------
@@ -88,7 +115,8 @@ local function cursorName(name)
         if name:find(w[1], 1, true) then return w[2], name:find("unable", 1, true) ~= nil end
     end
 end
--- The kind the cursor over the unit names, and whether the game refuses it.
+-- The kind the cursor over the unit names, and whether the game refuses it. Without a kind the second value says
+-- whether the game showed another cursor.
 local function cursorOf(unit)
     if not probe then readCursors() end
     if not safe(SetUnitCursorTexture, probe, unit, nil, true) then return nil end
@@ -97,33 +125,41 @@ local function cursorOf(unit)
     if file then return file[1], file[2] end
     local kind, blocked = cursorName(texture)
     if kind then return kind, blocked end
-    return cursorName(atlas)
+    kind, blocked = cursorName(atlas)
+    if kind then return kind, blocked end
+    return nil, not isSecret(texture) and texture ~= nil or not isSecret(atlas) and atlas ~= nil
 end
 
--- The node of the nearest known place of a kind the character gathers, within reach yards. Kept for a moment.
+-- The nearest known place within reach yards of what the character gathers, of one kind or one node if given: its
+-- node and how far it is. Kept for a moment.
 local seen = {}
-local function placeNear(kind, reach)
+local function placeNear(kind, reach, node)
     local t = GetTime()
-    if seen.at and t - seen.at < 0.5 and t >= seen.at and seen.kind == kind and seen.reach == reach then return seen.node end
-    seen.at, seen.kind, seen.reach, seen.node = t, kind, reach, nil
+    if seen.at and t - seen.at < 0.5 and t >= seen.at and seen.kind == kind and seen.reach == reach
+        and seen.only == node then return seen.node, seen.yards end
+    seen.at, seen.kind, seen.reach, seen.only, seen.node, seen.yards = t, kind, reach, node, nil, nil
     local map, east, north = ns.Here()
     if not (map and east) then return nil end
     local best = reach * reach
     for _, p in ipairs(R.Places(map)) do
         local k = ns.NODES[p.node][2]
-        if ns.Skill(k) and (not kind or k == kind) then
+        if ns.Skill(k) and (not kind or k == kind) and (not node or p.node == node) then
             local d = (p.east - east) ^ 2 + (p.north - north) ^ 2
-            if d <= best then best, seen.node = d, p.node end
+            if d <= best then best, seen.node, seen.yards = d, p.node, sqrt(d) end
         end
     end
-    return seen.node
+    return seen.node, seen.yards
 end
 
 -- kind, node (nil when not known which) and whether the skill is too low; nil for anything that is no node.
 local function classify(unit)
     local kind, blocked = cursorOf(unit)
-    local node = ns.NodeByName(safe(UnitName, unit)) or ns.NodeOfGuid(safe(UnitGUID, unit))
-    if node then return ns.NODES[node][2], node, blocked or not ns.CanGather(node) end
+    local name, guid = safe(UnitName, unit), safe(UnitGUID, unit)
+    local node = ns.NodeByName(name) or ns.NodeOfGuid(guid)
+    if node then return ns.NODES[node][2], node, kind and blocked or not ns.CanGather(node) end
+    -- a name, an id or a cursor the game shows says it is something else: no guess from the places
+    if name or guid then return kind, nil, blocked end
+    if not kind and blocked then return nil end
     node = placeNear(kind, PLACE_NEAR)
     if kind then return kind, node, blocked end
     if node then return ns.NODES[node][2], node, false end
@@ -237,13 +273,16 @@ function ns.InteractKey()
     return GetBindingText and GetBindingText(key, "KEY_") or key
 end
 
--- What the plate says: key (nil when it does nothing now, or there is none), word, name, need (the skill it asks for).
-function ns.NearView(state, kind, node)
+-- What the plate says: key (nil when it does nothing now, or there is none), word, name, and whether the word comes
+-- after the name (`after`: how far it is, or in red, `bad`, the skill it asks for).
+function ns.NearView(state, kind, node, yards)
     local v = { name = node and ns.NodeName(node) or ns.KindName(kind) }
     if state == "ready" then
         v.key, v.word = ns.InteractKey(), kind == "ore" and L.NEAR_MINE or L.NEAR_PICK
     elseif state == "locked" then
-        v.word, v.bad = node and L.BOOK_NEED:format(ns.NODES[node][3]) or L.BAND_HIGH, true
+        v.word, v.bad, v.after = node and L.BOOK_NEED:format(ns.NODES[node][3]) or L.BAND_HIGH, true, true
+    elseif yards then
+        v.word, v.after = L.YARDS:format(yards), true
     end
     return v
 end
@@ -269,7 +308,7 @@ local function buildPlate()
     return p
 end
 local function fillPlate()
-    local p, v = frame.plate, ns.NearView(now.state, now.kind, now.node)
+    local p, v = frame.plate, ns.NearView(now.state, now.kind, now.node, now.yards)
     local x = 8
     p.cap:SetShown(v.key ~= nil)
     if v.key then
@@ -289,7 +328,7 @@ local function fillPlate()
     local c = v.bad and S.BAD or S.MUTED
     p.word:SetTextColor(c[1], c[2], c[3])
     -- first what the key does, then the name; what is missing comes after the name
-    if v.bad then
+    if v.after then
         put(p.name, v.name)
         put(p.word, v.word)
     else
@@ -334,7 +373,7 @@ local function release()
     frame:SetParent(UIParent)
     now.anchor, now.retarget = nil, nil
 end
-local function attach(plate, state, kind, node)
+local function attach(plate, state, kind, node, yards)
     if not frame then build() end
     frame:SetParent(plate)
     -- under what the nameplate shows, so its text stays readable
@@ -350,15 +389,15 @@ local function attach(plate, state, kind, node)
     p:ClearAllPoints()
     p:SetPoint("LEFT", frame, "CENTER", PLATE_X, 0)
     showIcon(plate, false)
-    now.anchor, now.state, now.pending, now.kind, now.node = plate, state, nil, kind, node
+    now.anchor, now.state, now.pending, now.kind, now.node, now.yards = plate, state, nil, kind, node, yards
     now.ready, now.locked, now.appear, now.still = state == "ready" and 1 or 0, state == "locked" and 1 or 0, 0, nil
     for _, g in ipairs(frame.glints) do respawn(g) end
     fillPlate()
     frame:Show()
 end
-local function propose(state, kind, node)
-    if node ~= now.node or kind ~= now.kind then
-        now.kind, now.node = kind, node
+local function propose(state, kind, node, yards)
+    if node ~= now.node or kind ~= now.kind or yards ~= now.yards then
+        now.kind, now.node, now.yards = kind, node, yards
         fillPlate()
     end
     if state == now.state then now.pending = nil return end
@@ -386,11 +425,13 @@ local function look()
     -- a nameplate just asked for comes with a later look
     if not (kind and plate) then return release() end
     local state = stateOf(unit, blocked)
+    local yards = state == "far" and node and select(2, placeNear(kind, FAR_NEAR, node)) or nil
+    yards = yards and floor(yards + 0.5)
     if now.anchor ~= plate or now.retarget then
         release()
-        attach(plate, state, kind, node)
+        attach(plate, state, kind, node, yards)
     else
-        propose(state, kind, node)
+        propose(state, kind, node, yards)
     end
 end
 
@@ -436,7 +477,7 @@ function ns.NearApply()
         end
         gate = nil
         -- also what a crash left behind
-        if type(ns.db.nearSaved) == "table" then S.CVarRestore(STORE, ns.db.nearSaved) end
+        giveSettings()
         return
     end
     if not events then
@@ -451,9 +492,10 @@ function ns.NearApply()
         end)
         events:SetScript("OnEvent", onEvent)
     end
-    for name, value in pairs(SETTINGS) do S.CVar(STORE, name, value, store()) end
+    -- only at the start: a setting the player changes meanwhile stays
     if running then return end
     running, gate = true, nil
+    takeSettings()
     for _, event in ipairs(EVENTS) do
         if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event) then
             pcall(events.RegisterEvent, events, event)
@@ -463,9 +505,7 @@ function ns.NearApply()
 end
 
 function ns.NearEvent(event)
-    if event == "PLAYER_LOGOUT" and ns.db and type(ns.db.nearSaved) == "table" then
-        S.CVarRestore(STORE, ns.db.nearSaved)
-    end
+    if event == "PLAYER_LOGOUT" and ns.db then giveSettings() end
 end
 
 -- For the tests and the previews.

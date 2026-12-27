@@ -56,8 +56,14 @@ local CLASSIC_MASK = "Textures\\MinimapMask"
 
 -- the mask a minimap addon (or our farm map) gave the map; the client has no getter
 local maskSet
--- set while we put a mask back, which is no addon's choice
-local restoringMask = false
+-- set while we take the mask away or put it back, which is no addon's choice
+local ownMask = false
+
+local function emptyMask()
+    ownMask = true
+    call("SetMaskTexture", EMPTY_MASK)
+    ownMask = false
+end
 
 local function setup()
     if frameMethods then return end
@@ -65,10 +71,10 @@ local function setup()
     frameMethods = type(meta) == "table" and type(meta.__index) == "table" and meta.__index or Minimap
     if type(Minimap.SetMaskTexture) == "function" then
         hooksecurefunc(Minimap, "SetMaskTexture", function(_, mask)
-            if restoringMask or isSecret(mask) then return end
+            if ownMask or isSecret(mask) then return end
             if type(mask) == "string" or type(mask) == "number" then maskSet = mask end
             -- minimap skins give their mask again when the map's size changes, as it does for every reading
-            if held and held.away and held.masked then call("SetMaskTexture", EMPTY_MASK) end
+            if held and held.away and held.masked then emptyMask() end
         end)
     end
     -- there is no getter for the icon scale either
@@ -191,13 +197,25 @@ function M.CanChange() return not G.InCombat() or not Minimap:IsProtected() end
 -- under the cursor takes the mouseover from the map, and one that opts out of its
 -- parent's alpha stays visible. Both are switched off while the map is away, or hidden at home; `store` keeps
 -- what was switched off to be put back.
+-- Whether a frame takes clicks and hears the cursor, or nil when the game does not say.
+local function mouseOf(frame)
+    if not (frame.IsMouseClickEnabled and frame.IsMouseMotionEnabled) then return nil end
+    local clicks, motion = frame:IsMouseClickEnabled(), frame:IsMouseMotionEnabled()
+    if isSecret(clicks) or isSecret(motion) then return nil end
+    return { clicks = clicks == true, motion = motion == true }
+end
+
+local function deafen(frame, store)
+    local mouse = mouseOf(frame)
+    if store.mouse[frame] or not mouse or not (mouse.clicks or mouse.motion) then return end
+    store.mouse[frame] = mouse
+    frame:EnableMouse(false)
+end
+
 local function mute(frame, depth, store)
     if depth > CHILD_DEPTH then return end
     for _, child in ipairs({ frame:GetChildren() }) do
-        if child.IsMouseEnabled and child:IsMouseEnabled() and not locked(child) then
-            store.mouse[child] = true
-            child:EnableMouse(false)
-        end
+        if not locked(child) then deafen(child, store) end
         if child.IsIgnoringParentAlpha and child:IsIgnoringParentAlpha() then
             store.alpha[child] = true
             child:SetIgnoreParentAlpha(false)
@@ -213,7 +231,10 @@ local function mute(frame, depth, store)
 end
 
 local function unmute(store)
-    for frame in pairs(store.mouse) do frame:EnableMouse(true) end
+    for frame, mouse in pairs(store.mouse) do
+        frame:SetMouseClickEnabled(mouse.clicks)
+        frame:SetMouseMotionEnabled(mouse.motion)
+    end
     for region in pairs(store.alpha) do region:SetIgnoreParentAlpha(true) end
     wipe(store.mouse)
     wipe(store.alpha)
@@ -329,10 +350,7 @@ local function hideFollowers(found, store)
             and not (G.InCombat() and frame:IsProtected()) then
             store.followers[frame] = alpha
             frame:SetAlpha(0)
-            if frame:IsMouseEnabled() then
-                store.mouse[frame] = true
-                frame:EnableMouse(false)
-            end
+            deafen(frame, store)
             mute(frame, 1, store)
         end
     end
@@ -402,8 +420,8 @@ end
 -- it can sit anywhere, deaf to clicks and the wheel - which would ping or zoom - but not
 -- to hover, which is what produces the mouseover.
 local function goAway()
+    -- first what it was, all of it: an error after that finds its way back through comeHome
     local found = followers()
-    ns.LiveCover.Begin(found)
     held.points = anchorsOf(Minimap)
     for _, child in ipairs({ Minimap:GetChildren() }) do held.buttons[child] = anchorsOf(child) end
     held.width, held.height = Minimap:GetSize()
@@ -411,13 +429,16 @@ local function goAway()
     held.strata = Minimap:GetFrameStrata()
     held.clamped = Minimap:IsClampedToScreen()
     held.clicks = Minimap:IsMouseClickEnabled()
+    held.motion = Minimap:IsMouseMotionEnabled()
     held.wheel = Minimap:IsMouseWheelEnabled()
     held.pinUpdaters = pinUpdaters()
+    held.away = true
+    ns.LiveCover.Begin(found)
     for _, updater in ipairs(held.pinUpdaters) do updater:Hide() end
 
     held.masked = canMask()
     if held.masked then
-        call("SetMaskTexture", EMPTY_MASK)
+        emptyMask()
         held.ownChildren = nil
         hideOwnAll()
     else
@@ -432,7 +453,6 @@ local function goAway()
     mute(Minimap, 1, held)
     hideFollowers(found, held)
     hideOtherTracking()
-    held.away = true
 end
 
 -- a refresh that comes after a reading has taken the map away again would be wasted
@@ -456,9 +476,9 @@ local function comeHome()
     call("SetSize", held.width, held.height)
     if held.masked then
         -- through the hooks: an addon that keeps its own mask on the map sees it go back
-        restoringMask = true
+        ownMask = true
         pcall(Minimap.SetMaskTexture, Minimap, (M.HomeMask()))
-        restoringMask = false
+        ownMask = false
         for object, alpha in pairs(held.own) do object:SetAlpha(alpha) end
         wipe(held.own)
     else
@@ -467,6 +487,7 @@ local function comeHome()
     Minimap:SetFrameStrata(held.strata)
     call("SetClampedToScreen", held.clamped)
     Minimap:SetMouseClickEnabled(held.clicks)
+    Minimap:SetMouseMotionEnabled(held.motion)
     Minimap:EnableMouseWheel(held.wheel)
     applyIconScale(false)
     for frame, alpha in pairs(held.followers) do frame:SetAlpha(alpha) end
@@ -477,7 +498,7 @@ local function comeHome()
         held.trackingOff = nil
     end
     restoreButtons()
-    for _, updater in ipairs(held.pinUpdaters) do updater:Show() end
+    for _, updater in ipairs(held.pinUpdaters or {}) do updater:Show() end
     held.pinUpdaters = nil
     ns.LiveCover.End()
     held.away = false
@@ -594,7 +615,7 @@ local function plain(text)
 end
 
 -- Every name under the cursor, M.HIDDEN for a line the client keeps secret, or nil when the reading does not count:
--- what counts is that the cursor stayed put and lies on the map.
+-- what counts is that the cursor stayed put and lies on the map. The second value: the game hid the whole answer.
 function M.Read()
     -- a press since the map was placed: while the camera turns most frames resolve nothing
     if IsMouselooking() or IsMouseButtonDown() then return nil end
@@ -604,9 +625,10 @@ function M.Read()
     local half = Minimap:GetWidth() / 2
     if abs(ox) > half or abs(oy) > half then return nil end
     local data = C_TooltipInfo.GetMinimapMouseover()
-    if isSecret(data) then return nil end
+    if isSecret(data) then return nil, true end
     if data == nil then return {} end
-    if type(data) ~= "table" or isSecret(data.lines) then return nil end
+    if type(data) ~= "table" then return nil end
+    if isSecret(data.lines) then return nil, true end
     local names = {}
     for _, line in ipairs(type(data.lines) == "table" and data.lines or {}) do
         local text
