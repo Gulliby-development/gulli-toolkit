@@ -22,6 +22,7 @@ import io
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 import uuid
 import zipfile
@@ -189,8 +190,13 @@ def cf(path, token, data=None, ctype=None):
     if data is None:
         return json.loads(B.read(req, 120))
     # An upload is sent once: CurseForge may have taken it before the error came back.
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        # The reason (a wrong relation, a duplicate file) is only in the body.
+        reason = " ".join(e.read(2000).decode("utf-8", "replace").split())
+        raise SystemExit("::error::CurseForge refused %s with %d: %s" % (path, e.code, reason or "no reason given"))
 
 
 def toolkit_zip(groups, separate, token):
