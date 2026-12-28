@@ -14,7 +14,7 @@
     "SimpleMacros": { "id": 1845849 },
     "Treasury": { "id": 1845846, "optional": ["auctionator"] },
     "BuffAdvisor": { "id": 1872928, "optional": ["auctionator"] },
-    "Gathering": { "id": null, "toolkit": true },
-    "GatheringGround": { "id": null, "hold": true }
+    "Gathering": { "id": 1911178, "toolkit": true },
+    "GatheringGround": { "id": 1911180, "required": ["gulli-gathering"] }
   }
 }
