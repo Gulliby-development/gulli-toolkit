@@ -3652,6 +3652,22 @@ local function trFairPick(ns)
     end
     ns.Refresh()
 end
+local function trQuests(locale)
+    local spec = trSpec(locale)
+    spec.profs = { [333] = 320, [197] = 225 }
+    spec.rep[2765] = { 5, 4000 }
+    spec.items[274392] = 1
+    spec.quests = { [96344] = true }
+    return spec
+end
+local function trQuestPick(ns)
+    ns.PickFaction(2765)
+    local _, P = ns.Parts()
+    for _, v in ipairs(P.views) do
+        if v.entry and v.entry.quest and ns.RepState(v.entry) == "can" then P.selected = v.key; break end
+    end
+    ns.Refresh()
+end
 S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
     -- the Darkmoon Faire: everything, the deck trinkets with one chosen, the turn-ins, the site list
     fair = { spec = trFair(), open = trOpen("fair") },
@@ -3694,6 +3710,10 @@ S.treasury = { default = { spec = trSpec(), open = trOpen(1) },
         local _, _, _, drops = ns.Parts()
         ns.OpenMenu(drops[1], drops[1].items())
     end) },
+    -- a quest's rewards at a standing (Guardians of Hyjal): to do, in the bags, done
+    rep_quest = { spec = trQuests(), open = trOpen(2, trQuestPick) },
+    rep_quest_ru = { spec = trQuests("ruRU"), open = trOpen(2, trQuestPick) },
+    rep_quest_de = { spec = trQuests("deDE"), open = trOpen(2, trQuestPick) },
     rep_picked = { spec = trSpec(), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
     rep_picked_ru = { spec = trSpec("ruRU"), open = trOpen(2, function(ns) ns.PickFaction(2586); trPick(ns) end) },
     slot = { spec = trSpec(), open = trOpen(1, function(ns) ns.PickLine(333); ns.PickSlot("weapon") end) },

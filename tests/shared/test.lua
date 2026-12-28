@@ -117,6 +117,17 @@ test("the recipes the game does not give yet: Craft Profit and Atlas Treasury", 
     for spell in pairs(tr.Data.gone.s) do
         assert(cp.Data.gone[spell], "Craft Profit still plans recipe " .. spell .. ", Treasury hides it")
     end
+    -- and the other way: what Craft Profit never plans, Treasury hides or shows without a way to
+    -- get it now (a drop, or nobody knows), never as a trainer's, a vendor's, a faction's or a quest's
+    for _, rows in pairs(tr.Data.recipes) do
+        for _, r in ipairs(rows) do
+            if cp.Data.gone[r[1]] and not tr.Data.gone.s[r[1]] then
+                local kind = tr.KINDS[r[8]]
+                assert(kind == "other" or kind == "drop",
+                       "Craft Profit hides recipe " .. r[1] .. " " .. r[2] .. ", Treasury gives it by " .. kind)
+            end
+        end
+    end
 end)
 
 test("which quest items go to the auction: Farm Tracker and Loot's feed", function()

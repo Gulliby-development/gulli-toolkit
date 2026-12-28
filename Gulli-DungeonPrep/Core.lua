@@ -128,6 +128,37 @@ local function forMe(q)
     return raceFits(q[4]) and hasBit(q[5], select(3, UnitClass("player")))
 end
 
+-- The rank and the name (in the client's language) of a profession of this character by its
+-- skill line; no rank without it, and nil, nil, true on a client that cannot tell.
+local function profession(line)
+    if not (GetProfessions and GetProfessionInfo) then return nil, nil, true end
+    local list = { GetProfessions() } -- may hold gaps
+    for i = 1, 6 do
+        if list[i] then
+            local name, _, rank, _, _, _, has = GetProfessionInfo(list[i])
+            if has == line then return rank or 0, name end
+        end
+    end
+end
+
+-- What a quest asks of a profession (D.skill): nil when it asks nothing or the character has the
+-- rank, else { line, rank, name, lacks = true without the profession }.
+local function skillMissing(id)
+    local D = data()
+    local ask = D.skill and D.skill[id]
+    if not ask then return nil end
+    local rank, name, unsure = profession(ask[1])
+    if unsure or (rank and rank >= ask[2]) then return nil end
+    return { line = ask[1], rank = ask[2], name = name, lacks = rank == nil or nil }
+end
+
+-- A profession's quest is not for a character without it, like another class's quest, unless it
+-- is in the log or done.
+local function forMyTrade(id)
+    local miss = skillMissing(id)
+    return not (miss and miss.lacks) or onQuest(id) or questDone(id)
+end
+
 -- The highest quest level that is gray for this player level.
 function ns.GrayLevel(level)
     if level == UnitLevel("player") then
@@ -484,6 +515,11 @@ local function stateOf(entry, q, level)
         entry.why = "WHY_LEVEL"
         return "later"
     end
+    local skill = skillMissing(id)
+    if skill then
+        entry.why, entry.need = "WHY_SKILL", skill
+        return "later"
+    end
     return "take"
 end
 
@@ -539,7 +575,7 @@ function ns.Quests(key, level, filter)
     local mine, order, setOrder = {}, {}, {}
     for _, id in ipairs(D.byDungeon[key] or {}) do
         local q = D.quest[id]
-        if not q or mine[id] or not forMe(q) then
+        if not q or mine[id] or not forMe(q) or not forMyTrade(id) then
             -- not for this character
         elseif setOf[id] then
             if top then
@@ -722,7 +758,13 @@ function ns.Chain(id, this)
     local D = data()
     local out = {}
     this = this or id
-    for i, c in ipairs((D.chain and D.chain[id]) or {}) do
+    -- A step only another profession can take (the leatherworker's end of Onyxia's chain) is no
+    -- step of this character.
+    local ids = {}
+    for _, c in ipairs((D.chain and D.chain[id]) or {}) do
+        if c == this or forMyTrade(c) then ids[#ids + 1] = c end
+    end
+    for i, c in ipairs(ids) do
         local s = { id = c, n = i, this = c == this, x = 0, y = 0, area = 0, who = "" }
         local q, p = D.quest[c], D.pre and D.pre[c]
         if q then
@@ -843,7 +885,7 @@ function ns.Nexts(id)
     local out, seen = {}, {}
     for _, qid in ipairs(opens[id] or {}) do
         local q = D.quest[qid]
-        if forMe(q) and not seen[qid] then
+        if forMe(q) and forMyTrade(qid) and not seen[qid] then
             out[#out + 1] = qid
             for _, other in ipairs(q[10] or {}) do seen[other] = true end
         end
@@ -996,6 +1038,8 @@ function ns.ChainMap(key, level)
                 if s.state == "now" and Q.IsComplete and Q.IsComplete(s.id) then s.state = "ready" end
                 if s.this and e.state == "later" and e.why == "WHY_LEVEL" and s.state == "take" then
                     s.state, s.minLevel = "later", e.minLevel
+                elseif s.this and e.state == "later" and e.why == "WHY_SKILL" and s.state == "take" then
+                    s.state = "later"
                 end
                 if state == "done" then s.state = "done" end
             end
@@ -1065,10 +1109,22 @@ function ns.ChainMap(key, level)
     return out
 end
 
+-- The name of the profession a quest asks for (skillMissing), also without that profession.
+function ns.TradeName(need)
+    if need.name then return need.name end
+    local T = C_TradeSkillUI
+    if T and T.GetTradeSkillDisplayName then
+        local ok, name = pcall(T.GetTradeSkillDisplayName, need.line)
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return L.PROFESSION
+end
+
 -- Where an earlier quest starts, as one line ("Name (who, zone)"), or just its name;
 -- "After: Name" while that quest is in the log.
 function ns.NeedText(need, why)
     if why == "WHY_NOT_WEEK" then return L.WHY_NOT_WEEK end
+    if why == "WHY_SKILL" then return L.WHY_SKILL:format(ns.TradeName(need), need.rank) end
     if not need then return L.WHY_EARLIER end
     if not need.name then return L.WHY_EARLIER end
     -- The earlier quest is in the log: nothing to go and take, it opens when that one is handed in.
@@ -1571,6 +1627,7 @@ local function onEvent(self, event, a1, ...)
         -- or distance inside a dungeon), and so are its switch and the floor heights it learned
         ns.db.arrow, ns.db.floorZ = nil, nil
         self:RegisterEvent("QUEST_LOG_UPDATE")
+        self:RegisterEvent("SKILL_LINES_CHANGED")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         self:RegisterEvent("BAG_UPDATE_DELAYED")
@@ -1740,7 +1797,7 @@ local function onEvent(self, event, a1, ...)
         return
     end
     -- These come in bursts (a login, a loot, a hand-in): one redraw for all of them.
-    if (event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED") and C_Timer and C_Timer.After then
+    if (event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED" or event == "SKILL_LINES_CHANGED") and C_Timer and C_Timer.After then
         if ns.redrawWaiting then return end
         ns.redrawWaiting = true
         C_Timer.After(ns.REDRAW_WAIT, function()

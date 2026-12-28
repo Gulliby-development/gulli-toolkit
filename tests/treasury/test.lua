@@ -180,6 +180,108 @@ test("a reputation pattern waits for the standing, then can be taken", function(
     eq(ns.RepState(ns.Entry(e.item)), "noprof", "a pattern of a profession the character lacks")
 end)
 
+-- #1440: a quest's reward at a standing said "can get now" and never a word of the quest, and an
+-- item that teaches nothing said so again after its quest was done.
+test("a quest's reward: do its quest, then the pattern in the bags, then known; a done quest gives nothing", function()
+    local spec = { profs = { [333] = 320 }, rep = { [2765] = { 5, 4000 } }, items = {} }
+    Fake(spec)
+    local ns = Load()
+    local L = ns.L
+    local r, e, seal = ns.bySpell[1219578], ns.Entry(274392), ns.Entry(274020)
+    eq(e.quest, 96422, "Dust to Dust")
+    local state, arg = ns.RecipeState(r)
+    eq(state, "can", "the standing is there")
+    eq(ns.StateText(state, arg), L.S_QUEST, "the recipe says to do the quest")
+    eq(ns.StateText(ns.RepState(seal), seal), L.S_QUEST, "and so does an item that teaches nothing")
+    eq(ns.StateText("can", ns.Entry(20732)), L.S_CAN, "a vendor's ware does not")
+    eq(ns.Source(r).quest, 96422, "its source is the quest")
+    ns.Toggle()
+    ns.ShowPage(2)
+    -- the quest is handed in and the pattern comes: a moment later the states follow
+    W.Fire("QUEST_TURNED_IN", 96422)
+    eq((ns.RecipeState(r)), "questdone", "done, nothing in the bags")
+    eq(ns.StateText("questdone", e), L.S_QUESTDONE, "in words")
+    local before = ns.cache.states
+    W.items[1] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq(ns.cache.states, before, "another item in the bags keeps the recipe states")
+    W.items[274392] = 1
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq((ns.RecipeState(r)), "learn", "the pattern in the bags waits to be learned")
+    eq(ns.RepState(e), "learn", "the same on the faction's page")
+    W.items[274392] = nil
+    W.known[1219578] = true
+    W.Fire("NEW_RECIPE_LEARNED")
+    W.Fire("BAG_UPDATE_DELAYED")
+    eq((ns.RecipeState(r)), "known", "learned")
+    -- the game's own answer after a login; an item in the bags is had, one that is gone is done
+    spec.quests = { [seal.quest] = true }
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274020)), "questdone", "not \"can get now\" again after the quest")
+    spec.items = { [274020] = 1 }
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274020)), "have", "the item in the bags")
+    -- a repeatable quest gives it again; a client that cannot tell keeps the plain state
+    local again
+    for _, rows in pairs(ns.repRows) do
+        for _, e2 in ipairs(rows) do
+            if e2.quest and e2.quest < 0 and e2.spell == 0 and not again then again = e2 end
+        end
+    end
+    assert(again, "a repeatable quest in the data")
+    spec.rep[again.faction], spec.quests = { 8, 999 }, { [-again.quest] = true }
+    Fake(spec)
+    ns = Load()
+    W.Fire("QUEST_TURNED_IN", -again.quest)
+    eq(ns.RepState(ns.Entry(again.item)), "can", "a repeatable quest is never done")
+    spec.items = {}
+    Fake(spec)
+    C_QuestLog = nil
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274020)), "can", "no answer from the game")
+end)
+
+test("a reward two quests give: the pattern not chosen comes again at a higher standing", function()
+    -- 96414 at Friendly gives one of two schematics, 96415 at Honored the other one
+    local spec = { profs = { [202] = 300 }, rep = { [2765] = { 5, 4000 } }, items = {}, quests = { [96414] = true } }
+    Fake(spec)
+    local ns = Load()
+    local L = ns.L
+    local e = ns.Entry(274389)
+    local r = ns.bySpell[e.spell]
+    eq(e.quest, 96414)
+    eq(ns.RepState(e), "rep", "the first quest is done, the second asks for more")
+    local state, arg = ns.RecipeState(r)
+    eq(state, "rep", "the Professions page too")
+    eq(ns.StateText(state, arg), L.S_REP:format(ns.StandingName(6)), "and it names Honored")
+    eq(ns.StateText("rep", e), L.S_REP:format(ns.StandingName(6)))
+    eq(ns.Source(r).standing, 6, "its source as well")
+    spec.rep[2765] = { 6, 9000 }
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274389)), "can", "Honored: the second quest")
+    eq((ns.RecipeState(ns.bySpell[e.spell])), "can")
+    spec.quests[96415] = true
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274389)), "questdone", "both are done")
+    -- a second quest that repeats is never done
+    Fake({ rep = { [609] = { 7, 21000 } }, items = {}, quests = { [8341] = true, [8342] = true } })
+    ns = Load()
+    eq(ns.RepState(ns.Entry(20451)), "can", "a repeatable quest gives the ring again")
+    -- the pattern in the bags waits for the skill on both pages alike
+    Fake({ profs = { [202] = 1 }, rep = { [2765] = { 5, 4000 } }, items = { [274389] = 1 } })
+    ns = Load()
+    e = ns.Entry(274389)
+    r = ns.bySpell[e.spell]
+    assert(r.learn > 1, "it asks for a skill")
+    eq((ns.RecipeState(r)), "skill")
+    eq(ns.RepState(e), "skill")
+    eq(ns.StateText("skill", e), ns.L.S_SKILL:format(r.learn), "with the rank it asks for")
+end)
+
 test("what the game does not have yet: hidden at first, a switch shows it, a wish of it stays", function()
     Fake({ faction = "Alliance", profs = { [TAILORING] = 300, [164] = 300 } })
     local ns = Load()
@@ -1547,6 +1649,7 @@ test("every faction has a picture and, where it is known, a level; the menu cove
             given = given + 1
             eq(r[2], 5, "a quest reward asks for the quest's standing: " .. r[1])
             eq(r[5], 264797, "and names who gives the quest: " .. r[1])
+            assert((r[11] or 0) > 0, "and the quest: " .. r[1])
         elseif r[5] == 264797 then
             hyjal = hyjal + 1
             if r[2] == 4 then sold = sold + 1 end

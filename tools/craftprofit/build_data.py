@@ -296,6 +296,11 @@ def wowhead(path, spell, item, src, out_gone, by_item, by_name, how=None):
     train = {}
     for r in recipes:
         sid = r["spell"]
+        # a recipe WoW Forever added that Wowhead names a source for is given there, although the
+        # Questie data does not know where from yet (Aisarra's quest reward patterns)
+        if sid >= FOREVER_SPELL and not r["unavailable"] and \
+                (r.get("source") or (r.get("patternSource") or {}).get("source")):
+            out_gone.discard(sid)
         # Wowhead lists Season of Discovery recipes too: their availability stays the Questie rule
         if sid in out_gone or (SOD_SPELL <= sid < FOREVER_SPELL):
             continue
