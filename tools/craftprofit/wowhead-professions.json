@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20",
+ "generated": "2026-12-28",
  "site": "https://www.wowhead.com/forever",
  "sourceNames": {
   "1": "crafted",
@@ -1914,7 +1914,8 @@
      "learnedat": 100,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 2882,
      "patternSource": {
@@ -1922,7 +1923,8 @@
       "name": "Plans: Silvered Bronze Shoulders",
       "skill": 100,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -5027,7 +5029,7 @@
       235
      ],
      "learnedat": 225,
-     "trainingcost": 10000,
+     "trainingcost": 10526,
      "source": [
       6
      ],
@@ -8244,8 +8246,9 @@
       ],
       "from": [
        {
-        "kind": "zone",
-        "zone": 1377
+        "kind": "item",
+        "id": 20469,
+        "name": "Decoded True Believer Clippings"
        }
       ]
      },
@@ -15753,7 +15756,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -15792,7 +15796,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -16727,8 +16732,7 @@
      "learnedat": 75,
      "trainingcost": null,
      "source": [
-      2,
-      21
+      2
      ],
      "pattern": 4293,
      "patternSource": {
@@ -16736,8 +16740,7 @@
       "name": "Pattern: Hillman's Leather Vest",
       "skill": 75,
       "source": [
-       2,
-       21
+       2
       ]
      },
      "unavailable": false
@@ -20476,6 +20479,7 @@
      "learnedat": 245,
      "trainingcost": null,
      "source": [
+      2,
       5
      ],
      "pattern": 15734,
@@ -20484,9 +20488,16 @@
       "name": "Pattern: Living Shoulders",
       "skill": 245,
       "source": [
+       2,
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 5360,
+        "name": "Deep Strider",
+        "zone": 357
+       },
        {
         "kind": "zone",
         "zone": 357
@@ -21465,7 +21476,8 @@
        {
         "kind": "npc",
         "id": 6146,
-        "name": "Cliff Breaker"
+        "name": "Cliff Breaker",
+        "zone": 16
        }
       ]
      },
@@ -30677,7 +30689,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 266136,
      "patternSource": {
       "item": 266136,
@@ -33793,7 +33807,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -33833,7 +33848,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -33873,7 +33889,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -33913,7 +33930,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -35937,8 +35955,7 @@
      "learnedat": 245,
      "trainingcost": null,
      "source": [
-      2,
-      16
+      2
      ],
      "pattern": null,
      "patternSource": null,
@@ -37248,6 +37265,12 @@
        5
       ],
       "from": [
+       {
+        "kind": "npc",
+        "id": 10812,
+        "name": "Grand Crusader Dathrohan",
+        "zone": 2017
+       },
        {
         "kind": "zone",
         "zone": 2017
@@ -40076,7 +40099,16 @@
       "item": 266132,
       "name": "Recipe: Blessed Moonwell Water",
       "skill": 300,
-      "source": []
+      "source": [
+       4
+      ],
+      "from": [
+       {
+        "kind": "quest",
+        "id": 95087,
+        "name": "A Fungus Among Them"
+       }
+      ]
      },
      "unavailable": false
     },
@@ -48408,7 +48440,8 @@
      "learnedat": 180,
      "trainingcost": null,
      "source": [
-      2
+      2,
+      16
      ],
      "pattern": 10300,
      "patternSource": {
@@ -48416,7 +48449,8 @@
       "name": "Pattern: Red Mageweave Vest",
       "skill": 180,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -48968,8 +49002,7 @@
      "learnedat": 195,
      "trainingcost": null,
      "source": [
-      2,
-      16
+      2
      ],
      "pattern": 10315,
      "patternSource": {
@@ -48977,8 +49010,7 @@
       "name": "Pattern: Red Mageweave Shoulders",
       "skill": 195,
       "source": [
-       2,
-       16
+       2
       ]
      },
      "unavailable": false
@@ -50541,7 +50573,8 @@
       "name": "Pattern: Mooncloth Leggings",
       "skill": 245,
       "source": [
-       2
+       2,
+       16
       ]
      },
      "unavailable": false
@@ -51072,7 +51105,9 @@
       ],
       "from": [
        {
-        "kind": "zone",
+        "kind": "npc",
+        "id": 10812,
+        "name": "Grand Crusader Dathrohan",
         "zone": 2017
        }
       ]
@@ -59186,7 +59221,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -59226,7 +59262,8 @@
        {
         "kind": "npc",
         "id": 32287,
-        "name": "Archmage Alvareaux"
+        "name": "Archmage Alvareaux",
+        "zone": 16544
        }
       ]
      },
@@ -61224,12 +61261,6 @@
        5
       ],
       "from": [
-       {
-        "kind": "npc",
-        "id": 2371,
-        "name": "Daggerspine Siren",
-        "zone": 267
-       },
        {
         "kind": "npc",
         "id": 12246,
@@ -66628,7 +66659,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 266135,
      "patternSource": {
       "item": 266135,
@@ -69627,8 +69660,7 @@
      "learnedat": 220,
      "trainingcost": null,
      "source": [
-      2,
-      16
+      2
      ],
      "pattern": 11204,
      "patternSource": {
@@ -69636,8 +69668,7 @@
       "name": "Formula: Enchant Bracer - Greater Spirit",
       "skill": 220,
       "source": [
-       2,
-       16
+       2
       ]
      },
      "unavailable": false
@@ -74695,7 +74726,9 @@
      ],
      "learnedat": 300,
      "trainingcost": null,
-     "source": [],
+     "source": [
+      4
+     ],
      "pattern": 266134,
      "patternSource": {
       "item": 266134,

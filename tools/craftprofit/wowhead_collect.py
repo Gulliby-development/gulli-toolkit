@@ -13,7 +13,8 @@ Writes tools/craftprofit/wowhead-professions.json. Two things the pages get wron
 corrected against the snapshot it replaces (keep): on 2026-12-20 Wowhead had dropped
 the vendors of 159 recipes (Lokhtos Darkbargainer, Rin'wosho and ordinary pattern
 vendors alike), so a vendor once seen stays; and a trainer price 5 or 10 % under the
-old one is the reputation discount of the player who reported it, not a new price.
+old one is the reputation discount of the player who reported it, not a new price. On
+2026-12-27 it named no source at all for some recipes it had listed as drops: the old one stays.
 """
 
 import datetime
@@ -105,13 +106,20 @@ VENDOR = 5
 
 
 def keep(old, new):
-    """Carry what the new page lost over from the old recipe: its vendors and the full price."""
+    """Carry what the new page lost over from the old recipe: its vendors, sources and the full price."""
     was, now = old.get("trainingcost"), new.get("trainingcost")
     if was and now and any(abs(was * part - now) <= 1 for part in (0.95, 0.9)):
         new["trainingcost"] = was
     if VENDOR in old["source"] and VENDOR not in new["source"]:
         new["source"] = sorted(new["source"] + [VENDOR])
+    # a drop that the page now names no source for at all (Wowhead, 2026-12-27: the AQ recipes)
+    if not new["source"] and old["source"]:
+        new["source"] = list(old["source"])
     a, b = old["patternSource"], new["patternSource"]
+    if a and b and a["item"] == b["item"] and not b["source"] and a["source"]:
+        b["source"] = list(a["source"])
+        if a.get("from"):
+            b["from"] = list(a["from"])
     if a and b and a["item"] == b["item"] and VENDOR in a["source"] and VENDOR not in b["source"]:
         b["source"] = sorted(b["source"] + [VENDOR])
         rows = b.get("from") or []
