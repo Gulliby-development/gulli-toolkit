@@ -20,7 +20,7 @@ A Waylaid Crate takes any one bundle from its list: 10 Wintersbite, 10 Firebloom
 
 - **Opens at the auction house.** Carry a crate and open the auction house: the window opens beside it, and closes by itself when you close the auction house or walk away. A switch on the Settings tab turns this off. When Craft Profit has a run to buy for too, both windows share that place as tabs, like in a browser; the number on a tab is how many lines are left to buy.
 - **Pick the crates.** Every crate in your bags is listed. Untick the ones you want to keep for later, and tick them again at any time: the price follows at once.
-- **The cheapest bundle.** **Calculate** prices every bundle of every crate. What you already have costs nothing. At the auction house, it reads every listing of what you buy, so buying 100 of something pays for the dearer lots too, and a cheaper bundle or crate takes over when the cheap lots run out. Away from the auction house it uses Auctionator's lowest price, and the total starts with **~** to show it is an estimate.
+- **The cheapest bundle.** **Calculate** prices every bundle of every crate. What you already have costs nothing. At the auction house, it reads every listing of what you buy, so buying 100 of something pays for the more expensive lots too, and a cheaper bundle or crate takes over when the cheap lots run out. Away from the auction house it uses Auctionator's lowest price, and the total starts with **~** to show it is an estimate.
 - **Your bank counts.** Items in your bank are used too, and the list says so in orange: take them out before you fill the crate. A switch on the Settings tab turns this off.
 - **Several crates at once.** Your stock is shared fairly: a stack that fills one crate is not split over two.
 - **Buy what is missing.** Press **Buy** to go through the list. For each line, the first press asks the auction house for the real price and shows it on the button. The second press buys.
@@ -62,7 +62,7 @@ The game lets an addon ask for a price and buy at the auction house only when yo
 <details>
 <summary><b>Why does the real price differ from the plan?</b></summary>
 
-Away from the auction house, the plan uses Auctionator's lowest price of one item, and buying 20 may take some dearer ones too. That is why the total starts with **~** there. At the auction house, **Calculate** reads the real listings and counts every lot you would buy. Prices can still move between the plan and your press, so the button always shows the real price before you buy.
+Away from the auction house, the plan uses Auctionator's lowest price of one item, and buying 20 may take some more expensive ones too. That is why the total starts with **~** there. At the auction house, **Calculate** reads the real listings and counts every lot you would buy. Prices can still move between the plan and your press, so the button always shows the real price before you buy.
 </details>
 
 <details>

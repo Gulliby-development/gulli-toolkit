@@ -23,7 +23,7 @@ Players often put items on the auction house for less than a vendor pays for the
 - **Buy with clicks.** Each line has its own button. The big button at the bottom always buys the top line, so you can press it again and again.
 - **A queue.** Click more lines while one is being bought: they wait in a queue, and each press of the big button buys the next one. While you buy, the scan waits, so your purchase goes through at once.
 - **Two clicks for goods, one for gear.** Ore, herbs, leather and other goods are sold in stacks: the first click asks the auction house for the real price, the second buys. Gear and bags are bought one at a time: a line is one item, and it stays while more are on sale at that price. The window keeps words few: point at a list's tab or at the big button to read what it does.
-- **Never at a loss.** If the price went up since the scan and a vendor would now pay less, the line says **Too dear** and nothing is bought. It only buys out: it never bids.
+- **Never at a loss.** If the price went up since the scan and a vendor would now pay less, the line says **Too costly** and nothing is bought. It only buys out: it never bids.
 - **Your limits.** Lines you cannot pay for, or that would take the gold you keep, or the bag slots you keep free, are not shown. Lines below your least gain are not shown either. Set the least gain and the gold you keep in gold, silver and copper: press - or + on each, or type the number. The least gain goes down to 1 copper.
 - **Only what you want.** Choose what to buy: gear (weapons and armour) and goods and the rest. Each of the two has its own quality ticks, from grey to purple.
 - **It waits for you.** When you search the auction house yourself, the scan waits, so your own results stay on screen.
