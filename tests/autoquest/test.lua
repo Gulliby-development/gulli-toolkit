@@ -574,6 +574,16 @@ test("quest mob list: the kinds worked on last come first, the faces are models 
     CreateFrame, C_TooltipInfo = create, nil
 end)
 
+test("the generated names: a mob without one is left out, never an empty line of the macro", function()
+    Fake({})
+    local ns, n = Load(), 0
+    for id, name in pairs(ns.NPC_NAME) do
+        n = n + 1
+        assert(name:match("%S"), "npc " .. id .. " has no name")
+    end
+    assert(n > 1000)
+end)
+
 test("quest mob list: the mobs that drop an item to collect join it, with the item's count", function()
     Fake({ qlog = { { title = "Elwynn Forest", isHeader = true },
                     { questID = 50, obj = { { type = "monster", text = "Kobold Vermin slain: 3/10" },

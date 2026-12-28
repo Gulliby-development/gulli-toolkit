@@ -75,7 +75,7 @@ Out comes ns.Data:
   tier 0 pieces drop;
 - rdrop = { areas = { [area id] = English name }, drops = { [pattern item] = { { area id, boss
   name or "" } } } }: the patterns that drop in a WoW Forever raid (Dungeon Journal's loot
-  snapshot, RAID_LOOT) and that no other source names; their recipes are drops;
+  snapshots, RAID_LOOT and RAID_WALK) and that no other source names; their recipes are drops;
 - real = { cur = the currency's id, rows = { { item, cost, slot, item class, item subclass,
   quality, item level, required level, class mask, npc key }, ... } }: what is sold for Reals, in
   slot order and the dearest first. The class mask is the client's AllowableClass (bit class id
@@ -170,6 +170,7 @@ OFFICERS_FILE = os.path.join(HERE, "wowhead-officers.json")
 # drop of that raid, and a raid that is open is no closed content, whatever ATT keeps commented out
 # (Formula: Enchant Weapon - Spell Power was Molten Core's and drops in the Barrow Deeps now).
 RAID_LOOT = os.path.join(HERE, "..", "dungeonprep", "wowhead-dungeons.json")
+RAID_WALK = os.path.join(HERE, "..", "dungeonprep", "att-walk.json")  # AllTheThings' lists
 RAID_KEYS = ("HYJAL", "BARROW", "ONYXIA")
 # World drops: the quality a row needs, and what the client's table lacks (jewelry, relics).
 WORLD_QUALITY = 3
@@ -1221,9 +1222,13 @@ SOD_ITEMS = range(200000, 245000)
 
 def raid_loot():
     """(places, areas): pattern item -> [(area id, boss name or "" for the raid's ordinary
-    enemies)], area id -> the raid's English name."""
+    enemies)], area id -> the raid's English name. What AllTheThings lists for a raid's ordinary
+    enemies joins Wowhead's (they share their patterns between the raids); its lists do not tell a
+    pattern from other loot, so places holds other items too: ask it only for a pattern."""
     with open(RAID_LOOT, encoding="utf-8") as f:
         dungeons = json.load(f)["dungeons"]
+    with open(RAID_WALK, encoding="utf-8") as f:
+        walk = json.load(f)
     places, areas = {}, {}
     for key in RAID_KEYS:
         d = dungeons.get(key)
@@ -1239,6 +1244,10 @@ def raid_loot():
                 spots = places.setdefault(it["id"], [])
                 if (area, boss) not in spots:
                     spots.append((area, boss))
+        for item in (walk.get(key) or {}).get("zone", []):
+            spots = places.setdefault(item, [])
+            if (area, "") not in spots:
+                spots.append((area, ""))
     return places, areas
 
 

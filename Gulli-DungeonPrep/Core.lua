@@ -538,9 +538,10 @@ function ns.MainSet(key)
 end
 
 -- The quests the window shows for a dungeon: only its levelling chains while mainOnly is on
--- and the data has them, else every quest that touches it.
+-- and the data has them, else every quest that touches it. A raid always shows every quest: its
+-- pages have no Quests tab, so nobody could turn the switch off there.
 function ns.ShownSet(key)
-    if ns.Get("mainOnly") then return ns.MainSet(key) end
+    if ns.Get("mainOnly") and not ns.IsRaid(key) then return ns.MainSet(key) end
 end
 
 -- The quests of a dungeon for this character, one entry per chain: the quests of a chain show

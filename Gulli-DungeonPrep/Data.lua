@@ -80,8 +80,8 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96379,96381,96772},
 BLACKMAW={92065,92066,92067,92069,92070,92343,92344,92345,92346,96088,96246,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,96088,97049,99019,99020,99025},
-HYJAL={93314,98979,98981,99004,99020,99025,99036,99039,99042,99600,99602},
-BARROW={97267},
+HYJAL={93314,98979,98981,99004,99019,99020,99025,99036,99039,99042,99600,99602},
+BARROW={97267,99008,99010,99015,99027,99030,99033},
 ONYXIA={7490,7491,7493,7495,7496,7497,7507,7508,7635,98969,98970,98974},
 }
 -- Dungeon -> the quests of its levelling chains (from Guidelime_DungeonQuests, GPLv3).
@@ -118,7 +118,8 @@ KROLDOK={94968,94969,94972,94973,94974,94975,94980,94981,94982,94983,94984,94997
 ALCAZ={95194,95196,95198,95262,95263,95264,95283,95284,95285,95309,95454,95483,96332,96334,96335,96337,96369,96376,96377,96381,96772},
 BLACKMAW={92065,92066,92069,92070,92343,92344,92345,92346,97173,97198,97327,99187},
 SHAPERS={95790,95924,95925,95926,95928,97049,99019,99020,99025},
-HYJAL={98979,98981,99004,99020,99025,99036,99039,99042},
+HYJAL={98979,98981,99004,99019,99020,99025,99036,99039,99042},
+BARROW={99008,99010,99015,99027,99030,99033},
 ONYXIA={7635,98969,98970,98974},
 }
 -- Dungeon -> the quests of the tier 0.5 set chain, shown only at the top level.
@@ -3755,8 +3756,8 @@ KROLDOK={[94968]="d",[94972]="d",[94973]="t",[94975]="d",[94980]="t",[94982]="d"
 ALCAZ={[95262]="dh",[95263]="t",[95309]="dh",[95454]="tdh",[95483]="t",[96332]="d",[96334]="d",[96335]="tdh",[96337]="t",[96369]="tdh",[96381]="d",[96772]="d"},
 BLACKMAW={[92065]="d",[92066]="d",[92067]="tdh",[92069]="d",[92343]="d",[92344]="d",[96088]="d",[97173]="d",[97198]="d",[97327]="d",[99187]="d"},
 SHAPERS={[95790]="td",[95924]="d",[95925]="d",[95926]="d",[95928]="d",[96088]="d",[97049]="d",[99019]="d",[99020]="d",[99025]="d"},
-HYJAL={[93314]="tdh",[98979]="d",[98981]="d",[99004]="d",[99020]="d",[99025]="d",[99036]="d",[99039]="d",[99042]="d",[99600]="tdh",[99602]="tdh"},
-BARROW={[97267]="td"},
+HYJAL={[93314]="tdh",[98979]="d",[98981]="d",[99004]="d",[99019]="d",[99020]="d",[99025]="d",[99036]="d",[99039]="d",[99042]="d",[99600]="tdh",[99602]="tdh"},
+BARROW={[97267]="td",[99008]="d",[99010]="d",[99015]="d",[99027]="d",[99030]="d",[99033]="d"},
 ONYXIA={[7490]="t",[7495]="t",[7635]="tdh",[98969]="d",[98970]="d",[98974]="d"},
 }
 -- Quest -> the dungeon mobs it needs, lowest level first (a rough boss order).
@@ -3939,6 +3940,7 @@ D.target = {
 [96264]={"Charlga Razorflank"},
 [96332]={"Strashaz Enchantress","Strashaz Soldier","Tidemistress Ca'zass"},
 [96335]={"The Questioner"},
+[96381]={"Strashaz Enchantress","Strashaz Soldier","Tidemistress Ca'zass"},
 [96393]={"Durgen Dirgehammer"},
 [96394]={"Enraged Apparition","Tormented Soul"},
 [96395]={"Faldrim Anvilmar"},
@@ -3973,7 +3975,7 @@ D.target = {
 [99008]={"Immol'thar"},
 [99010]={"Immol'thar"},
 [99015]={"Immol'thar"},
-[99019]={"Direhorn Matriarch","Nanaya"},
+[99019]={"Direhorn Matriarch","Nanaya","Valdrus Blackthorne"},
 [99020]={"Direhorn Matriarch","Nanaya","Valdrus Blackthorne"},
 [99025]={"Direhorn Matriarch","Nanaya","Valdrus Blackthorne"},
 [99036]={"Tracker Stillwind","Darkmaster Gandling","Ras Frostwhisper"},
@@ -4329,7 +4331,7 @@ D.goal = {
 [95928]={{271894,"Fiery Crystal"},{271898,"Charged Crystal"},{271902,"Noxious Crystal"},{271912,"Moist Crystal"}},
 [96075]={{272017,"Nefarion's Remit"},{272018,"Overseer's License"},{272019,"Bronzebeard Wedding Contract"}},
 [96076]={{272020,"Felvine Seed"},{272022,"Earthstone Diamond Pinky Ring"},{272021,"Ancient Memento"}},
-[96087]={{272023,"Headmaster's Records"},{272024,"Grain Shipment Records"},{272025,"Dathrohan's Correspondance"}},
+[96087]={{272023,"Headmaster's Records"},{272024,"Grain Shipment Records"},{272025,"Dathrohan's Correspondence"}},
 [96088]={{272026,"Ysera's Tear"},{272027,"Mark of Xavius"},{272028,"Freya's Sigil"}},
 [96246]={{273050,"Blackmaw Pouch"}},
 [96264]={{274463,"Tattered Note"}},
@@ -4338,6 +4340,7 @@ D.goal = {
 [96335]={{274029,"Ornate Shackle Key"}},
 [96376]={{274041,"Document Box"}},
 [96377]={{274041,"Document Box"}},
+[96381]={{273883,"Ca'zass's Head"}},
 [96393]={{274286,"Durgen Dirgehammer's Head"}},
 [96403]={{274289,"Dwarven Heirloom"}},
 [96770]={{277112,"Zum'rah's Head"}},

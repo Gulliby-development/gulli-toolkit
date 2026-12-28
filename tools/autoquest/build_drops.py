@@ -88,7 +88,9 @@ def main(root):
     lines.append("}")
     lines.append("ns.NPC_NAME = {")
     for n in sorted(used):
-        lines.append("    [%d] = %s," % (n, lua_str(npcs[n].get(N_NAME))))
+        # some Forever records have a place and no name yet: an empty one would go into the macro
+        if npcs[n].get(N_NAME):
+            lines.append("    [%d] = %s," % (n, lua_str(npcs[n][N_NAME])))
     lines.append("}")
     lines.append("ns.NPC_AREAS = {")
     for n in sorted(used):
