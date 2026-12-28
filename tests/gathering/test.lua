@@ -2146,6 +2146,8 @@ test("riding: the speed is the best mount the character can ride", function()
     eq(speed({ herb = 300, level = 60, knows = { [33388] = true, [33391] = true } }), 14, "both spells")
     eq(speed({ herb = 300, level = 60, knows = { [23161] = true } }), 14, "a warlock's Dreadsteed")
     eq(speed({ herb = 300, level = 40, knows = { [13819] = true } }), 11.2, "a paladin's Warhorse")
+    eq(speed({ herb = 300, level = 40, knows = { [1279399] = true } }), 11.2, "a Forsaken paladin's Warhorse")
+    eq(speed({ herb = 300, level = 60, knows = { [1296534] = true } }), 14, "a Forsaken paladin's Charger")
 end)
 
 test("riding: getting on and off changes no number", function()

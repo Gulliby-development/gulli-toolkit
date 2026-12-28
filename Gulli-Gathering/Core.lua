@@ -361,8 +361,8 @@ end
 -- Journeyman Riding, then the mounts a paladin and a warlock are taught).
 local RIDING, FOOT = 762, 7
 local RIDES = {
-    { 14, 150, { 33391, 23214, 23161 } },
-    { 11.2, 75, { 33388, 13819, 5784 } },
+    { 14, 150, { 33391, 23214, 1296534, 23161 } },
+    { 11.2, 75, { 33388, 13819, 1279399, 5784 } },
 }
 local function readRide()
     local rode = ns.cdb and ns.cdb.rode or 0
