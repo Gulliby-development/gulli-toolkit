@@ -252,5 +252,19 @@ class Retries(unittest.TestCase):
         self.assertEqual(len(calls), U.B.RETRIES + 1)
 
 
+class Refused(unittest.TestCase):
+    def test_a_refused_upload_says_why(self):
+        import urllib.error
+        from unittest import mock
+        body = io.BytesIO(b'{"errorCode": 1018,\n "errorMessage": "Invalid slug"}')
+        err = urllib.error.HTTPError("https://wow.curseforge.com/x", 400, "Bad Request", {}, body)
+        with mock.patch.object(U.urllib.request, "urlopen", side_effect=err):
+            with self.assertRaises(SystemExit) as got:
+                U.cf("/api/projects/5/upload-file", "secret-token", b"zip", "x")
+        self.assertIn("400", str(got.exception))
+        self.assertIn("Invalid slug", str(got.exception))
+        self.assertNotIn("secret-token", str(got.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
