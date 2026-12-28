@@ -168,6 +168,9 @@ function Fake(spec)
     -- once the profession window was open
     W.spells = spec.spells or {}
     C_SpellBook = { IsSpellKnown = function(spell) return W.spells[spell] == true or W.known[spell] == true end }
+    -- spec.quests: the quests this character did (quest id -> true)
+    W.quests = spec.quests or {}
+    C_QuestLog = { IsQuestFlaggedCompleted = function(id) return W.quests[id] == true end }
     C_Reputation = { GetFactionDataByID = function(id)
         local r = W.rep[id]
         if not r then return nil end

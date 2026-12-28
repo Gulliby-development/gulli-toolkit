@@ -284,7 +284,7 @@ end
 -- Each value names the topics that change it (ns.TOPICS: the events of that kind), so a bag
 -- update never throws away what was read about recipes. ns.version counts the changes: the
 -- window keeps what it built while the number stands.
-ns.TOPICS = { "skills", "rep", "currency", "bags", "names", "level" }
+ns.TOPICS = { "skills", "rep", "currency", "bags", "names", "level", "quests" }
 ns.cache, ns.version = {}, 0
 local topicKeys = {}   -- topic -> the cached keys it changes
 -- topic: one of ns.TOPICS, or nil for everything (a setting, a wish, a reset).
@@ -579,7 +579,7 @@ local function factions()
         for _, raw in ipairs(D.rep[f[1]] or {}) do
             local e = { item = raw[1], standing = raw[2], cost = raw[3], cur = raw[4], npc = raw[5],
                         kind = ns.ITEM_KIND[raw[6]] or "other", slot = D.slots[raw[7]], line = raw[8],
-                        spell = raw[9], level = raw[10] or 0, faction = f[1], side = f[3] }
+                        spell = raw[9], level = raw[10] or 0, quest = raw[11], faction = f[1], side = f[3] }
             list[#list + 1] = e
             all[e.item] = all[e.item] or {}
             table.insert(all[e.item], e)
@@ -846,12 +846,48 @@ function ns.RecipeRep(r)
     return r.kind == "rep" and ns.Entry(r.ref) or nil
 end
 
+-- Was this quest done? Never for a repeatable one (a negative id): it gives its reward again.
+local function questFlagged(id)
+    if id < 0 then return false end
+    if ns.turnedIn[id] then return true end
+    local flagged = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted or IsQuestFlaggedCompleted
+    if not flagged then return false end
+    local ok, done = pcall(flagged, id)
+    return ok and ns.Game.Readable(done) and done == true
+end
+ns.turnedIn = {}   -- handed in just now: the game's own answer may come a moment later
+-- The recipe states outlive a bag change, so what was read of the few reward patterns is noted
+-- (item -> in the bags), and only a change of one of them drops the states (ns.QuestBags).
+ns.questHeld = {}
+function ns.QuestBags()
+    for item, was in pairs(ns.questHeld) do
+        if (itemCount(item) > 0) ~= was then
+            ns.questHeld = {}
+            return ns.Invalidate("quests")
+        end
+    end
+end
+-- A quest's reward (e.quest) whose standing is reached: "can" while the quest is still to do,
+-- "learn" once its pattern is in the bags, "questdone" when the quest was done and the reward is
+-- not there: no one gives it a second time.
+local function questState(e)
+    if e.spell > 0 then
+        local held = itemCount(e.item) > 0
+        ns.questHeld[e.item] = held
+        if held then return "learn" end
+    end
+    return questFlagged(e.quest) and "questdone" or "can"
+end
+-- The states that mean "take it now".
+ns.NOW = { can = true, learn = true }
+
 -- A recipe for this character: known, alt (the profession is on another character that knows
--- it), noprof, skill (learn), rep (the entry), can (a trainer or a vendor has it now) or hunt
--- (a drop, a quest or unknown: nothing to wait for).
+-- it), noprof, skill (learn), rep (the entry), can (a trainer or a vendor has it now, or a
+-- quest gives it: then with the entry), learn or questdone (a quest's reward, see questState)
+-- or hunt (a drop, a quest or unknown: nothing to wait for).
 function ns.RecipeState(r)
-    -- read once per recipe and kept until a skill or a standing changes
-    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    -- read once per recipe and kept until a skill, a standing or a quest changes
+    local states = ns.Cached("states", function() return {} end, "skills", "rep", "quests")
     local s = states[r.spell]
     if not s then
         s = { ns.ReadState(r) }
@@ -871,6 +907,7 @@ function ns.ReadState(r)
     local e = ns.RecipeRep(r)
     if e then
         if ns.Standing(e.faction).reaction < e.standing then return "rep", e end
+        if e.quest then return questState(e), e end
         return "can"
     end
     if r.kind == "trainer" or r.kind == "vendor" then return "can" end
@@ -913,7 +950,7 @@ function ns.SourceOf(r) return r.kind == "starter" and "trainer" or r.kind end
 local function passes(state, filter, x)
     if x and ns.Hides(x) then return false end
     if filter == "miss" then return not ns.GOT[state] end
-    if filter == "can" then return state == "can" end
+    if filter == "can" then return ns.NOW[state] == true end
     return true
 end
 
@@ -926,7 +963,7 @@ end
 -- The last list asked for is kept (a click on a row asks for the same one again).
 function ns.Recipes(line, opts)
     opts = opts or {}
-    local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names")
+    local memo = ns.Cached("recipes", function() return {} end, "skills", "rep", "names", "quests")
     local sig = table.concat({ line, opts.slot or "", opts.filter or "", opts.find or "",
                               ns.db and ns.db.showGone and "g" or "", opts.high and "h" or "",
                               opts.forever and "f" or "", opts.source or "" }, "|")
@@ -966,7 +1003,7 @@ end
 -- once. Nothing of this runs before the window was opened.
 function ns.Warm()
     local S = ns.Skin
-    local states = ns.Cached("states", function() return {} end, "skills", "rep")
+    local states = ns.Cached("states", function() return {} end, "skills", "rep", "quests")
     if states.warm or not (S and S.Job) or S.JobRunning("treasuryWarm") then return end
     S.Job("treasuryWarm", function()
         local lines = ns.Data.lines
@@ -1067,6 +1104,7 @@ function ns.Source(r)
         local e = ns.Entry(r.ref)
         if e then
             src.faction, src.standing, src.cost, src.cur, src.npc = e.faction, e.standing, e.cost, e.cur, e.npc
+            src.quest = e.quest
             local n = ns.Data.npc[e.npc]
             src.who = n and n[1] ~= "" and n[1] or nil
         end
@@ -1115,9 +1153,10 @@ end
 -- An item of a faction for this character: known (its recipe), have (in the bags or the bank),
 -- rep (the standing is short), noprof (a pattern of a profession the character lacks),
 -- cost (the currency is short), sold (the faction's officer sells it and the data does not name
--- the standing, so nobody can say whether this character may buy it) or can.
+-- the standing, so nobody can say whether this character may buy it), learn or questdone (a
+-- quest's reward, see questState) or can.
 function ns.RepState(e)
-    local states = ns.Cached("repStates", function() return {} end, "skills", "rep", "currency", "bags")
+    local states = ns.Cached("repStates", function() return {} end, "skills", "rep", "currency", "bags", "quests")
     local s = states[e]
     if not s then
         s = ns.ReadRepState(e)
@@ -1137,6 +1176,7 @@ function ns.ReadRepState(e)
     if st.reaction < e.standing then return "rep" end
     if e.spell > 0 and ns.Rank(e.line) <= 0 then return "noprof" end
     if e.cur > 0 and e.cost > ns.Currency(e.cur).have then return "cost" end
+    if e.quest then return questState(e) end
     return "can"
 end
 
@@ -1234,7 +1274,7 @@ function ns.Factions()
                 local can, n = 0, 0
                 for _, e in ipairs(ns.repRows[f[1]]) do
                     n = n + 1
-                    if not ns.Hides(e) and ns.RepState(e) == "can" then can = can + 1 end
+                    if not ns.Hides(e) and ns.NOW[ns.RepState(e)] then can = can + 1 end
                 end
                 out[#out + 1] = { id = f[1], name = st.name, group = ns.FactionGroup(f[1]), reaction = st.reaction,
                                   earned = st.earned, met = st.met, count = n, can = can,
@@ -1249,7 +1289,7 @@ function ns.Factions()
             return a.at < b.at
         end)
         return out
-    end, "skills", "rep", "currency", "bags")
+    end, "skills", "rep", "currency", "bags", "quests")
 end
 
 -- How far a standing's bar is filled, 0..1.
@@ -2363,7 +2403,8 @@ end
 ns.WISH_GROUPS = { "can", "grow", "hunt", "got" }
 local WISH_GROUP = { can = "can", learn = "can", skill = "grow", rep = "grow", noprof = "grow", cost = "grow",
                      alt = "grow", hunt = "hunt", sold = "hunt", class = "hunt", known = "got", have = "got",
-                     rank = "grow", side = "hunt", closed = "hunt", low = "grow" }
+                     rank = "grow", side = "hunt", closed = "hunt", low = "grow",
+                     questdone = "hunt" }
 
 -- The wishes page by page (owner's request of 2026-12-09): a `head` per section of
 -- ns.WISH_SECTIONS that has wishes, and under it its wishes by what stands in the way (the
@@ -2758,7 +2799,7 @@ end
 -- last one, and only while the window shows; a closed window reads again when it opens.
 local TOPIC = { SKILL_LINES_CHANGED = "skills", NEW_RECIPE_LEARNED = "skills", TRADE_SKILL_LIST_UPDATE = "skills",
                 LEARNED_SPELL_IN_SKILL_LINE = "skills", PLAYER_LEVEL_UP = "level",
-                BAG_UPDATE_DELAYED = "bags", GET_ITEM_INFO_RECEIVED = "names" }
+                BAG_UPDATE_DELAYED = "bags", QUEST_TURNED_IN = "quests", GET_ITEM_INFO_RECEIVED = "names" }
 local UNSURE = { UPDATE_FACTION = "rep", CURRENCY_DISPLAY_UPDATE = "currency" }
 local function later(event)
     if UNSURE[event] then
@@ -2766,6 +2807,7 @@ local function later(event)
         ns.unsure[UNSURE[event]] = true
     else
         ns.Invalidate(TOPIC[event])
+        if event == "BAG_UPDATE_DELAYED" then ns.QuestBags() end
         ns.redraw = true
     end
     if not (ns.Shown and ns.Shown()) then
@@ -2787,7 +2829,7 @@ ns.Later = later
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "TRADE_SKILL_LIST_UPDATE",
                  "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED",
-                 "MERCHANT_SHOW", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }
+                 "MERCHANT_SHOW", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP", "QUEST_TURNED_IN" }
 
 -- A wish the character got (a pattern bought, a recipe learned, an item looted) leaves the list
 -- at once, also while the window is closed; at a vendor his offers follow. Nothing to do without
@@ -2838,6 +2880,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
             local me = ns.Me()
             if me then me.known[a1] = true end
         end
+        if event == "QUEST_TURNED_IN" and ns.Game.Readable(a1) and type(a1) == "number" then ns.turnedIn[a1] = true end
         later(event)
         if WISH_EVENTS[event] then ns.CheckWishes() end
     end

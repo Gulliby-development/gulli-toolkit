@@ -105,6 +105,8 @@ function ns.StateText(state, arg)
         if state == "low" then return L.S_FAIR_LOW:format(fair.ql or 0), S.FAINT end
     end
     local pvp = type(arg) == "table" and (arg.pvp or arg.honor ~= nil)
+    if state == "can" and type(arg) == "table" and arg.quest then return L.S_QUEST, S.WARN, MARK.wait end
+    if state == "questdone" then return L.S_QUESTDONE, S.FAINT end
     if state == "can" then return (pvp and L.S_PVP_BUY) or (real and L.S_BUY) or L.S_CAN, S.WARN, MARK.wait end
     if state == "cost" and pvp then return L.S_PVP_SHORT, S.BAD, MARK.bad end
     if state == "rank" then return L.S_RANK:format(type(arg) == "table" and arg.rank or tonumber(arg) or 0), S.BAD, MARK.bad end
@@ -297,7 +299,8 @@ ns.SkillW = skillW
 -- standing that is still closed.
 
 local MARK_OF = { known = "check", have = "check", alt = "check", can = "dot", learn = "dot", skill = "ring", rep = "ring",
-                  cost = "ring", class = "lock", rank = "lock", side = "lock", closed = "lock", low = "lock" }
+                  cost = "ring", class = "lock", rank = "lock", side = "lock", closed = "lock", low = "lock",
+                  questdone = "lock" }
 local MARK_COLOR = { check = S.GOOD, dot = S.WARN, ring = S.BAD, lock = S.FAINT }
 function ns.MarkOf(state)
     local kind = MARK_OF[state]
@@ -406,6 +409,8 @@ local function decorate(v)
     v.name = quality and (S.QualityHex(quality) .. v.full .. "|r") or v.full
     if e and e.world and e.set then v.name = v.name .. "  " .. colour(T0_MARK, S.GOLD) end
     if v.recipe then v.kindIcon = ns.KIND_ICON[r.kind] end
+    -- a quest's reward among a faction's goods
+    if e and e.quest then v.kindIcon = ns.KIND_ICON.quest end
     if e and e.cost > 0 then
         v.price = e.cur > 0 and number(e.cost) or S.MoneyText(e.cost, true)
         v.priceBad = v.state == "cost"
@@ -442,7 +447,8 @@ local function recipeFacts(r, state, arg)
         { L.F_LEARN, rank > 0 and L.F_OF_YOURS:format(r.learn, rank) or tostring(r.learn),
           rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or nil },
         { L.F_SLOT, L["SLOT_" .. r.slot:upper()] },
-        { L.F_SOURCE, src.where and table.concat(src.where, "; ") or L["SRC_" .. r.kind:upper()] },
+        { L.F_SOURCE, src.where and table.concat(src.where, "; ")
+                      or L["SRC_" .. (src.quest and "QUEST" or r.kind:upper())] },
     }
     local spot
     if src.kind == "rep" and src.faction then
@@ -589,6 +595,7 @@ local function entryFacts(e, state, arg)
     local out = {
         { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing), standingColour(st, e.standing) },
     }
+    if e.quest then table.insert(out, 1, { L.F_SOURCE, L.SRC_QUEST }) end
     local level = ns.ReqLevel(e)
     if level > 0 and e.spell == 0 then out[#out + 1] = { L.F_LEVEL, tostring(level) } end
     local cost = ns.CostText(e.cost, e.cur)
@@ -607,7 +614,7 @@ local function entryFacts(e, state, arg)
         out[#out + 1] = { L.F_TEACHES, ns.RecipeName(r) }
         out[#out + 1] = { ns.LineName(r.line), rank > 0 and L.F_OF_YOURS:format(r.learn, rank) or tostring(r.learn),
                           rank > 0 and (rank >= r.learn and S.GOOD or S.BAD) or nil }
-    else
+    elseif not e.quest then
         out[#out + 1] = { L.F_SOURCE, L["KIND_" .. e.kind:upper()] }
     end
     local text, c = ns.StateText(state, e)
@@ -1111,7 +1118,7 @@ local function fillCell(c, v, P, b)
         c.note:SetText(v.note or "")
         x = x - P.noteW - 6
     end
-    local kind = P.showKind and v.kindIcon or nil
+    local kind = (P.showKind or (v.entry and v.entry.quest)) and v.kindIcon or nil
     c.kind:SetShown(kind ~= nil)
     if kind then
         c.kind:SetTexture(kind)
@@ -1387,7 +1394,7 @@ local function fitCols(P, views)
     local cut = 0
     for _, v in ipairs(views) do
         decorate(v)
-        if measure(v.label) > room then cut = cut + 1 end
+        if measure(v.label) > room - (v.entry and v.entry.quest and 18 or 0) then cut = cut + 1 end
     end
     return (cut * 8 > #views) and 2 or 3
 end
@@ -1620,7 +1627,9 @@ local function inspectFacts(v)
             short = text
             if src.kind == "trainer" and (src.cost or 0) > 0 then text = text .. ", " .. S.MoneyText(src.cost, true) end
         end
-        rows[#rows + 1] = { icon = ns.KIND_ICON[src.kind], label = L.F_SOURCE, value = text, short = short }
+        if src.quest then text, short = L.SRC_QUEST .. ": " .. text, L.SRC_QUEST .. ": " .. short end
+        rows[#rows + 1] = { icon = ns.KIND_ICON[src.quest and "quest" or src.kind], label = L.F_SOURCE,
+                            value = text, short = short }
     elseif e.world and ns.T0(e) then
         local t0, where = ns.T0(e), ns.T0Where(e) or { L.SRC_WORLD }
         local text = where[1] .. (#where > 1 and (" " .. L.AND_MORE:format(#where - 1)) or "")
@@ -1634,9 +1643,9 @@ local function inspectFacts(v)
     else
         spot = ns.Spot(e.npc)
         if spot and spot.who ~= "" then
-            rows[#rows + 1] = { icon = ns.KIND_ICON.vendor, label = L.F_SOURCE,
-                                value = colour(spot.who, S.GOLD) .. (spot.zone and (", " .. spot.zone) or ""),
-                                short = colour(spot.who, S.GOLD) }
+            local who = (e.quest and (L.SRC_QUEST .. ": ") or "") .. colour(spot.who, S.GOLD)
+            rows[#rows + 1] = { icon = ns.KIND_ICON[e.quest and "quest" or "vendor"], label = L.F_SOURCE,
+                                value = who .. (spot.zone and (", " .. spot.zone) or ""), short = who }
         end
     end
     local faction, standing = (e and e.faction) or (src and src.faction), (e and e.standing) or (src and src.standing)
@@ -2283,6 +2292,7 @@ local function paintLadder(repP)
                         end
                     end
                     if it.spell > 0 then m.skill, m.recipes = true, true end
+                    if it.quest then m.quests = true end
                     if it.cost > 0 then
                         local text = it.cur > 0 and number(it.cost) or S.MoneyText(it.cost, true)
                         if #text > #longest then longest = text end
@@ -2335,6 +2345,7 @@ local function paintLadder(repP)
         legend[#legend + 1] = { sample = "45", color = S.GOLD_DIM,
                                 text = L.LEG_PRICE:format(c and c.name or L.CURRENCY), opt = true }
     end
+    if memo.quests then legend[#legend + 1] = { icon = ns.KIND_ICON.quest, text = L.SRC_QUEST, opt = true } end
     legend[#legend + 1] = { sep = true }
     legend[#legend + 1] = { mark = "check", text = L.S_KNOWN }
     legend[#legend + 1] = { mark = "dot", text = L.S_CAN }
@@ -3309,6 +3320,7 @@ function ns.WishNote(w)
         local spot = ns.Spot((src and src.npc) or (e and e.npc))
         local who = (src and src.who) or (spot and spot.who ~= "" and spot.who) or nil
         if who then return (spot and spot.zone) and (who .. ", " .. spot.zone) or who end
+        if e and e.quest or src and src.quest then return L.S_QUEST end
         return src and L["SRC_" .. src.kind:upper()] or (ns.StateText(state))
     end
     if state == "skill" and r then return L.NOTE_SKILL:format(r.learn, ns.Rank(r.line)) end
