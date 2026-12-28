@@ -70,6 +70,9 @@ jobs:
       - name: Craftsman's Writ generator reads AllTheThings' format
         run: python3 tools/craftsmanswrit/test_build_data.py
 
+      - name: Quest factions from AllTheThings
+        run: python3 tools/dungeonprep/test_att.py
+
       - name: Lint (luacheck, only the warnings that are bugs)
         run: python3 tools/lint/luacheck.py
 

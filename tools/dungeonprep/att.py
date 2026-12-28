@@ -27,8 +27,8 @@ The file is Lua, read as text: never run.
 """
 import re
 
-ALLIANCE = {"HUMAN", "DWARF", "NIGHTELF", "GNOME", "DRAENEI", "WORGEN"}
-HORDE = {"ORC", "UNDEAD", "SCOURGE", "TAUREN", "TROLL", "BLOODELF", "GOBLIN"}
+ALLIANCE = {"HUMAN", "DWARF", "NIGHTELF", "GNOME", "DRAENEI", "WORGEN", "SKYBORNE_ALLIANCE"}
+HORDE = {"ORC", "UNDEAD", "SCOURGE", "TAUREN", "TROLL", "BLOODELF", "GOBLIN", "SKYBORNE_HORDE"}
 
 TOKEN = re.compile(r'--\[(=*)\[.*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
                    r'\[(=*)\[.*?\]\2\]|[A-Za-z_][A-Za-z_0-9.]*|\d+|[(){}=,]', re.S)
@@ -84,6 +84,12 @@ def quests(path):
             elif j < len(toks):
                 value.append(toks[j])
                 j += 1
+                # exclude(TAUREN, HORDE_ONLY): every race of that side but some.
+                if j < len(toks) and toks[j] == "(":
+                    while j < len(toks) and toks[j] != ")":
+                        value.append(toks[j])
+                        j += 1
+                    j += 1
             frames[stack[-1]]["races"] = " ".join(value)
             i = j
             continue

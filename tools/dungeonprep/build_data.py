@@ -165,6 +165,8 @@ FINISHERS = {96335: 264770}
 QUESTS = {"BLACKMAW": [92065],
           # Class mount steps done in the dungeon whose objective the data cannot place there.
           "DME": [7643],  # Ancient Equine Spirit (Paladin): the spirit in Dire Maul East
+          # A Kingly Tribute (tier 1 leggings): the Crown Jewels lie in the Gordok Tribute chest.
+          "DMN": [99027, 99030, 99033],
           "SCHOLO": [7629]}  # Imp Delivery (Warlock): the parchment is made in Scholomance
 WORDS = {
     "THANES": ["Hall of Thanes"], "LORDAERON": ["Ruins of Lordaeron"], "EXCAVATION": ["Excavation Site"],
@@ -421,13 +423,14 @@ def load_xp(root):
 
 
 def load_att(root):
-    """Dungeon key -> {quest id: "A" | "H" | ""} from an AllTheThings checkout, and
-    {quest id: {"pre", "alt", "lvl"}} of every quest there; both empty without one."""
+    """Dungeon key -> {quest id: "A" | "H" | ""} from an AllTheThings checkout,
+    {quest id: {"pre", "alt", "lvl"}} of every quest there, and the side of the quests in its
+    zone files (quest id -> "A" | "H" | ""); all empty without one."""
     if not root:
-        return {}, {}
+        return {}, {}, {}
     base = os.path.join(root, ".contrib", ".db", "forever")
     folder = os.path.join(base, "dungeons & raids")
-    out, links = {}, {}
+    out, links, sides = {}, {}, {}
     for key, name in ATT_FILES.items():
         path = os.path.join(folder, name + ".lua")
         if os.path.exists(path):
@@ -438,13 +441,16 @@ def load_att(root):
     for d, _, files in sorted(os.walk(base)):
         for f in sorted(files):
             if f.endswith(".lua"):
+                if os.path.relpath(d, base).split(os.sep)[0] == "zones":
+                    for qid, side in att.quests(os.path.join(d, f)).items():
+                        sides.setdefault(qid, side)
                 for qid, link in att.links(os.path.join(d, f)).items():
                     have = links.setdefault(qid, {"pre": [], "alt": [], "lvl": 0, "breadcrumb": False})
                     have["pre"] += [p for p in link["pre"] if p not in have["pre"]]
                     have["alt"] += [a for a in link["alt"] if a not in have["alt"]]
                     have["lvl"] = have["lvl"] or link["lvl"]
                     have["breadcrumb"] = have["breadcrumb"] or link["breadcrumb"]
-    return out, links
+    return out, links, sides
 
 
 def add_att_links(quests, links):
@@ -581,7 +587,7 @@ def main(root, att_root=None, gdq_root=None):
     # The data files and the Forever corrections, where everything Forever added lives.
     quests, npcs, objects, items = questie.load_forever(root)
     quest_xp = load_xp(root)
-    att_quests, att_links = load_att(att_root)
+    att_quests, att_links, att_zone_side = load_att(att_root)
     add_att_links(quests, att_links)
     add_starters(quests)
     add_class_masks(quests)
@@ -598,7 +604,9 @@ def main(root, att_root=None, gdq_root=None):
                 guide_tips.get(qid, {}).pop(stage, None)
             else:
                 guide_tips.setdefault(qid, {})[stage] = text
-    att_side = {}
+    # A zone file speaks only for a quest it calls both factions' and QuestieDB gives no race
+    # mask: Loren Ravenlock (tier 1 tokens) is a Horde NPC in QuestieDB, his quests are not.
+    att_side = {qid: s for qid, s in att_zone_side.items() if s == "" and not (quests.get(qid) or {}).get(Q_RACES)}
     for listed in att_quests.values():
         att_side.update(listed)
 

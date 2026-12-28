@@ -1822,6 +1822,30 @@ test("AllTheThings fills the gaps: its dungeon quests join, its faction wins for
     assert(not has("GNOMER", 2951), "a Sparklematic exchange stays out")
 end)
 
+test("the tier 1 token quests are for both factions, A Kingly Tribute in Dire Maul North", function()
+    local QUESTS = { UBRS = { 98969, 98970, 98974 }, DMW = { 99008, 99010, 99015 }, DMN = { 99027, 99030, 99033 },
+        SCHOLO = { 99036, 99039, 99042 }, SHAPERS = { 99019, 99020, 99025 } }
+    for _, who in ipairs({ { "Alliance", 1, "WARRIOR", 99027 }, { "Horde", 2, "WARRIOR", 99027 },
+        { "Alliance", 1, "PRIEST", 99030, 5 }, { "Horde", 8, "MAGE", 99033, 8 } }) do
+        Fake({ level = 60, raceID = who[2], faction = who[1], className = who[3], classID = who[5] })
+        local ns = Load()
+        for key, list in pairs(QUESTS) do
+            local n = 0
+            for _, e in ipairs(ns.Quests(key, 60).take) do
+                for _, id in ipairs(list) do
+                    if e.id == id then
+                        n = n + 1
+                        if key == "DMN" then eq(id, who[4], who[3] .. " gets the quest of its own token") end
+                    end
+                end
+            end
+            eq(n, 1, who[1] .. " " .. who[3] .. " gets one token quest in " .. key)
+        end
+        eq(ns.Data.inside.DMN[who[4]], "d", "only its work is inside: the Gordok Tribute chest")
+        for _, id in ipairs(ns.Data.byDungeon.DMW) do assert(id ~= who[4], "not in Dire Maul West") end
+    end
+end)
+
 test("State Secrets waits for the Document Box of More Valuable Than Gold (ATT's sourceQuest)", function()
     Fake({ level = 52, raceID = 2, faction = "Horde", className = "PRIEST" })
     local ns = Load()
