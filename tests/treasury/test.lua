@@ -243,6 +243,45 @@ test("a quest's reward: do its quest, then the pattern in the bags, then known; 
     eq(ns.RepState(ns.Entry(274020)), "can", "no answer from the game")
 end)
 
+test("a reward two quests give: the pattern not chosen comes again at a higher standing", function()
+    -- 96414 at Friendly gives one of two schematics, 96415 at Honored the other one
+    local spec = { profs = { [202] = 300 }, rep = { [2765] = { 5, 4000 } }, items = {}, quests = { [96414] = true } }
+    Fake(spec)
+    local ns = Load()
+    local L = ns.L
+    local e = ns.Entry(274389)
+    local r = ns.bySpell[e.spell]
+    eq(e.quest, 96414)
+    eq(ns.RepState(e), "rep", "the first quest is done, the second asks for more")
+    local state, arg = ns.RecipeState(r)
+    eq(state, "rep", "the Professions page too")
+    eq(ns.StateText(state, arg), L.S_REP:format(ns.StandingName(6)), "and it names Honored")
+    eq(ns.StateText("rep", e), L.S_REP:format(ns.StandingName(6)))
+    eq(ns.Source(r).standing, 6, "its source as well")
+    spec.rep[2765] = { 6, 9000 }
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274389)), "can", "Honored: the second quest")
+    eq((ns.RecipeState(ns.bySpell[e.spell])), "can")
+    spec.quests[96415] = true
+    Fake(spec)
+    ns = Load()
+    eq(ns.RepState(ns.Entry(274389)), "questdone", "both are done")
+    -- a second quest that repeats is never done
+    Fake({ rep = { [609] = { 7, 21000 } }, items = {}, quests = { [8341] = true, [8342] = true } })
+    ns = Load()
+    eq(ns.RepState(ns.Entry(20451)), "can", "a repeatable quest gives the ring again")
+    -- the pattern in the bags waits for the skill on both pages alike
+    Fake({ profs = { [202] = 1 }, rep = { [2765] = { 5, 4000 } }, items = { [274389] = 1 } })
+    ns = Load()
+    e = ns.Entry(274389)
+    r = ns.bySpell[e.spell]
+    assert(r.learn > 1, "it asks for a skill")
+    eq((ns.RecipeState(r)), "skill")
+    eq(ns.RepState(e), "skill")
+    eq(ns.StateText("skill", e), ns.L.S_SKILL:format(r.learn), "with the rank it asks for")
+end)
+
 test("what the game does not have yet: hidden at first, a switch shows it, a wish of it stays", function()
     Fake({ faction = "Alliance", profs = { [TAILORING] = 300, [164] = 300 } })
     local ns = Load()

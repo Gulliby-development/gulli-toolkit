@@ -111,9 +111,12 @@ function ns.StateText(state, arg)
     if state == "cost" and pvp then return L.S_PVP_SHORT, S.BAD, MARK.bad end
     if state == "rank" then return L.S_RANK:format(type(arg) == "table" and arg.rank or tonumber(arg) or 0), S.BAD, MARK.bad end
     if state == "side" then return L.S_SIDE, S.FAINT end
-    if state == "skill" then return L.S_SKILL:format(arg or 0), S.BAD, MARK.bad end
+    if state == "skill" then
+        local r = type(arg) == "table" and ns.bySpell[arg.spell]
+        return L.S_SKILL:format(r and r.learn or tonumber(arg) or 0), S.BAD, MARK.bad
+    end
     if state == "rep" then
-        return L.S_REP:format(ns.StandingName(type(arg) == "table" and arg.standing or 5)), S.BAD, MARK.bad
+        return L.S_REP:format(ns.StandingName(type(arg) == "table" and (ns.AskStanding(arg) or arg.standing) or 5)), S.BAD, MARK.bad
     end
     if state == "cost" and real then
         local _, short = ns.RealState(arg)
@@ -591,9 +594,9 @@ local function entryFacts(e, state, arg)
     if e.fair then return fairFacts(e, state) end
     if e.world then return dropFacts(e, state) end
     if e.real then return realFacts(e, state) end
-    local st = ns.Standing(e.faction)
+    local st, ask = ns.Standing(e.faction), ns.AskStanding(e) or e.standing
     local out = {
-        { L.F_FACTION, st.name .. ", " .. ns.StandingName(e.standing), standingColour(st, e.standing) },
+        { L.F_FACTION, st.name .. ", " .. ns.StandingName(ask), standingColour(st, ask) },
     }
     if e.quest then table.insert(out, 1, { L.F_SOURCE, L.SRC_QUEST }) end
     local level = ns.ReqLevel(e)
@@ -1648,7 +1651,7 @@ local function inspectFacts(v)
                                 value = who .. (spot.zone and (", " .. spot.zone) or ""), short = who }
         end
     end
-    local faction, standing = (e and e.faction) or (src and src.faction), (e and e.standing) or (src and src.standing)
+    local faction, standing = (e and e.faction) or (src and src.faction), (e and (ns.AskStanding(e) or e.standing)) or (src and src.standing)
     if faction then
         local st = ns.Standing(faction)
         local c = standingColour(st, standing)
@@ -3328,8 +3331,9 @@ function ns.WishNote(w)
         local entry = e or (type(w.arg) == "table" and w.arg) or nil
         if entry then
             local st = ns.Standing(entry.faction)
-            local need = math.max(0, (ns.REP_AT[entry.standing] or 0) - st.earned)
-            return L.NOTE_REP:format(ns.StandingName(entry.standing), number(need))
+            local ask = ns.AskStanding(entry) or entry.standing
+            local need = math.max(0, (ns.REP_AT[ask] or 0) - st.earned)
+            return L.NOTE_REP:format(ns.StandingName(ask), number(need))
         end
     end
     if state == "hunt" and r then

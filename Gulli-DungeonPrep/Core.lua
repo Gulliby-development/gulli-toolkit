@@ -758,7 +758,13 @@ function ns.Chain(id, this)
     local D = data()
     local out = {}
     this = this or id
-    for i, c in ipairs((D.chain and D.chain[id]) or {}) do
+    -- A step only another profession can take (the leatherworker's end of Onyxia's chain) is no
+    -- step of this character.
+    local ids = {}
+    for _, c in ipairs((D.chain and D.chain[id]) or {}) do
+        if c == this or forMyTrade(c) then ids[#ids + 1] = c end
+    end
+    for i, c in ipairs(ids) do
         local s = { id = c, n = i, this = c == this, x = 0, y = 0, area = 0, who = "" }
         local q, p = D.quest[c], D.pre and D.pre[c]
         if q then

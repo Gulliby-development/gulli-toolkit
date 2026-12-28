@@ -579,7 +579,7 @@ local function factions()
         for _, raw in ipairs(D.rep[f[1]] or {}) do
             local e = { item = raw[1], standing = raw[2], cost = raw[3], cur = raw[4], npc = raw[5],
                         kind = ns.ITEM_KIND[raw[6]] or "other", slot = D.slots[raw[7]], line = raw[8],
-                        spell = raw[9], level = raw[10] or 0, quest = raw[11], faction = f[1], side = f[3] }
+                        spell = raw[9], level = raw[10] or 0, quest = raw[11], more = raw[12], faction = f[1], side = f[3] }
             list[#list + 1] = e
             all[e.item] = all[e.item] or {}
             table.insert(all[e.item], e)
@@ -867,16 +867,28 @@ function ns.QuestBags()
         end
     end
 end
--- A quest's reward (e.quest) whose standing is reached: "can" while the quest is still to do,
--- "learn" once its pattern is in the bags, "questdone" when the quest was done and the reward is
--- not there: no one gives it a second time.
+-- The standing a quest's reward asks for now. More than one quest may give it (e.more = standing,
+-- quest, ...: the schematic not chosen at Friendly comes at Honored): the first one still to do,
+-- and nil once all were done.
+function ns.AskStanding(e)
+    if not e.quest or not questFlagged(e.quest) then return e.standing end
+    for i = 1, #(e.more or {}), 2 do
+        if not questFlagged(e.more[i + 1]) then return e.more[i] end
+    end
+end
+-- A quest's reward (e.quest) whose standing is reached: "can" while a quest that gives it is
+-- still to do, "rep" while that one asks for a higher standing (ns.AskStanding), "learn" once its
+-- pattern is in the bags, "questdone" when they were done and the reward is not there: no one
+-- gives it again.
 local function questState(e)
     if e.spell > 0 then
         local held = itemCount(e.item) > 0
         ns.questHeld[e.item] = held
         if held then return "learn" end
     end
-    return questFlagged(e.quest) and "questdone" or "can"
+    local ask = ns.AskStanding(e)
+    if not ask then return "questdone" end
+    return ns.Standing(e.faction).reaction < ask and "rep" or "can"
 end
 -- The states that mean "take it now".
 ns.NOW = { can = true, learn = true }
@@ -1103,7 +1115,7 @@ function ns.Source(r)
     elseif r.kind == "rep" then
         local e = ns.Entry(r.ref)
         if e then
-            src.faction, src.standing, src.cost, src.cur, src.npc = e.faction, e.standing, e.cost, e.cur, e.npc
+            src.faction, src.standing, src.cost, src.cur, src.npc = e.faction, ns.AskStanding(e) or e.standing, e.cost, e.cur, e.npc
             src.quest = e.quest
             local n = ns.Data.npc[e.npc]
             src.who = n and n[1] ~= "" and n[1] or nil
@@ -1176,7 +1188,12 @@ function ns.ReadRepState(e)
     if st.reaction < e.standing then return "rep" end
     if e.spell > 0 and ns.Rank(e.line) <= 0 then return "noprof" end
     if e.cur > 0 and e.cost > ns.Currency(e.cur).have then return "cost" end
-    if e.quest then return questState(e) end
+    if e.quest then
+        local state = questState(e)
+        local r = state == "learn" and ns.bySpell[e.spell]
+        -- the pattern waits in the bags for the skill, as the Professions page says
+        return r and ns.Rank(e.line) < r.learn and "skill" or state
+    end
     return "can"
 end
 

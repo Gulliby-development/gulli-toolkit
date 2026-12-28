@@ -891,14 +891,21 @@ D.quest = {
 [99600]={"The Darkness Below",60,60,0,0,"Jereman",16597,{},{93314},{},"",0,0,"Jereman",16597,0,0,2,3},
 [99602]={"The Wild King Must Die",60,60,0,0,"Jereman",16597,{},{99600},{},"",0,0,"Jereman",16597,0,0,3,3},
 }
--- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.
--- Quests only a profession can take: quest -> { skill line, rank }.
+-- Quests only a profession can take (also through an earlier quest): quest -> { skill line, rank }.
 D.skill = {
+[2203]={171,210},
+[2847]={165,225},
 [2848]={165,225},
+[2853]={165,225},
+[2854]={165,225},
 [2855]={165,225},
+[2860]={165,225},
 [5103]={164,275},
+[5124]={164,275},
 [5126]={164,285},
 [5127]={164,285},
+[5143]={165,225},
+[5148]={165,225},
 [5306]={164,250},
 [7493]={165,300},
 [7497]={165,300},
@@ -906,6 +913,7 @@ D.skill = {
 [7650]={164,300},
 [7651]={164,300},
 }
+-- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.
 D.pre = {
 [350]={"Look to an Old Friend",31,"Master Mathias Shaw",1519,78.3,70.7},
 [392]={"The Curious Visitor",29,"Warden Thelwater",1519,51.5,69.4},

@@ -6018,6 +6018,37 @@ test("a profession's quest is for that profession alone, from its rank", functio
     GetProfessions, GetProfessionInfo = nil, nil
     eq(find(7649), "take", "a client that cannot tell hides nothing")
     GetProfessions, GetProfessionInfo = profs, info
+    -- an earlier step of the profession closes the ones after it, and a chain ends for the others
+    -- with its last step they can take
+    local function chain(id)
+        local out = {}
+        for i, s in ipairs(ns.Chain(id, id)) do
+            eq(s.n, i, "the steps are numbered without a gap")
+            out[s.id] = true
+        end
+        return out
+    end
+    local function lists(key, id)
+        local q = ns.Quests(key, 60)
+        for _, g in ipairs({ "log", "take", "later", "finished" }) do
+            for _, e in ipairs(q[g]) do if e.id == id then return true end end
+        end
+        for _, l in ipairs(ns.ChainMap(key, 60).lanes) do
+            for _, s in ipairs(l.steps) do if s.id == id then return true end end
+        end
+    end
+    GetProfessions = function() return nil, 2 end
+    GetProfessionInfo = function() return "Beruf", 1, rank, 300, 0, 0, line end
+    line, rank = 165, 300
+    eq(lists("LBRS", 5124), nil, "it follows a blacksmith's quest")
+    assert(chain(7495)[7497] or chain(7490)[7493], "a leatherworker sees the last step")
+    line = 164
+    eq(lists("LBRS", 5124), true, "the blacksmith has it")
+    eq(chain(7495)[7497], nil, "not a leatherworker")
+    eq(chain(7495)[7496], true, "the steps for everyone stay")
+    eq(chain(7490)[7493], nil, "the Horde's chain too")
+    eq(chain(7497)[7497], true, "the quest's own page keeps itself")
+    GetProfessions, GetProfessionInfo = profs, info
     -- a rank gained draws the journal again
     W.RunTimers()
     local draws = 0

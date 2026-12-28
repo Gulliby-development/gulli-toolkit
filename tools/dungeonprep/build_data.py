@@ -395,6 +395,32 @@ def required_skill(q):
     return ask[1], ask.get(2) or 1
 
 
+def all_skills(quests):
+    """Quest -> (skill line, rank): its own, else the one an earlier quest it cannot do without asks
+    for (Fiery Plate Gauntlets comes only after Hot Fiery Death, a blacksmith's quest)."""
+    known = {}
+
+    def ask(qid, way=()):
+        if qid in known:
+            return known[qid]
+        q = quests.get(qid)
+        if q is None or qid in way:
+            return 0, 0
+        found = required_skill(q)
+        if not found[0]:
+            before = [ask(p, way + (qid,)) for p in seq(q.get(Q_PRE_GROUP) or {})]
+            one = [ask(p, way + (qid,)) for p in seq(q.get(Q_PRE_SINGLE) or {})]
+            # any one of these opens the quest, so all of them must ask for the same profession
+            if one and len({line for line, _ in one}) == 1:
+                before.append(min(one, key=lambda s: s[1]))
+            found = max(before, key=lambda s: (s[0] > 0, s[1]), default=(0, 0))
+        if not way:
+            known[qid] = found
+        return found
+
+    return {qid: ask(qid) for qid in quests}
+
+
 def zones_of(rec, spawns_key, zone_key):
     z = set()
     if rec.get(zone_key):
@@ -1109,13 +1135,6 @@ def main(root, att_root=None, gdq_root=None):
             lua_str(faction(q, qid)), num(x), num(y), lua_str(fwho), farea or 0, num(fx), num(fy),
             before + 1 if before + later else 0, before + later + 1 if before + later else 0))
     lines.append("}")
-    lines.append("-- Quests only a profession can take: quest -> { skill line, rank }.")
-    lines.append("D.skill = {")
-    for qid in sorted(used):
-        line, rank = required_skill(quests[qid])
-        if line:
-            lines.append("[%d]={%d,%d}," % (qid, line, rank))
-    lines.append("}")
     # Quests before the dungeon quests that are not dungeon quests themselves, for their names.
     chains = {qid: chain(qid) for qid in used}
     others = set()
@@ -1123,6 +1142,14 @@ def main(root, att_root=None, gdq_root=None):
         for p in pres(qid) + chains[qid]:
             if p not in used and p in quests:
                 others.add(p)
+    skills = all_skills(quests)
+    lines.append("-- Quests only a profession can take (also through an earlier quest): quest -> { skill line, rank }.")
+    lines.append("D.skill = {")
+    for qid in sorted(used | others):
+        line, rank = skills[qid]
+        if line:
+            lines.append("[%d]={%d,%d}," % (qid, line, rank))
+    lines.append("}")
     lines.append("-- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.")
     lines.append("D.pre = {")
     for qid in sorted(others):

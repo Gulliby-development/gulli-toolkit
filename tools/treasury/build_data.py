@@ -54,7 +54,8 @@ Out comes ns.Data:
 - factions = { { id, English name, side, group }, ... } in window order (group forever, classic
   or city);
 - rep[faction id] = rows { item, standing 4..8, cost, currency id, npc key, kind, slot,
-  skill line, recipe spell, required level, and for a quest's reward the quest (minus it: repeatable) }, lowest standing first and the items with standing 0
+  skill line, recipe spell, required level, and for a quest's reward the quest (minus it: repeatable) and, when others give it too,
+  { standing, quest, ... } of those }, lowest standing first and the items with standing 0
   (the data does not tell it) last. kind is one of ITEM_KINDS; the skill line and the spell are 0
   unless the item is a pattern of a recipe above; the level is 0 when the data has none;
 - npc[key] = { name, map, x, y, side }: where a vendor stands. key is ATT's npc id, or the name for
@@ -377,6 +378,7 @@ class Walk:
         self.factions, self.maps, self.cur = factions, maps, currencies
         self.rows = {}   # faction -> item -> row
         self.npcs = {}   # npc id -> (map, x, y, side)
+        self.gives = {}    # (faction, item) -> the quests that give it: { (standing, quest id) }
         self.givers = {}   # a quest giver's npc id -> the same
         self.subs = {}   # a supply officer -> the one who sells the same outside the battleground
         self.arena = False   # is the file read now a battleground's
@@ -488,6 +490,8 @@ class Walk:
             cost = ctx.get("cost") or (0, 0)
             new = [first, ctx["standing"], cost[1], cost[0], ctx.get("npc") or 0, ctx.get("side", ""),
                    ctx.get("giver") or 0, ctx.get("quest") or 0]
+            if ctx.get("quest") and ctx["standing"]:
+                self.gives.setdefault((ctx["faction"], first), set()).add((ctx["standing"], ctx["quest"]))
             old = row.get(first)
             # the lowest standing wins (a known one over 0); at the same one, the entry with a price,
             # then the one a vendor sells (a quest reward the vendor also sells names no vendor)
@@ -1520,7 +1524,10 @@ def build(att):
             row = [item, standing, cost, cur, npc, kind, SLOTS.index(slot_of(item, table)) + 1, line, spell, level]
             # a quest's reward: the quest, so the window knows once it was done
             quest = giver[1] if len(giver) > 1 and not cost else 0
-            out.append(row + [quest] if quest else row)
+            # and, unless that one repeats, every other one that gives it (the pattern not chosen
+            # before, at a higher standing)
+            more = [n for s, q in sorted(walk.gives.get((fid, item), ())) if q != quest for n in (s, q)] if quest > 0 else []
+            out.append(row + ([quest] + ([more] if more else []) if quest else []))
             if item in att_items:
                 names[item] = att_items[item]
             if isinstance(npc, str) and fid in QUARTERMASTERS:
@@ -1620,7 +1627,8 @@ def lua(recipes, pat, factions, rep, npcs, names, fx, vend, world, real, t0, gon
         for r in rep[fid]:
             npc = quote(r[4]) if isinstance(r[4], str) else str(r[4])
             out.append("{%d,%d,%d,%d,%s,%s,%d,%d,%d,%d%s}," % (r[0], r[1], r[2], r[3], npc, quote(r[5]), r[6], r[7],
-                                                              r[8], r[9], ",%d" % r[10] if len(r) > 10 else ""))
+                                                              r[8], r[9], "".join(",%d" % r[10] for _ in r[10:11])
+                                                              + "".join(",{%s}" % ",".join(map(str, m)) for m in r[11:12])))
         out.append("},")
     out.append("}, npc = {")
     for k in sorted(npcs, key=str):
