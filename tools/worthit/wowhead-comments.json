@@ -1,5 +1,5 @@
 {
- "collected": "2026-12-20",
+ "collected": "2026-12-28",
  "quests": {
   "1001": {
    "comments": [
@@ -5794,6 +5794,25 @@
    "name": "Top of the Post",
    "objective": "Take mail from Everlook up to Innkeeper Sebelia on the summit of Mount Hyjal."
   },
+  "93314": {
+   "comments": [
+    {
+     "body": "I can't seem to get Verdant Labrynth to get marked explored. I've been running around an empty instance for 20mins but nothing.",
+     "date": "2026-12-17",
+     "rating": 1,
+     "user": "thedrifter2k"
+    },
+    {
+     "body": "Quest is turned in to the NPC \"Jereman\".\r\nHe is inside the raid instance, at the bottom of the spiral ramp that leads to the Council of Thorns boss encounter.",
+     "date": "2026-12-19",
+     "rating": 1,
+     "user": "Humboldt567"
+    }
+   ],
+   "description": "<Jereman shifts her weight, her feathers bristling in anger as she clacks her beak in displeasure.>\n\nI do not know what awaits us here, but there is an overwhelming sense of wrongness about the mountain I have not felt in centuries. Having gotten a taste of the Wild King's magic first-talon however, I know he must be stopped.\n\nI only pray we have arrived in time to save the other Wild Gods who reside here.",
+   "name": "The Gods of the Summit",
+   "objective": "Fully explore the Verdant Labyrinth, the Undergrove, and the Southern Peaks areas of Hyjal Summit."
+  },
   "93406": {
    "comments": [
     {
@@ -6346,6 +6365,25 @@
    "description": "My prayers have been answered! I am thankful that you have fought your way down here.\n\nI was sent here by the Oracle Tree to deliver a message to the slumbering druids here only to find it completely overrun by furbolg! They ambushed me before I could turn back and brought me down here--I fear for their next meal.\n\nI don't know about you, but I loathe this place. Under the earth is no place for the kaldorei.",
    "name": "Escaping Ban'ethil",
    "objective": "Help Sentinel Lynessa Duskblossom escape Ban'ethil Barrow Den, and report her safety to Sentinel Kyra Starsong in Dolanaar."
+  },
+  "99600": {
+   "comments": [],
+   "description": "We've done what we can for my fellows, but this is far from over. Something is very wrong down here in the dark.\n\nThere is something ancient down here, yes... very ancient indeed. And there is... pain and loss. Whatever this feeling is, it makes my feathers crawl.\n\nWhatever these druids are doing, they must be stopped.",
+   "name": "The Darkness Below",
+   "objective": "Descend into the depths below Hyjal and continue your search for the Wild King."
+  },
+  "99602": {
+   "comments": [
+    {
+     "body": "🗺️ Quick Overview\r\nQuest: The Wild King Must Die (quest=99602)\r\nZone / Instance: Hyjal Summit (20-player Raid)\r\nBoss Target: Valdrus Blackthorne (The Wild King — 13th / Final Boss)\r\nStart & End NPC: Jereman (inside Hyjal Summit)\r\n\r\nHotfix Reward: Big Bauble Bag + +200 Guardians of Hyjal Reputation\r\n\r\n1️⃣ Get to Hyjal Summit (Instance Entrance)\r\n📍 Start in: Winterspring → Darkwhisper Gorge (southern tip)\r\n\r\nRun south past the elite demons in Darkwhisper Gorge to reach the Hyjal Summit raid entrance portal.\r\n\r\n(Alternatively, take a Warlock summon directly to the meeting stone if your guild is already inside.)\r\n\r\n2️⃣ Progress Through the Raid & Pick Up the Quest\r\nClear your way through Hyjal Summit toward the final wing of the raid.\r\n\r\n👤 Find Jereman (standing alongside Nythus inside Hyjal Summit).\r\n\r\n💬 Speak to Jereman and accept [The Wild King Must Die]. He stays behind with Nythus while your raid pushes forward.\r\n\r\n3️⃣ Kill the Final Boss: Valdrus Blackthorne\r\n⚔️ Enter the Wild Ki",
+     "date": "2026-12-16",
+     "rating": -29,
+     "user": "Colgates"
+    }
+   ],
+   "description": "Valdrus Blackthorne. The 'Wild King'.\n\n<Jereman lets out a low hiss.>\n\nHe has turned his back on his oath as a druid and will pay for his crimes against the natural order! Only blood can repay the harm he has done here.\n\nGo, <name>! Enter the domain of Wild King and end him.\n\nI will remain here with Nythus to ensure that he is protected from any lingering remnants of Blackthorne's forces, and to ensure that none interfere as you bring the Wild King to justice.",
+   "name": "The Wild King Must Die",
+   "objective": "Kill the Wild King."
   }
  },
  "site": "https://www.wowhead.com/forever"
