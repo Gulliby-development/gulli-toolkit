@@ -46,7 +46,7 @@ T.en = {
     NOT_AT_AH = "Open the auction house to buy.",
     NO_BUY_API = "This client cannot buy from an addon. Use the Auctionator list.",
     HOW = "One click asks the auction house for the price, the next one buys. The game wants your click for both, so each line takes two clicks.",
-    DEAR = "Much dearer than in Auctionator's database.",
+    DEAR = "Much more expensive than in Auctionator's database.",
     ERR_START = "The auction house did not take the request. Click again.",
     ERR_NO_ANSWER = "No answer from the auction house. Click again.",
     ERR_SOLD_OUT = "Not enough on the auction house. Skip it or click again.",
@@ -103,7 +103,7 @@ T.en = {
     TOK_EACH = "%d Favor each",
     TAB_SETTINGS = "Settings",
     OPT_live = "Read the auction listings",
-    TIP_live = "At the auction house, Calculate reads every listing of what you buy, so a big buy pays for the dearer lots too. Away from it, the plan uses Auctionator's lowest price.",
+    TIP_live = "At the auction house, Calculate reads every listing of what you buy, so a big buy pays for the more expensive lots too. Away from it, the plan uses Auctionator's lowest price.",
     SCANNING = "Reading the auction: %d / %d",
     ESTIMATE = "An estimate from Auctionator's lowest price. At the auction house, Calculate reads the real listings.",
 }
