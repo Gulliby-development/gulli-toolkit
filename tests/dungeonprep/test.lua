@@ -1822,6 +1822,24 @@ test("AllTheThings fills the gaps: its dungeon quests join, its faction wins for
     assert(not has("GNOMER", 2951), "a Sparklematic exchange stays out")
 end)
 
+test("a raid shows its own quests too with Chains only on: its pages have no switch for it", function()
+    Fake({ level = 60, raceID = 2, faction = "Horde", className = "WARRIOR" })
+    local ns = Load()
+    eq(ns.Get("mainOnly"), true, "on by default")
+    for key, id in pairs({ BARROW = 97267, HYJAL = 93314 }) do
+        assert(ns.MainSet(key) and not ns.MainSet(key)[id], key .. ": no levelling chain")
+        eq(ns.ShownSet(key), nil, key .. ": every quest shows")
+        local q, found = ns.Quests(key, 60), false
+        eq(q.more, 0, key .. ": nothing is left out")
+        for _, list in ipairs({ q.log, q.take, q.later }) do
+            for _, e in ipairs(list) do
+                for _, step in ipairs(e.members or { e.id }) do if step == id then found = true end end
+            end
+        end
+        assert(found, key .. ": " .. id .. " is listed")
+    end
+end)
+
 test("the tier 1 token quests are for both factions, A Kingly Tribute in Dire Maul North", function()
     local QUESTS = { UBRS = { 98969, 98970, 98974 }, DMW = { 99008, 99010, 99015 }, DMN = { 99027, 99030, 99033 },
         SCHOLO = { 99036, 99039, 99042 }, SHAPERS = { 99019, 99020, 99025 } }
