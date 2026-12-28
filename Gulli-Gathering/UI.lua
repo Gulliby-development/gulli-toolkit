@@ -279,6 +279,7 @@ local function goldTip(g)
         end
     end
     if g.nodes >= 1 then row(L.GOLD_NODES, tostring(floor(g.nodes + 0.5))) end
+    row(L.GOLD_RIDE, ns.RidePercent() > 0 and "+" .. ns.RidePercent() .. "%" or L.GOLD_FOOT)
     if g.top then row(L.GOLD_TOP, ns.ItemName(g.top)) end
     if g.age >= 1 then row(L.GOLD_AGE, L.AGO_D:format(floor(g.age))) end
     GameTooltip:AddLine(L.TIP_GOLD, m[1], m[2], m[3], true)

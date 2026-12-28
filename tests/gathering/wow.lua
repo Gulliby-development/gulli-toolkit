@@ -244,7 +244,10 @@ function Fake(spec)
     -- the game gives north, then west
     UnitPosition = function(u) if u == "player" and W.north then return W.north, -W.east, 0, W.world end end
     GetPlayerFacing = function() return W.facing end
-    GetUnitSpeed = function() return W.moving and 7 or 0, 7, 0, 0 end
+    -- the second value is the speed it would run at now, on the mount when it sits on one
+    W.ride, W.rideSkill, W.knows = spec.ride or 7, spec.riding, spec.knows or {}
+    if W.rideSkill then W.skill[762] = { W.rideSkill, W.rideSkill, 0 } end
+    GetUnitSpeed = function() local v = W.mounted and W.ride or 7 return W.moving and v or 0, v, 0, 0 end
     IsPlayerMoving = function() return W.moving end
     IsMounted = function() return W.mounted end
     IsResting = function() return W.resting end
@@ -308,7 +311,7 @@ function Fake(spec)
         GetSpellInfo = function(id) return { name = "Spell" .. id, spellID = id } end,
         GetSpellTexture = function(id) return "spell" .. id end,
     }
-    IsPlayerSpell = function(id) return (id == 2383 and have.herb) or (id == 2580 and have.ore) or false end
+    IsPlayerSpell = function(id) return W.knows[id] or (id == 2383 and have.herb) or (id == 2580 and have.ore) or false end
     -- loot: a list of source GUIDs, one per slot
     W.loot = {}
     GetNumLootItems = function() return #W.loot end

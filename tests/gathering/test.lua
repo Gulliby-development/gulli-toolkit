@@ -2126,4 +2126,81 @@ test("the scanner: searches left off by a crash come back, also from a broken sa
     end
 end)
 
+-- how fast the character goes round a loop, whatever it does right now
+local function speed(spec)
+    Fake(spec)
+    local ns = Enter()
+    return ns.Speed(), ns
+end
+
+local function mount()
+    W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    run(2)
+end
+
+test("riding: the speed is the best mount the character can ride", function()
+    eq(speed({ herb = 300, level = 60 }), 7, "level 60 without a mount goes on foot")
+    eq(speed({ herb = 300, level = 60, riding = 75 }), 11.2, "Apprentice Riding")
+    eq(speed({ herb = 300, level = 60, riding = 150 }), 14, "Journeyman Riding")
+    eq(speed({ herb = 300, level = 45, knows = { [33388] = true } }), 11.2, "known as a spell only")
+    eq(speed({ herb = 300, level = 60, knows = { [33388] = true, [33391] = true } }), 14, "both spells")
+    eq(speed({ herb = 300, level = 60, knows = { [23161] = true } }), 14, "a warlock's Dreadsteed")
+    eq(speed({ herb = 300, level = 40, knows = { [13819] = true } }), 11.2, "a paladin's Warhorse")
+end)
+
+test("riding: getting on and off changes no number", function()
+    Fake({ herb = 300, ore = 300, level = 60, riding = 150, ride = 14, prices = pricesOf(1000) })
+    local ns = Enter()
+    local z = ns.ZoneRows("gold")[1]
+    local before = z.value
+    eq(ns.RidePercent(), 100, "+100%")
+    W.mounted = true
+    mount()
+    eq(ns.ZoneRows("gold")[1].value, before, "mounted")
+    W.mounted = false
+    mount()
+    eq(ns.ZoneRows("gold")[1].value, before, "on foot again")
+    eq(ns.cdb.rode, nil, "the skill said it: nothing to note")
+end)
+
+test("riding: a ride proves a speed the game did not tell", function()
+    local v, ns = speed({ herb = 300, level = 60, ride = 14 })
+    eq(v, 7, "nothing known yet")
+    W.mounted, W.taxi = true, true
+    mount()
+    eq(ns.Speed(), 7, "a flight is no ride")
+    W.taxi, W.ride = false, setmetatable({}, { __eq = error, __lt = error, __le = error })
+    issecretvalue = function(v) return rawequal(v, W.ride) end
+    mount()
+    eq(ns.Speed(), 7, "a hidden speed says nothing")
+    issecretvalue, W.ride = nil, 11.5 -- 60% and a little from the boots
+    mount()
+    eq(ns.Speed(), 11.2, "+60%")
+    W.ride = 14
+    mount()
+    W.mounted = false
+    eq(ns.Speed(), 14, "+100%, also on foot")
+    eq(ns.cdb.rode, 14, "saved")
+    eq(speed({ herb = 300, level = 60, cdb = { rode = 14 } }), 14, "after a reload")
+    for _, bad in ipairs({ "x", 99, {}, true }) do
+        eq(speed({ herb = 300, level = 60, cdb = { rode = bad } }), 7, "a broken save")
+        eq(#W.errors, 0, tostring(W.errors[1]))
+    end
+end)
+
+test("riding: learning it counts at once, a client that tells nothing goes by the level", function()
+    local _, ns = speed({ herb = 300, level = 60, riding = 75 })
+    W.skill[762] = { 150, 150, 0 }
+    W.Fire("SKILL_LINES_CHANGED")
+    run(2)
+    eq(ns.Speed(), 14, "Journeyman Riding learned")
+    Fake({ herb = 300, level = 60 })
+    IsPlayerSpell, C_SpellBook, C_SkillInfo = nil, nil, nil
+    ns = Enter()
+    eq(ns.Speed(), 11.2, "level 60")
+    Fake({ herb = 300, level = 30 })
+    IsPlayerSpell, C_SpellBook, C_SkillInfo = nil, nil, nil
+    eq(Enter().Speed(), 7, "level 30")
+end)
+
 W.finish()

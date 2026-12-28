@@ -63,17 +63,16 @@ ns.KIND_ORDER = { "herb", "ore", "skin" }
 
 -- Skills -------------------------------------------------------------------------------------------
 
-local skills
+local skills, ride
 local grows -- which picks of kinds still have a node that gives skill, see ns.GreyShows
-function ns.ForgetSkills() skills, grows = nil, nil end
+function ns.ForgetSkills() skills, grows, ride = nil, nil, nil end
 
 -- The first rank of a profession ends at 75. The game also names lines the character has not learned.
 local FIRST_CAP = 75
 local function learned(rank, cap)
     return type(rank) == "number" and rank > 0 and (cap == 0 or cap >= FIRST_CAP)
 end
-local function readSkill(kind)
-    local line = ns.KINDS[kind].line
+local function readSkill(line)
     if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
         local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, line)
         local cap = ok and type(info) == "table" and readable(info.maxRank) and tonumber(info.maxRank) or 0
@@ -99,7 +98,7 @@ end
 -- The character's skill in herb, ore or skin: { rank, cap, skill (with bonuses), name } or nil.
 function ns.Skill(kind)
     skills = skills or {}
-    if skills[kind] == nil then skills[kind] = readSkill(kind) end
+    if skills[kind] == nil then skills[kind] = readSkill(ns.KINDS[kind].line) end
     return skills[kind] or nil
 end
 function ns.KindName(kind)
@@ -358,13 +357,52 @@ function ns.Here()
     local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     return ns.ZoneOf(readable(map) and map or nil), -west, north, world
 end
--- Yards a second: what the character rides (or walks) at.
+-- Riding: its skill line, and per speed the skill it takes and the spells that give it (Apprentice and
+-- Journeyman Riding, then the mounts a paladin and a warlock are taught).
+local RIDING, FOOT = 762, 7
+local RIDES = {
+    { 14, 150, { 33391, 23214, 23161 } },
+    { 11.2, 75, { 33388, 13819, 5784 } },
+}
+local function readRide()
+    local rode = ns.cdb and ns.cdb.rode or 0
+    local skill = readSkill(RIDING)
+    local answered = skill
+    for _, r in ipairs(RIDES) do
+        if rode >= r[1] or skill and skill.rank >= r[2] then return r[1] end
+        for _, spell in ipairs(r[3]) do
+            local known = G.KnowsSpell(spell)
+            if known then return r[1] end
+            if known == false then answered = true end
+        end
+    end
+    -- a client that tells nothing about riding
+    if not answered and (UnitLevel and UnitLevel("player") or 1) >= 40 then return 11.2 end
+    return FOOT
+end
+-- Yards a second on a loop: the best mount the character can ride, also while it stands or walks, so the
+-- numbers of the window stay the same when it dismounts. Without a mount it goes on foot.
 function ns.Speed()
-    local _, run = nil, nil
-    if GetUnitSpeed then _, run = GetUnitSpeed("player") end
-    run = readable(run) and tonumber(run) or 7
-    local level = UnitLevel and UnitLevel("player") or 1
-    return max(run, level >= 40 and 11.2 or 7)
+    ride = ride or readRide()
+    return ride
+end
+-- How much faster than on foot, in percent: 0, 60 or 100.
+function ns.RidePercent() return floor((ns.Speed() / FOOT - 1) * 100 + 0.5) end
+-- The ride itself proves the speed, whatever the game says about the skill: once noted it stays.
+function ns.NoteRide()
+    if ns.paused or not (ns.cdb and GetUnitSpeed and IsMounted and IsMounted()) then return end
+    if UnitOnTaxi and UnitOnTaxi("player") then return end
+    local _, run = GetUnitSpeed("player")
+    run = readable(run) and tonumber(run) or 0
+    for _, r in ipairs(RIDES) do
+        if run >= r[1] - 0.1 then
+            if r[1] > ns.Speed() then
+                ns.cdb.rode, ride = r[1], nil
+                ns.Changed(true)
+            end
+            return
+        end
+    end
 end
 function ns.LapMinutes(yards) return max(1, floor(yards / ns.Speed() / 60 + 0.5)) end
 
@@ -659,6 +697,7 @@ function ns.Mend()
         if l.dir ~= -1 then l.dir = 1 end
     end
     if type(cdb.trainer) ~= "table" then cdb.trainer = {} end
+    if cdb.rode ~= RIDES[1][1] and cdb.rode ~= RIDES[2][1] then cdb.rode = nil end
     if cdb.trackingOff ~= nil then
         local good = {}
         for _, id in ipairs(type(cdb.trackingOff) == "table" and cdb.trackingOff or {}) do
@@ -758,6 +797,7 @@ function ns.Enter()
         if ns.StartPins then ns.StartPins() end
         if ns.GroundApply then ns.GroundApply() end
         ns.StartTracking()
+        ns.NoteRide()
         if ns.LiveApply then ns.LiveApply() end
         if ns.NearApply then ns.NearApply() end
         if ns.CircleApply then ns.CircleApply() end
@@ -848,6 +888,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if ns.TrackEvent then ns.TrackEvent(event) end
         if ns.FarmEvent then ns.FarmEvent(event) end
         if event == "ZONE_CHANGED_NEW_AREA" then ns.Changed() end
+        -- the speed comes a moment after the mount
+        if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then C_Timer.After(1, function() ns.NoteRide() end) end
         if event == "PLAYER_REGEN_ENABLED" and ns.entered and ns.GroundApply then ns.GroundApply() end
         if (event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST") and ns.LoopPin then ns.LoopPin() end
     end
