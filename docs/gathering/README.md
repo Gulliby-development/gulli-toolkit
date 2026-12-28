@@ -101,7 +101,7 @@ Every zone and every loop, ordered by how many places you pass. Once you learn a
 <details>
 <summary><b>How exact is the gold per hour?</b></summary>
 
-It is an estimate, best used to compare zones. It takes the average loot of each herb and vein, today's auction prices, the length of the loop and your speed, and it counts that other players take most of what grows. We set it beside 22 zones that players measured: half of the zones were within 1.6 times of the real number, some were farther off. An empty server gives more, a crowded zone less. **Bountiful Harvest** raises only the scarce materials (Pyrite, Bauxite, Pitchblende, Frilled Lichen, Rosecap, Stranglevine), so gems and Swiftthistle do not change with it. The loot of a few new herbs and veins is not known yet. They say so in the list and add nothing to the sum.
+It is an estimate, best used to compare zones. It takes the average loot of each herb and vein, today's auction prices, the length of the loop and your speed (on foot, or on the best mount you can ride: +60% or +100%, also while you stand on foot; the tooltip of a zone says which), and it counts that other players take most of what grows. We set it beside 22 zones that players measured: half of the zones were within 1.6 times of the real number, some were farther off. An empty server gives more, a crowded zone less. **Bountiful Harvest** raises only the scarce materials (Pyrite, Bauxite, Pitchblende, Frilled Lichen, Rosecap, Stranglevine), so gems and Swiftthistle do not change with it. The loot of a few new herbs and veins is not known yet. They say so in the list and add nothing to the sum.
 </details>
 
 <details>
