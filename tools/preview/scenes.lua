@@ -3210,6 +3210,12 @@ for _, sc in pairs(S.buffadvisor) do sc.margin = 70 end
 local mbSpec = function() return { level = 60, class = "WARRIOR", faction = "Alliance", spec = 71 } end
 S.mybislist = { default = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs") end },
     caster = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "legs"); W.char.heal = 260; ns.ViewList("PRIEST_SHADOW", "PRE") end },
+    -- a tank: defense, expertise, hit, crit and attack power in one row
+    tank = { spec = mbSpec(), open = function(ns, W)
+        mbOpen(ns, W, "head")
+        W.char.def, W.char.exp = 396, 1.2
+        ns.ViewList("PALADIN_PROTECTION", "T1")
+    end },
     head = { spec = mbSpec(), open = function(ns, W) mbOpen(ns, W, "head") end },
     level = { spec = { level = 34, class = "PRIEST", faction = "Horde", spec = 258 }, open = function(ns, W)
         mbOpen(ns, W); W.worn = {}; ns.SetMySpec("PRIEST_SHADOW"); ns.SetMain("auto"); ns.Show("main") end },

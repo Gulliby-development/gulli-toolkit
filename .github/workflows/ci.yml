@@ -70,6 +70,9 @@ jobs:
       - name: Craftsman's Writ generator reads AllTheThings' format
         run: python3 tools/craftsmanswrit/test_build_data.py
 
+      - name: Set bonuses, enchants and armor kits of My BiS List
+        run: python3 tools/bislist/test_gear_bonuses.py
+
       - name: Quest factions from AllTheThings
         run: python3 tools/dungeonprep/test_att.py
 

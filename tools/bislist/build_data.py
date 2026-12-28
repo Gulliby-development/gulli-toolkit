@@ -22,6 +22,9 @@ SET_ITEMS = os.path.join(ROOT, "tools", "bislist", "set-items.json")
 # WoW Forever's crafted tier 1 sets, which the site does not list (hand-made snapshot, see its _source).
 CRAFTED = os.path.join(ROOT, "tools", "bislist", "crafted-sets.json")
 
+# What set bonuses, enchants and armor kits give, from wowsims/forever (MIT, see gear_bonuses.py).
+BONUSES = os.path.join(ROOT, "tools", "bislist", "gear-bonuses.json")
+
 CLASS_ORDER = ["WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"]
 TANKS = {"feral tank", "protection"}
 HEALERS = {"restoration", "holy", "discipline"}
@@ -433,7 +436,46 @@ def add_crafted(snap, crafted, rows, listed):
     rows.sort(key=lambda r: (SET_KINDS.index(r[2]), CLASS_ORDER.index(r[3]) if r[3] else 99, r[0]))
 
 
-def build(snap, extra=None, crafted=None):
+# Enchants of the lists whose spell and name the bonus data has under another one: spell -> effect id
+# (the arcanums of Blackrock Depths and the Burning Steppes share one name there; the spells' texts tell
+# them apart: health, Strength, Stamina, Agility, Intellect, Spirit).
+ENCH_EFFECT = {15389: 1503, 15397: 1506, 15400: 1507, 15402: 1508, 15404: 1509, 15406: 1510}
+
+
+def stat_text(stats):
+    return ",".join("%s=%s" % kv for kv in sorted(stats.items()))
+
+
+def bonus_lines(bonuses, listed):
+    """The Lua lines of what sets and enchants give. `listed`: spell -> English name of every enchant
+    of the lists; one the data does not know is named here and the addon leaves its slot alone."""
+    sets, enchants = bonuses.get("sets", {}), bonuses.get("enchants", {})
+    by_spell, by_name = {}, {}
+    for eid, e in enchants.items():
+        for s in e["spells"]:
+            by_spell.setdefault(s, set()).add(int(eid))
+        for n in e["names"]:
+            by_name.setdefault(n, set()).add(int(eid))
+    effect = {}
+    for spell, name in sorted(listed.items()):
+        found = {ENCH_EFFECT[spell]} if spell in ENCH_EFFECT else by_spell.get(spell) or by_name.get(name) or set()
+        if len(found) == 1 and str(min(found)) in enchants:
+            effect[spell] = min(found)
+        else:
+            print("no stats known for the enchant %d %s" % (spell, name))
+    rows = [sid + ":" + ";".join("%d %s" % (n, stat_text(st)) for n, st in s["bonuses"])
+            for sid, s in sorted(sets.items(), key=lambda kv: int(kv[0]))]
+    gives = [eid + ":" + stat_text(e["stats"]) for eid, e in sorted(enchants.items(), key=lambda kv: int(kv[0]))]
+    return ["-- What set bonuses (set id: pieces, stats) and enchants (effect id: stats) give, from the data of",
+            "-- wowsims/forever (https://github.com/wowsims/forever), MIT License, Copyright (c) 2022 wowsims team:",
+            "-- its notice is in tools/bislist/wowsims-LICENSE.txt. Hit, crit, expertise and defense in percent and points.",
+            "D.setBonus = " + lua("|".join(rows)),
+            "D.enchGives = " + lua("|".join(gives)),
+            "-- The enchants of the lists: spell -> effect id.",
+            "D.enchEffect = {" + ",".join("[%d]=%d" % kv for kv in sorted(effect.items())) + "}", ""]
+
+
+def build(snap, extra=None, crafted=None, bonuses=None):
     items = snap["items"]
     set_rows, set_listed, set_names, set_steps = build_sets(snap, extra or {})
     if crafted:
@@ -473,16 +515,19 @@ def build(snap, extra=None, crafted=None):
         out.append("  },")
     out += ["}", "", "-- Enchants of the pre-raid lists: spec -> stage -> slot -> { spell id, English name, kind }.",
             "D.ench = {"]
+    ench_names = {}
     for _, slug, info in specs:
         parts = []
         for key, site in TOP_LISTS:
             e = info.get("enchants", {}).get(site) or {}
             if e:
+                ench_names.update({v[0]: v[1] for v in e.values()})
                 parts.append(key + "={" + ",".join(
                     PRE_SLOT.get(s, s) + "=" + lua([v[0], v[1], enchant_kind(v[1])]) for s, v in sorted(e.items())) + "}")
         if parts:
             out.append("  " + spec_key(info) + " = {" + ",".join(parts) + "},")
     out += ["}", ""]
+    out += bonus_lines(bonuses or {}, ench_names)
 
     used.update(set_listed)
     out += ["-- Item sets: { id, English name, kind, class, armour, faction (A/H), the set it is made from,",
@@ -553,7 +598,11 @@ def main():
     if os.path.exists(CRAFTED):
         with open(CRAFTED, encoding="utf-8") as f:
             crafted = json.load(f)
-    text = build(data, extra, crafted)
+    bonuses = None
+    if os.path.exists(BONUSES):
+        with open(BONUSES, encoding="utf-8") as f:
+            bonuses = json.load(f)
+    text = build(data, extra, crafted, bonuses)
     with open(dest, "w", encoding="utf-8") as f:
         f.write(text)
     print("wrote", dest, len(text) // 1024, "KB")

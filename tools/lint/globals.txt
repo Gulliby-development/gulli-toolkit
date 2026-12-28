@@ -184,6 +184,7 @@ GetCritChanceFromStat
 GetCurrentRegion
 GetCursorInfo
 GetCursorPosition
+GetExpertise
 GetFactionInfo
 GetFactionInfoByID
 GetFileIDFromPath

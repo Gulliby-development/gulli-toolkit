@@ -33,6 +33,12 @@ jobs:
           git clone -q --depth 1 https://github.com/GREYsaurus/EasyPetMoves /tmp/epm || true
           # where to stand for each area of Explore Azeroth (MIT); without it ExploreData.lua stays
           git clone -q --depth 1 https://github.com/brikr/ExploreAzerothForever /tmp/eaf || true
+          # what set bonuses, enchants and armor kits give (MIT); without it the snapshot
+          # tools/bislist/gear-bonuses.json stays
+          mkdir -p /tmp/wowsims
+          for f in tooltips.json db.json; do
+            curl -sSfL -o "/tmp/wowsims/$f" "https://raw.githubusercontent.com/wowsims/forever/master/assets/database/$f" || true
+          done
           curl -sSfL -o /tmp/SkillLevelData1.lua https://raw.githubusercontent.com/b-morgan/Skillet-Classic/master/SkillLevelData1.lua
           echo "QUESTIEDB=$(git -C /tmp/questiedb log -1 --format='%h %cs')" >> "$GITHUB_ENV"
 
@@ -58,6 +64,7 @@ jobs:
         # the site may refuse a server: then the last snapshot stays and forever_content tells its age
         continue-on-error: true
         run: |
+          python3 -I tools/bislist/gear_bonuses.py /tmp/wowsims || echo "::warning::the set bonus and enchant snapshot was not refreshed, see the lines above"
           python3 tools/bislist/fetch.py
           python3 tools/bislist/build_data.py tools/bislist/wowtbc.json Gulli-MyBisList/Data.lua /tmp/questiedb
 

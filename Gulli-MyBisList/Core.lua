@@ -164,6 +164,14 @@ function ns.EnchantState(slot)
     return (e ~= "" and e ~= "0") and "on" or "none"
 end
 
+-- The enchant a worn item has, by the game's effect id: 0 for none, nil with nothing worn.
+local function wornEffect(slot)
+    local link = wornLink(slot)
+    if type(link) ~= "string" then return nil end
+    local e = link:match("item:%-?%d+:(%d*)")
+    return e and (tonumber(e) or 0) or nil
+end
+
 -- An enchant of the data ({ spell, English name, kind }) as the window shows it.
 -- The spell of an arcanum or a kit has a plain picture in the game, its item a better one: enchant
 -- spell -> the item that puts it on (classic items; the five Voracity ones share one picture).
@@ -185,7 +193,7 @@ local function enchantOf(e, slot)
     local name = spellName(e[1]) or e[2]
     local stat = ns.ENCH_STAT[e[1]] and _G["SPELL_STAT" .. ns.ENCH_STAT[e[1]] .. "_NAME"]
     if type(stat) == "string" and stat ~= "" then name = name .. " - " .. stat end
-    return { id = e[1], name = name, icon = enchantIcon(e[1]) or ns.ENCH_ICON[kind],
+    return { id = e[1], name = name, english = e[2], icon = enchantIcon(e[1]) or ns.ENCH_ICON[kind],
              kind = kind, state = slot and ns.EnchantState(slot) or nil }
 end
 
@@ -1153,6 +1161,20 @@ local function itemSetId(id)
     if CI.GetItemInfo then return (select(16, CI.GetItemInfo(id))) end
     if GetItemInfo then return (select(16, GetItemInfo(id))) end
 end
+-- The set of an item: its id, false for an item of no set, nil while the client has not loaded it.
+local setIds = {}
+function ns.ItemSet(id)
+    if setIds[id] ~= nil then return setIds[id] end
+    local get = CI.GetItemInfo or GetItemInfo
+    if not get or ns.failed[id] then return false end
+    if not get(id) then
+        ns.Ask(id)
+        return nil
+    end
+    local sid = itemSetId(id)
+    setIds[id] = type(sid) == "number" and sid > 0 and sid or false
+    return setIds[id]
+end
 local function setName(id)
     if CI.GetItemSetInfo then return CI.GetItemSetInfo(id) end
     if GetItemSetInfo then return (GetItemSetInfo(id)) end
@@ -1234,6 +1256,14 @@ function ns.SetName(id)
         end
     end
     return r[2]
+end
+
+-- The same by the game's set id, also for a set the Sets tab does not list.
+function ns.SetNameOf(sid)
+    local name = setName(sid)
+    if name and name ~= "" then return name end
+    local r = setRow(sid) or setRow(-sid)
+    return r and r[2] or L.SET_BONUSES
 end
 
 -- Whether a class sees a set: its own class sets, and the sets for anyone of its best armour
@@ -1851,6 +1881,9 @@ ns.STAT_ORDER = {
     melee = { "hit", "crit", "ap" }, ranged = { "hit", "crit", "ap" },
     spell = { "hit", "crit", "sd" }, heal = { "crit", "heal", "sd" },
 }
+-- Specs with an order of their own. A Protection paladin's threat comes from Holy damage: spell
+-- damage in place of attack power (owner's request of 2026-12-28).
+ns.SPEC_ORDER = { PALADIN_PROTECTION = { "hit", "crit", "sd" } }
 -- The schools of a caster spec's main spells, the main one first: its spell damage is the best of
 -- them (GetSpellBonusDamage), and an item's "+X Frost damage" counts as spell damage for a Frost
 -- mage. From the WoW Forever class guides: Destruction is a Fire caster there, Demonology casts
@@ -1859,6 +1892,7 @@ ns.SPEC_SCHOOL = {
     MAGE_ARCANE = { 7 }, MAGE_FIRE = { 3 }, MAGE_FROST = { 5 },
     WARLOCK_AFFLICTION = { 6 }, WARLOCK_DEMONOLOGY = { 6, 3 }, WARLOCK_DESTRUCTION = { 3, 6 },
     PRIEST_SHADOW = { 6 }, SHAMAN_ELEMENTAL = { 4, 3 }, DRUID_BALANCE = { 7, 4 }, PALADIN_SHOCKADIN = { 2 },
+    PALADIN_PROTECTION = { 2 },
 }
 -- Hit a raid boss three levels up asks for in WoW Forever: 8% for attacks, 17% for spells (its
 -- client tables, as the Forever guides of Method, ConquestCapped and MmonsteR give them; not the
@@ -1885,7 +1919,9 @@ ns.DUAL_WIELD = {
 ns.DUAL_CAP = 27
 -- Feral attack power on a weapon counts only in cat and bear form.
 ns.FERAL = { DRUID_FERALDPS = true, DRUID_FERALTANK = true }
--- Tanks see their defense skill first (owner's request of 2026-12-04).
+-- Tanks see their defense skill first (owner's request of 2026-12-04), then expertise; healing never
+-- joins their row, which is full with five stats. Expertise is a percent off the enemy's dodge and off
+-- its parry; the window gives no number to reach (owner's request of 2026-12-28).
 ns.TANK = { WARRIOR_PROTECTION = true, PALADIN_PROTECTION = true, DRUID_FERALTANK = true }
 -- Defense a tank needs so that a raid boss three levels up never lands a critical hit: 140
 -- points over the 300 of level 60 (0.04% each), as the WoW Forever tank guides give it.
@@ -1909,7 +1945,7 @@ local STAT_KEYS = {
     ITEM_MOD_HIT_RANGED_RATING_SHORT = "hitr", ITEM_MOD_HIT_SPELL_RATING_SHORT = "hits",
     ITEM_MOD_CRIT_RATING_SHORT = "crit", ITEM_MOD_CRIT_MELEE_RATING_SHORT = "critm",
     ITEM_MOD_CRIT_RANGED_RATING_SHORT = "critr", ITEM_MOD_CRIT_SPELL_RATING_SHORT = "crits",
-    ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "def",
+    ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "def", ITEM_MOD_EXPERTISE_RATING_SHORT = "exp",
 }
 
 local SCHOOLS = { HOLY = 2, FIRE = 3, NATURE = 4, FROST = 5, SHADOW = 6, ARCANE = 7 }
@@ -1925,6 +1961,7 @@ function ns.StatOfKey(k)
         if u:find(word) and (u:find("DAMAGE") or u:find("POWER")) then return "school" .. school end
     end
     if u:find("DEFENSE") then return "def" end
+    if u:find("EXPERTISE") then return "exp" end
     if u:find("HEAL") then return "heal" end
     if u:find("SPELL_POWER") then return "sp" end
     if u:find("SPELL_DAMAGE") or u:find("BONUS_DAMAGE") then return "sd" end
@@ -1994,19 +2031,90 @@ local function conv(f, stat, v)
     return v > 0 and r or -r
 end
 
+-- Set bonuses, enchants and armor kits (owner's request of 2026-12-28): what they give comes from
+-- the data, since GetItemStats knows only the items. "hit", "crit", "exp" and "def" there are percent and
+-- points, not ratings, so they stay apart in `pct`.
+local PLAIN = { hit = true, shit = true, rhit = true, crit = true, pcrit = true, scrit = true, rcrit = true, def = true, exp = true }
+local function readStats(text)
+    local s = {}
+    for k, v in text:gmatch("(%a%w*)=([%d%.]+)") do
+        if PLAIN[k] then
+            s.pct = s.pct or {}
+            s.pct[k] = tonumber(v)
+        else
+            s[k] = tonumber(v)
+        end
+    end
+    return s
+end
+local SET_BONUS, ENCH_GIVES    -- read from the data's text at first use
+local function setBonusOf(sid)
+    if not SET_BONUS then
+        SET_BONUS = {}
+        for id, rows in (D.setBonus or ""):gmatch("(%d+):([^|]*)") do SET_BONUS[tonumber(id)] = rows end
+    end
+    local rows = SET_BONUS[sid]
+    if type(rows) == "string" then
+        local t = {}
+        for n, text in rows:gmatch("(%d+) ([^;]+)") do t[#t + 1] = { tonumber(n), readStats(text) } end
+        SET_BONUS[sid], rows = t, t
+    end
+    return rows
+end
+-- What an enchant gives by its effect id: a table (empty for one that gives none of our stats), or
+-- nil for one the data does not know.
+function ns.EnchantStats(effect)
+    if effect == 0 then return {} end
+    if not ENCH_GIVES then
+        ENCH_GIVES = {}
+        for id, text in (D.enchGives or ""):gmatch("(%d+):([^|]*)") do ENCH_GIVES[tonumber(id)] = text end
+    end
+    local s = ENCH_GIVES[effect]
+    if type(s) == "string" then
+        s = readStats(s)
+        ENCH_GIVES[effect] = s
+    end
+    return s
+end
+-- What so many pieces of a set give: the stats of every bonus reached.
+function ns.SetBonusStats(sid, pieces)
+    local out = {}
+    for _, b in ipairs(setBonusOf(sid) or {}) do
+        if pieces >= b[1] then
+            for k, v in pairs(b[2]) do
+                if k == "pct" then
+                    out.pct = out.pct or {}
+                    for pk, pv in pairs(v) do out.pct[pk] = (out.pct[pk] or 0) + pv end
+                else
+                    out[k] = (out[k] or 0) + v
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- What a set of item stats is worth in the shown stats of a kind. In WoW Forever one Hit Chance
 -- and one Critical Strike Chance on gear count for spells and attacks alike, so every hit and
--- crit key adds to every kind; school damage counts only for the spec's school.
+-- crit key adds to every kind; school damage counts only for the spec's school. `s.pct` is what a
+-- set bonus or an enchant gives in percent and points of defense.
+local NOTHING = {}
 function ns.StatValue(kind, s, schools, feral, tank)
     local out = {}
-    if tank then out.def = ratingPct("CR_DEFENSE_SKILL", s.def) end
+    local p = s.pct or NOTHING
+    if tank then
+        out.def = ratingPct("CR_DEFENSE_SKILL", s.def) + (p.def or 0)
+        out.exp = ratingPct("CR_EXPERTISE", s.exp) + (p.exp or 0)
+    end
     local hit = (s.hit or 0) + (s.hitm or 0) + (s.hitr or 0) + (s.hits or 0)
     local crit = (s.crit or 0) + (s.critm or 0) + (s.critr or 0) + (s.crits or 0)
     if kind == "melee" or kind == "ranged" then
         local ranged = kind == "ranged"
         out.hit = ratingPct(ranged and "CR_HIT_RANGED" or "CR_HIT_MELEE", hit)
+            + (p.hit or 0) + (ranged and p.rhit or 0)
         out.crit = conv(GetCritChanceFromStat, 2, s.agi) * 100
             + ratingPct(ranged and "CR_CRIT_RANGED" or "CR_CRIT_MELEE", crit)
+            + (p.crit or 0) + (p.pcrit or 0) + (ranged and p.rcrit or 0)
         if ranged then
             out.ap = conv(GetRangedAttackPowerForStat, 1, s.str) + conv(GetRangedAttackPowerForStat, 2, s.agi)
                 + (s.ap or 0) + (s.rap or 0)
@@ -2015,13 +2123,14 @@ function ns.StatValue(kind, s, schools, feral, tank)
                 + (s.ap or 0) + (s.map or 0) + (feral and s.fap or 0)
         end
     else
-        out.hit = ratingPct("CR_HIT_SPELL", hit)
+        out.hit = ratingPct("CR_HIT_SPELL", hit) + (p.hit or 0) + (p.shit or 0)
         out.crit = conv(GetSpellCritChanceFromStat, 4, s.int) * 100 + ratingPct("CR_CRIT_SPELL", crit)
-        -- school damage: the best of the spec's schools
-        local best = 0
-        for _, sc in ipairs(schools or {}) do best = math.max(best, s["school" .. sc] or 0) end
-        out.sd = (s.sp or 0) + (s.sd or 0) + best
+            + (p.crit or 0) + (p.scrit or 0)
     end
+    -- school damage: the best of the spec's schools
+    local best = 0
+    for _, sc in ipairs(schools or NOTHING) do best = math.max(best, s["school" .. sc] or 0) end
+    out.sd = (s.sp or 0) + (s.sd or 0) + best
     out.heal = (s.sp or 0) + (s.heal or 0)
     return out
 end
@@ -2035,6 +2144,7 @@ function ns.StatNow(kind, schools, tank)
         if ok and type(base) == "number" and not secret(base) and not secret(mod) then
             now.def = base + (type(mod) == "number" and mod or 0)
         end
+        now.exp = num(GetExpertise) -- in percent, as the character window shows it
     end
     local function rating(cr) return _G[cr] and num(GetCombatRatingBonus, _G[cr]) or 0 end
     if kind == "melee" then
@@ -2067,8 +2177,32 @@ function ns.StatNow(kind, schools, tank)
     return now
 end
 
+-- What decides which weapon enchant an item can take: "2h", "1h", "shield" or "held", nil for the rest.
+local WEAPON_KIND = {
+    INVTYPE_2HWEAPON = "2h", INVTYPE_WEAPON = "1h", INVTYPE_WEAPONMAINHAND = "1h", INVTYPE_WEAPONOFFHAND = "1h",
+    INVTYPE_SHIELD = "shield", INVTYPE_HOLDABLE = "held",
+}
+local function weaponKind(id)
+    if not id then return nil end
+    local _, _, _, loc = itemInstant(id)
+    return WEAPON_KIND[loc or ""]
+end
+-- Whether an enchant, by its English name, fits an item; an item whose kind is not known takes it.
+local function enchantFits(name, id)
+    local kind = weaponKind(id)
+    if not kind or type(name) ~= "string" then return true end
+    if name:find("^Enchant 2H Weapon") then return kind == "2h" end
+    if name:find("^Enchant Weapon") then return kind == "2h" or kind == "1h" end
+    if name:find("^Enchant Shield") or name:find("Shield Spike") then return kind == "shield" end
+    if name:find("^Enchant Off%-Hand") then return kind == "held" end
+    return true
+end
+
 -- The stats of the shown list against what is worn: { kind, stats = { { key, now, gain, cap } },
--- items = key -> { { id, gain } }, wait = true while an item is not loaded yet }.
+-- items = key -> { { id, gain } }, wait = true while an item is not loaded yet }. What the sets and
+-- the enchants change are rows of their own there, first: { set, was, pieces, gain } a set, { ench =
+-- true, gain } all enchants and armor kits together. What is worn keeps its enchant on the list's
+-- item of that slot unless the list names another one.
 function ns.StatSummary(list)
     if not list then return nil end
     local kind = ns.StatKind(list.spec)
@@ -2087,6 +2221,33 @@ function ns.StatSummary(list)
             end
         end
     end
+    -- what a set or an enchant gives after (`new`) and gave before (`old`)
+    local function change(row, new, old)
+        local a, b = ns.StatValue(kind, new, schools, feral, tank), ns.StatValue(kind, old, schools, feral, tank)
+        for key, v in pairs(a) do
+            local d = v - (b[key] or 0)
+            if math.abs(d) > 1e-6 then
+                gains[key] = (gains[key] or 0) + d
+                items[key] = items[key] or {}
+                local r
+                if row.ench then for _, it in ipairs(items[key]) do if it.ench then r = it end end end
+                if r then
+                    r.gain = r.gain + d
+                else
+                    items[key][#items[key] + 1] = { set = row.set, was = row.was, pieces = row.pieces, ench = row.ench, gain = d }
+                end
+            end
+        end
+    end
+    -- pieces of each set worn now and with the list, an item counted once
+    local before, after, seenB, seenA = {}, {}, {}, {}
+    local function piece(id, counts, seen)
+        if not id or seen[id] then return end
+        seen[id] = true
+        local sid = ns.ItemSet(id)
+        if sid == nil then wait = true end
+        if sid then counts[sid] = (counts[sid] or 0) + 1 end
+    end
     local rows, taken = ns.SlotRows(list), {}
     -- one copy of an item: the first of two lists of a pair that is worn, or already counted for
     -- the other slot, leaves this slot as it is (rings and trinkets are mostly Unique-Equipped)
@@ -2101,16 +2262,43 @@ function ns.StatSummary(list)
             if top then add(top, 1) end
             if r.worn then add(r.worn, -1) end
         end
+        local keeps = r.state ~= "covered" and (top or r.worn) or nil
+        piece(r.worn, before, seenB)
+        piece(keeps, after, seenA)
+        local worn = r.worn and wornEffect(r.slot) or 0
+        local pick = keeps and ns.Enchant(list, r.slot)
+        local want = worn
+        if not keeps or ns.EnchantOff(list, r.slot) then
+            want = 0
+        elseif pick and enchantFits(pick.english, keeps) then
+            want = (D.enchEffect or {})[pick.id]
+        elseif weaponKind(keeps) ~= weaponKind(r.worn) then
+            want = 0 -- a weapon's enchant does not go over to a shield, nor a two-hander's to a one-hander
+        end
+        if want and want ~= worn then
+            local new, old = ns.EnchantStats(want), ns.EnchantStats(worn)
+            -- one the data does not know: the slot stays as it is
+            if new and old then change({ ench = true }, new, old) end
+        end
+    end
+    local sets = {}
+    for sid in pairs(before) do sets[sid] = true end
+    for sid in pairs(after) do sets[sid] = true end
+    for sid in pairs(sets) do
+        local was, will = before[sid] or 0, after[sid] or 0
+        if was ~= will then
+            change({ set = sid, was = was, pieces = will }, ns.SetBonusStats(sid, will), ns.SetBonusStats(sid, was))
+        end
     end
     local now = ns.StatNow(kind, schools, tank)
     local keys = {}
-    if tank then keys[1] = "def" end
-    for _, k in ipairs(ns.STAT_ORDER[kind]) do keys[#keys + 1] = k end
+    if tank then keys[1], keys[2] = "def", "exp" end
+    for _, k in ipairs(ns.SPEC_ORDER[list.spec] or ns.STAT_ORDER[kind]) do keys[#keys + 1] = k end
     local heal = now.heal or 0
     if kind == "heal" then
         -- a healer sees spell damage only when there is some
         if (now.sd or 0) <= 0 and (gains.sd or 0) <= 0 then table.remove(keys) end
-    elseif heal > 0 and (kind ~= "spell" or heal > (now.sd or 0)) then
+    elseif not tank and heal > 0 and (kind ~= "spell" or heal > (now.sd or 0)) then
         keys[#keys + 1] = "heal"
     end
     local stats = {}
@@ -2129,8 +2317,16 @@ function ns.StatSummary(list)
         end
         stats[#stats + 1] = st
     end
-    -- the biggest changes first in the tooltip
-    for _, t in pairs(items) do table.sort(t, function(a, b) return math.abs(a.gain) > math.abs(b.gain) end) end
+    -- in the tooltip the sets first, then the enchants, then the items; the biggest changes first
+    local function rank(it) return it.set and 1 or it.ench and 2 or 3 end
+    for _, t in pairs(items) do
+        for i = #t, 1, -1 do if t[i].ench and math.abs(t[i].gain) < 1e-6 then table.remove(t, i) end end
+        table.sort(t, function(a, b)
+            if rank(a) ~= rank(b) then return rank(a) < rank(b) end
+            if math.abs(a.gain) ~= math.abs(b.gain) then return math.abs(a.gain) > math.abs(b.gain) end
+            return (a.id or a.set or 0) < (b.id or b.set or 0)
+        end)
+    end
     return { kind = kind, stats = stats, items = items, wait = wait }
 end
 

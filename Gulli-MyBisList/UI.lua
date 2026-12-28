@@ -1231,7 +1231,7 @@ local STAT_FULL = {
     spell = { hit = "STAT_SHIT", crit = "STAT_SCRIT" },
     heal = { crit = "STAT_SCRIT" },
 }
-local PERCENT = { hit = true, crit = true }
+local PERCENT = { hit = true, crit = true, exp = true }
 local STAT_MAX_ITEMS = 8
 
 function ns.StatFull(kind, key)
@@ -1280,6 +1280,7 @@ function ns.StatTipLines(sum, st, list)
     local with = st.now and (st.now + st.gain) or nil
     out[#out + 1] = { L.STATS_NOW, ns.StatNumber(st.key, st.now) }
     out[#out + 1] = { L.STATS_WITH, ns.StatResult(st.key, st.now, st.gain) }
+    if st.key == "exp" then out[#out + 1] = { L.STATS_EXP_HOW } end
     if st.cap then
         local pct = PERCENT[st.key]
         local cap = pct and ("%d%%"):format(st.cap) or tostring(st.cap)
@@ -1309,13 +1310,21 @@ function ns.StatTipLines(sum, st, list)
                 out[#out + 1] = { L.STATS_MORE:format(#items - STAT_MAX_ITEMS), "" }
                 break
             end
-            local q = ns.ItemQuality(it.id)
-            out[#out + 1] = { S.QualityHex(q) .. ns.ItemName(it.id) .. "|r", ns.StatGain(st.key, it.gain), id = it.id }
+            local name
+            if it.set then
+                name = colour(L.STATS_SET:format(ns.SetNameOf(it.set), it.was, it.pieces), S.TEXT)
+            elseif it.ench then
+                name = colour(L.STATS_ENCH, S.TEXT)
+            else
+                name = S.QualityHex(ns.ItemQuality(it.id)) .. ns.ItemName(it.id) .. "|r"
+            end
+            out[#out + 1] = { name, ns.StatGain(st.key, it.gain), id = it.id }
         end
     elseif not sum.wait then
         out[#out + 1] = { L.STATS_SAME }
     end
     if sum.wait then out[#out + 1] = { L.STATS_WAIT } end
+    out[#out + 1] = { foot = L.STATS_BUFFS }
     if list then out[#out + 1] = { foot = L.STATS_LIST:format(ns.ListName(list)) } end
     return out
 end
@@ -1324,12 +1333,14 @@ local function statTip(self)
     if not (self.st and GameTooltip and GameTooltip.SetOwner) then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(ns.StatFull(self.sum.kind, self.st.key), S.GOLD[1], S.GOLD[2], S.GOLD[3])
+    local foot
     for _, l in ipairs(ns.StatTipLines(self.sum, self.st, self.list)) do
         if l.head then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(S.Upper(l.head), S.GOLD_DIM[1], S.GOLD_DIM[2], S.GOLD_DIM[3])
         elseif l.foot then
-            GameTooltip:AddLine(" ")
+            if not foot then GameTooltip:AddLine(" ") end
+            foot = true
             GameTooltip:AddLine(l.foot, S.FAINT[1], S.FAINT[2], S.FAINT[3], true)
         elseif l[2] then
             GameTooltip:AddDoubleLine(l[1], l[2], S.MUTED[1], S.MUTED[2], S.MUTED[3], 1, 1, 1)
@@ -1372,7 +1383,7 @@ local function paintStats(bar, list, room)
     -- in the book each stat is a tag with room round its text, and no dots between them
     local book = ns.IsBook()
     local widths, total, gap, pad = {}, 0, book and 8 or 16, book and 20 or 0
-    -- a tank shows four stats: when the changes in brackets leave no room for all of them, the
+    -- a tank shows five stats: when the changes in brackets leave no room for all of them, the
     -- cells drop the brackets (the change stays in the tooltip) before a stat gives way
     local function measure(compact)
         local sumw = 0
@@ -1390,7 +1401,11 @@ local function paintStats(bar, list, room)
     bar.compact = false
     if room and measure(false) > room then
         bar.compact = true
-        measure(true)
+        if measure(true) > room then
+            -- still too wide: the cells move closer together
+            gap, pad = book and 4 or 8, book and 10 or 0
+            measure(true)
+        end
     end
     -- the last stats give way when the row is too narrow
     local n = 0
@@ -2536,12 +2551,12 @@ local function build()
             local used = 14 + 26 + 10 + (tonumber(frame.title:GetStringWidth()) or 0) + 8 + (tonumber(frame.sub:GetStringWidth()) or 0)
             local size = rawget(frame, "sizeButton")
             if size then used = used + (tonumber(size:GetWidth()) or 0) + 8 end
-            return frame.size[1] - used - 14 - 24
+            return frame.size[1] - used - 14 - 30
         end
         local last = tabs.buttons[#tabs.buttons]
         local w = tonumber(body:GetWidth()) or 0
         if w <= 0 then w = (tonumber(width) or 0) > 0 and width or S.WIDE_W end
-        return w - ((last.x or 0) + (tonumber(last:GetWidth()) or 0)) - 24
+        return w - ((last.x or 0) + (tonumber(last:GetWidth()) or 0)) - 16
     end
     frame:HookScript("OnShow", function() ns.Refresh() end)
     frame:HookScript("OnHide", closeMenus)

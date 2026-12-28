@@ -199,11 +199,13 @@ function Fake(spec)
     UnitRangedAttackPower = function() return W.char.rap or 0, 0, 0 end
     GetCombatRating, GetCombatRatingBonus = function() return 0 end, function() return 0 end
     CR_HIT_MELEE, CR_HIT_RANGED, CR_HIT_SPELL = 6, 7, 8
+    CR_EXPERTISE = 24
     CR_DEFENSE_SKILL, CR_CRIT_MELEE, CR_CRIT_RANGED, CR_CRIT_SPELL = 2, 9, 10, 11
     -- WoW Forever at 60, as the game answered: 10 hit rating a percent, 14 crit rating a percent,
-    -- one defense rating a point of defense
-    local PER = { [6] = 10, [7] = 10, [8] = 10, [9] = 14, [10] = 14, [11] = 14, [2] = 1 }
+    -- one defense rating a point of defense, 10 expertise rating a percent
+    local PER = { [6] = 10, [7] = 10, [8] = 10, [9] = 14, [10] = 14, [11] = 14, [2] = 1, [24] = 10 }
     GetCombatRatingBonusForCombatRatingValue = function(cr, v) return PER[cr] and v / PER[cr] or 0 end
+    GetExpertise = function() return W.char.exp or 0, 0, 0 end
     UnitDefenseSkill = function() return W.char.def or 300, W.char.defMod or 0 end
     -- a warrior: 2 AP a strength, 20 agility a percent of crit; 60 intellect a percent of spell crit
     GetAttackPowerForStat = function(stat, v) return stat == 1 and v * 2 or 0 end

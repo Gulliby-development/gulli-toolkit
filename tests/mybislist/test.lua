@@ -1135,6 +1135,7 @@ test("stats: which stats a spec shows, healing only where it says more", functio
     W.char.sd = 0
     W.stats = {}
     ns.itemStats = {}
+    ns.Data.enchEffect = {} -- the list's enchants give some
     eq(keys(ns.StatSummary(ns.Resolve("site:PRIEST_HOLY:PRE"))), "crit,heal", "a healer without spell damage")
     -- the best school: +shadow damage counts for a shadow priest
     W.char.schools = { [6] = 150 }
@@ -1297,6 +1298,120 @@ test("stats: an item the client loads later is counted once it is there, not kep
     eq(statOf(again, "hit").gain, 1, "its hit counts now")
 end)
 
+-- A paladin tank's list of two set pieces (set 2108: +7 defense at 2, 1.2% expertise at 4).
+local function setList(ns, opts)
+    local D = ns.Data
+    for id = 901, 906 do D.item[id] = { "head", 3, 30, 30, 1, nil, "Piece" } end
+    D.lists.PALADIN_PROTECTION.PRE = opts.slots
+    D.ench.PALADIN_PROTECTION = { PRE = opts.ench or {} }
+    return ns.StatSummary(ns.Resolve("site:PALADIN_PROTECTION:PRE"))
+end
+
+test("stats: the set bonuses the list completes and breaks, pieces kept counted too", function()
+    local SETS = { [901] = 2108, [902] = 2108, [903] = 2108, [904] = 2108, [905] = 124, [906] = 124 }
+    -- one piece worn, one more from the list: +7 defense comes
+    Fake({ class = "PALADIN", worn = { [1] = 901 }, setOf = SETS, char = { def = 400 }, setNames = { [2108] = "Justice" } })
+    local ns = Load()
+    local sum = setList(ns, { slots = { head = { 901 }, shoulder = { 902 } } })
+    eq(statOf(sum, "def").gain, 7, "two pieces with the list")
+    eq(sum.items.def[1].set, 2108, "the set is named")
+    eq(sum.items.def[1].was .. ">" .. sum.items.def[1].pieces, "1>2", "from one piece to two")
+    local lines, found = ns.StatTipLines(sum, statOf(sum, "def")), false
+    for _, l in ipairs(lines) do if l[1] and l[1]:find(ns.L.STATS_SET:format("Justice", 1, 2), 1, true) then found = true end end
+    assert(found, "the tooltip says which set")
+    -- both worn already: the game's number has it, nothing changes
+    W.worn = { [1] = 901, [3] = 902 }
+    eq(statOf(setList(ns, { slots = { head = { 901 }, shoulder = { 902 } } }), "def").gain, 0, "already in the number now")
+    -- the list takes a piece of another set off: the +3 of Deathbone goes, the +7 comes
+    W.worn = { [1] = 905, [3] = 906 }
+    sum = setList(ns, { slots = { head = { 901 }, shoulder = { 902 } } })
+    eq(statOf(sum, "def").gain, 4, "+7 and -3")
+    -- four pieces: the 2 and the 4 piece bonus, the 4 piece one is expertise
+    W.worn = {}
+    sum = setList(ns, { slots = { head = { 901 }, shoulder = { 902 }, chest = { 903 }, legs = { 904 } } })
+    eq(statOf(sum, "def").gain, 7, "still +7")
+    assert(math.abs(statOf(sum, "exp").gain - 1.2) < 1e-6, "1.2% expertise at four")
+    -- one piece in both slots of a pair counts once
+    sum = setList(ns, { slots = { finger1 = { 901 }, finger2 = { 901 } } })
+    eq(statOf(sum, "def").gain, 0, "one item is one piece")
+    -- a piece the client has not loaded: said, and asked again once it is there
+    local real = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id) if id ~= 903 then return real(id) end end
+    ns = Load()
+    sum = setList(ns, { slots = { head = { 901 }, chest = { 903 } } })
+    eq(sum.wait, true, "still loading")
+    C_Item.GetItemInfo = real
+    sum = setList(ns, { slots = { head = { 901 }, chest = { 903 } } })
+    eq(sum.wait, false, "loaded")
+    eq(statOf(sum, "def").gain, 7, "and counted")
+end)
+
+test("stats: the list's enchants and armor kits against the ones worn, and what stays", function()
+    -- spells: 1306907 Wild Leather Armor Kit (+4 defense), 1248665 Superior Deflection (+9 defense);
+    -- effects: 8719 the kit, 923 Deflection (+7 defense)
+    local KIT, DEFL = { 1306907, "Wild Leather Armor Kit", "kit" }, { 1248665, "Enchant Bracer - Superior Deflection", "ench" }
+    Fake({ class = "PALADIN", worn = { [5] = 903, [9] = 904 }, char = { def = 400 } })
+    local ns = Load()
+    local slots = { chest = { 903 }, wrist = { 904 } }
+    local function gain(enchanted, ench, s)
+        W.enchanted = enchanted
+        local sum = setList(ns, { slots = s or slots, ench = ench })
+        return statOf(sum, "def").gain, sum
+    end
+    local g, sum = gain({}, { chest = KIT, wrist = DEFL })
+    eq(g, 13, "a kit and an enchant that are missing")
+    eq(#sum.items.def, 1, "one row for all of them")
+    assert(sum.items.def[1].ench, "the enchants' row")
+    eq(gain({ [5] = 8719 }, { chest = KIT, wrist = DEFL }), 9, "the kit is on already")
+    eq(gain({ [9] = 923 }, { wrist = DEFL }), 2, "+9 in place of +7")
+    eq(gain({ [9] = 923 }, {}), 0, "the list names none: the worn one stays")
+    eq(gain({ [9] = 923 }, {}, { wrist = { 901 } }), 0, "and goes over to the list's item")
+    eq(gain({ [9] = 99999 }, { wrist = DEFL }), 0, "an enchant nobody knows: the slot stays as it is")
+    eq(gain({}, { finger1 = DEFL }), 0, "no item in the slot, no enchant")
+    -- the player's "no enchant" on an own list takes the worn one off
+    W.enchanted = { [9] = 923 }
+    setList(ns, { slots = { wrist = { 904 } } })
+    local ref = ns.CopyList("site:PALADIN_PROTECTION:PRE")
+    ns.SetEnchant(ref, "wrist", false)
+    eq(statOf(ns.StatSummary(ns.Resolve(ref)), "def").gain, -7, "no enchant")
+end)
+
+test("stats: a weapon enchant counts only on an item that can carry it", function()
+    local SPELL2H = { 1219580, "Enchant 2H Weapon - Spellblasting", "ench" }  -- +65 spell power
+    local function sd(equip, worn, enchanted, ench)
+        Fake({ class = "PALADIN", worn = worn, enchanted = enchanted, equip = equip })
+        local ns = Load()
+        return statOf(setList(ns, { slots = { main = { 901 } }, ench = ench }), "sd").gain
+    end
+    eq(sd({ [901] = "INVTYPE_2HWEAPON" }, {}, {}, { main = SPELL2H }), 65, "a two-hander takes it")
+    eq(sd({ [901] = "INVTYPE_WEAPON" }, {}, {}, { main = SPELL2H }), 0, "a one-hander does not")
+    local both = { [901] = "INVTYPE_WEAPON", [902] = "INVTYPE_2HWEAPON" }
+    eq(sd(both, { [16] = 902 }, { [16] = 7662 }), -65, "the worn staff's enchant goes with the staff")
+    both[901] = "INVTYPE_2HWEAPON"
+    eq(sd(both, { [16] = 902 }, { [16] = 7662 }), 0, "another staff can have it")
+end)
+
+test("stats: set and enchant numbers of the data, one hit for all, weapon and spell crit apart", function()
+    Fake({})
+    local ns = Load()
+    for spec, stages in pairs(ns.Data.ench) do for stage, slots in pairs(stages) do for slot, e in pairs(slots) do
+        local effect = ns.Data.enchEffect[e[1]]
+        assert(effect and ns.EnchantStats(effect), "the enchant " .. e[1] .. " of " .. spec .. " " .. stage .. " " .. slot)
+    end end end
+    eq(ns.SetBonusStats(2108, 1).pct, nil, "nothing at one piece")
+    eq(ns.SetBonusStats(2108, 2).pct.def, 7, "the paladin's tier 1 tank set")
+    eq(ns.SetBonusStats(999999, 8).pct, nil, "a set without a stat bonus")
+    -- Blood Tiger Harness: +1% weapon crit and +1% spell crit at two
+    local tiger = ns.SetBonusStats(442, 2)
+    eq(ns.StatValue("melee", tiger).crit, 1, "weapon crit alone")
+    eq(ns.StatValue("spell", tiger).crit, 1, "spell crit alone")
+    eq(ns.StatValue("spell", ns.EnchantStats(8720)).crit, 0, "a scope is for ranged only")
+    eq(ns.StatValue("ranged", ns.EnchantStats(8720)).crit, 2, "2% ranged crit")
+    eq(ns.StatValue("melee", ns.SetBonusStats(143, 2)).hit, 2, "Devilsaur: 2% hit, not a rating")
+    eq(ns.StatOfKey("ITEM_MOD_EXPERTISE_RATING_SHORT"), "exp", "expertise on an item")
+    eq(ns.StatValue("melee", { exp = 15 }, nil, nil, true).exp, 1.5, "10 rating a percent")
+end)
+
 test("stats: tanks see their defense first, with the raid boss cap", function()
     Fake({ worn = { [1] = 103 }, char = { hit = 2, crit = 5, ap = 900, def = 400, defMod = 20 },
            stats = { [103] = { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = 5 },
@@ -1306,7 +1421,7 @@ test("stats: tanks see their defense first, with the raid boss cap", function()
     ns.Data.item[101], ns.Data.item[103] = { "head", 3, 30, 30, 1, nil, "New" }, { "head", 3, 30, 30, 1, nil, "Old" }
     ns.Data.lists.WARRIOR_PROTECTION.PRE = { head = { 101 } }
     local sum = ns.StatSummary(ns.Resolve("site:WARRIOR_PROTECTION:PRE"))
-    eq(keys(sum), "def,hit,crit,ap", "defense first")
+    eq(keys(sum), "def,exp,hit,crit,ap", "defense first, then expertise")
     eq(statOf(sum, "def").now, 420, "skill and what gear and talents add")
     eq(statOf(sum, "def").gain, 10, "15 against 5")
     eq(statOf(sum, "def").cap, 440, "uncrittable at 440")
@@ -1316,20 +1431,39 @@ test("stats: tanks see their defense first, with the raid boss cap", function()
     for _, l in ipairs(lines) do if l[1] == ns.L.STATS_DEF_CAP:format("440") then capped = l[2] end end
     assert(capped and capped:find(ns.L.STATS_CAP_LEFT:format("10"), 1, true), "10 to go")
     eq(ns.StatNumber("def", 430), "430", "a whole number, no percent")
+    -- expertise: the character window's percent, the dodge cap and where parries end
+    W.char.exp = 2.5
+    sum = ns.StatSummary(ns.Resolve("site:WARRIOR_PROTECTION:PRE"))
+    eq(statOf(sum, "exp").now, 2.5, "expertise now")
+    local text = ""
+    for _, l in ipairs(ns.StatTipLines(sum, statOf(sum, "exp"))) do text = text .. tostring(l[1]) .. tostring(l[2]) .. "\n" end
+    assert(text:find(ns.L.STATS_EXP_HOW, 1, true), "what it does")
+    eq(statOf(sum, "exp").cap, nil, "no number to reach")
+    -- a paladin tank: spell damage in place of attack power, the Holy one, and never healing
+    W.char.heal, W.char.schools = 300, { [2] = 55 }
+    ns.Data.lists.PALADIN_PROTECTION.PRE = { head = { 101 } }
+    ns.Data.ench.PALADIN_PROTECTION = { PRE = { head = { 1213622, "Enchant Gloves - Holy Power", "ench" } } }
+    sum = ns.StatSummary(ns.Resolve("site:PALADIN_PROTECTION:PRE"))
+    eq(keys(sum), "def,exp,hit,crit,sd", "a paladin tank")
+    eq(statOf(sum, "sd").now, 55, "Holy damage now")
+    eq(statOf(sum, "sd").gain, 20, "+20 Holy damage counts")
+    eq(ns.StatFull("melee", "sd"), ns.L.STAT_SD, "its full name")
+    eq(keys(ns.StatSummary(ns.Resolve("site:WARRIOR_PROTECTION:PRE"))), "def,exp,hit,crit,ap", "no healing for a warrior tank")
+    W.char.heal = 0
     -- other specs see no defense
     ns.Data.lists.WARRIOR_ARMS.PRE = { head = { 101 } }
     eq(keys(ns.StatSummary(ns.Resolve("site:WARRIOR_ARMS:PRE"))), "hit,crit,ap", "an arms warrior")
-    -- the tank's four stats on a narrow row drop the brackets before a stat gives way
+    -- the tank's five stats on a narrow row drop the brackets before a stat gives way
     ns.Window():Show()
     ns.ShowTab(1)
     ns.ViewList("WARRIOR_PROTECTION", "PRE")
     local bar = ns.StatBar()
-    ns.PaintStats(bar, ns.Shown(), 40)   -- the fake texts have no width: three gaps are 48
+    ns.PaintStats(bar, ns.Shown(), 40)   -- the fake texts have no width: four gaps are 64
     eq(bar.compact, true, "compact cells")
     assert(not bar.cells[1].text:GetText():find("(", 1, true), "no change in brackets")
     ns.PaintStats(bar, ns.Shown(), 500)
     eq(bar.compact, false, "room enough: the changes show")
-    eq(bar.shown, 4, "all four")
+    eq(bar.shown, 5, "all five")
 end)
 
 test("the tooltip event is heard only while a set waits for its bonus texts", function()
