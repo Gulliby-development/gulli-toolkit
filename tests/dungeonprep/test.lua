@@ -5978,4 +5978,53 @@ test("a burst of quest log and bag events draws the journal once", function()
     eq(draws, 1)
 end)
 
+test("a profession's quest is for that profession alone, from its rank", function()
+    Fake({ level = 60, done = {} })
+    local profs, info = GetProfessions, GetProfessionInfo
+    local rank, line = 300, 164
+    -- the first slot is empty: the game leaves a gap for a profession the character lacks
+    GetProfessions = function() return nil, 2 end
+    GetProfessionInfo = function() return "Schmiedekunst", 1, rank, 300, 0, 0, line end
+    local ns = Load()
+    ns.Set("mainOnly", false)
+    local function find(id)
+        local q = ns.Quests("DMW", 60)
+        for _, g in ipairs({ "log", "take", "later", "finished" }) do
+            for _, e in ipairs(q[g]) do if e.id == id then return g, e end end
+        end
+    end
+    eq(find(7649), "take", "a blacksmith of 300")
+    rank = 299
+    local group, e = find(7649)
+    eq(group, "later", "a rank short")
+    eq(e.why, "WHY_SKILL")
+    eq(ns.NeedText(e.need, e.why), "Schmiedekunst 300 or higher")
+    for _, l in ipairs(ns.ChainMap("DMW", 60).lanes) do
+        for _, s in ipairs(l.steps) do if s.id == 7649 then eq(s.state, "later", "the Chains tab too") end end
+    end
+    eq(ns.Quest(7649, 60).state, "later", "its own page")
+    line = 165
+    eq(find(7649), nil, "another profession")
+    eq(ns.Quest(7649, 60).why, "WHY_SKILL", "opened from a chain it says what it asks for")
+    eq(ns.NeedText(ns.Quest(7649, 60).need, "WHY_SKILL"), "Profession 300 or higher")
+    GetProfessions = function() end
+    eq(find(7649), nil, "no profession at all")
+    W.active[7649] = true
+    eq(find(7649), "log", "in the log it always shows")
+    W.active[7649] = nil
+    W.done[7649] = true
+    eq(find(7649), "finished", "and once it is done")
+    W.done[7649] = nil
+    GetProfessions, GetProfessionInfo = nil, nil
+    eq(find(7649), "take", "a client that cannot tell hides nothing")
+    GetProfessions, GetProfessionInfo = profs, info
+    -- a rank gained draws the journal again
+    W.RunTimers()
+    local draws = 0
+    ns.Refresh = function() draws = draws + 1 end
+    W.Fire("SKILL_LINES_CHANGED"); W.Fire("SKILL_LINES_CHANGED")
+    W.RunTimers()
+    eq(draws, 1)
+end)
+
 W.finish()

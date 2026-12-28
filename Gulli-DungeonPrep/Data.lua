@@ -892,6 +892,20 @@ D.quest = {
 [99602]={"The Wild King Must Die",60,60,0,0,"Jereman",16597,{},{99600},{},"",0,0,"Jereman",16597,0,0,3,3},
 }
 -- Other quests of a chain: quest -> { English name, level, who starts it, the area id there, x, y }.
+-- Quests only a profession can take: quest -> { skill line, rank }.
+D.skill = {
+[2848]={165,225},
+[2855]={165,225},
+[5103]={164,275},
+[5126]={164,285},
+[5127]={164,285},
+[5306]={164,250},
+[7493]={165,300},
+[7497]={165,300},
+[7649]={164,300},
+[7650]={164,300},
+[7651]={164,300},
+}
 D.pre = {
 [350]={"Look to an Old Friend",31,"Master Mathias Shaw",1519,78.3,70.7},
 [392]={"The Curious Visitor",29,"Warden Thelwater",1519,51.5,69.4},

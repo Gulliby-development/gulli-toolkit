@@ -37,6 +37,7 @@ OUT = os.path.join(HERE, "..", "..", "Gulli-DungeonPrep", "Data.lua")
 Q_NAME, Q_STARTED_BY, Q_REQ_LEVEL, Q_LEVEL, Q_RACES, Q_CLASSES = 1, 2, 4, 5, 6, 7
 Q_FINISHED_BY, Q_OBJECTIVES, Q_PRE_GROUP, Q_PRE_SINGLE, Q_ZONE, Q_EXCLUSIVE = 3, 10, 12, 13, 17, 16
 Q_SPECIAL, Q_TEXT = 24, 8
+Q_SKILL = 18
 REPEATABLE = 1
 N_NAME, N_MAX_LEVEL, N_SPAWNS, N_ZONE, N_FACTION = 1, 5, 7, 9, 13
 O_NAME, O_SPAWNS, O_ZONE = 1, 4, 5
@@ -384,6 +385,14 @@ KALIMDOR = [14, 15, 16, 17, 141, 148, 215, 331, 357, 361, 400, 405, 406, 440, 49
 
 def seq(t):
     return [t[k] for k in sorted(t)] if isinstance(t, dict) else []
+
+
+def required_skill(q):
+    """The profession a quest asks for: (skill line, rank), or (0, 0). A rank without a line says nothing."""
+    ask = q.get(Q_SKILL)
+    if not isinstance(ask, dict) or not ask.get(1):
+        return 0, 0
+    return ask[1], ask.get(2) or 1
 
 
 def zones_of(rec, spawns_key, zone_key):
@@ -1099,6 +1108,13 @@ def main(root, att_root=None, gdq_root=None):
             lua_list(seq(q.get(Q_PRE_SINGLE) or {})), lua_list(seq(q.get(Q_EXCLUSIVE) or {})),
             lua_str(faction(q, qid)), num(x), num(y), lua_str(fwho), farea or 0, num(fx), num(fy),
             before + 1 if before + later else 0, before + later + 1 if before + later else 0))
+    lines.append("}")
+    lines.append("-- Quests only a profession can take: quest -> { skill line, rank }.")
+    lines.append("D.skill = {")
+    for qid in sorted(used):
+        line, rank = required_skill(quests[qid])
+        if line:
+            lines.append("[%d]={%d,%d}," % (qid, line, rank))
     lines.append("}")
     # Quests before the dungeon quests that are not dungeon quests themselves, for their names.
     chains = {qid: chain(qid) for qid in used}
