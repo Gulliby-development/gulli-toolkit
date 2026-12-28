@@ -32,7 +32,7 @@ marks the ones the app must leave out when the character does not know them:
   "Formula: Enchant Gloves - Holy Power";
 - a recipe whose pattern is in the Forever data with no vendor, quest or drop (Molten Core and
   Naxxramas patterns, while Forever has not opened those raids), unless the pattern drops in an
-  open WoW Forever raid by Dungeon Journal's loot snapshot (RAID_PATTERNS, through Atlas
+  open WoW Forever raid by Dungeon Journal's loot snapshots (RAID_PATTERNS, through Atlas
   Treasury's raid_loot): such a pattern is a drop;
 - with --att, what AllTheThings keeps commented out as not in WoW Forever yet (the same rule as
   Atlas Treasury's gone_content: Zul'Gurub's Rin'wosho, the Thorium Brotherhood's Lokhtos): such a

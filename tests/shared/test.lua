@@ -130,6 +130,30 @@ test("the recipes the game does not give yet: Craft Profit and Atlas Treasury", 
     end
 end)
 
+test("the patterns of the raids' ordinary enemies: Dungeon Journal, Atlas Treasury and Craft Profit", function()
+    local dj, tr, cp = module("dungeonprep").Data, module("treasury"), module("craftprofit").Data
+    local n = 0
+    for key in pairs(dj.raids) do
+        local drops = {}
+        for _, row in ipairs(dj.zone[key] or {}) do drops[row[1]] = true end
+        for _, rows in pairs(tr.Data.recipes) do
+            for _, r in ipairs(rows) do
+                local kind = tr.KINDS[r[8]]
+                if drops[r[9]] and (kind == "drop" or kind == "other") then
+                    n = n + 1
+                    local named = false
+                    for _, spot in ipairs(tr.Data.rdrop.drops[r[9]] or {}) do
+                        if tr.Data.rdrop.areas[spot[1]] and spot[2] == "" then named = true end
+                    end
+                    assert(named, key .. ": Treasury names no raid for pattern " .. r[9])
+                    assert(not tr.Data.gone.s[r[1]] and not cp.gone[r[1]], key .. ": recipe " .. r[1] .. " is hidden")
+                end
+            end
+        end
+    end
+    assert(n >= 40, "the raids' patterns: " .. n)
+end)
+
 test("which quest items go to the auction: Farm Tracker and Loot's feed", function()
     local item = {}
     local function facts() return "Item", nil, 1, 1, nil, nil, nil, nil, nil, nil, item.sell, 12, 0, item.bind end

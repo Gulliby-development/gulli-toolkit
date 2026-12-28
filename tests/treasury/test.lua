@@ -78,8 +78,14 @@ test("raid drops: a pattern of a WoW Forever raid is a drop with its raid, never
     eq(r.kind, "drop", "a drop")
     eq(ns.Gone(r), nil, "not closed content")
     local where = ns.Source(r).where
-    assert(where and #where == 1, "one place")
-    eq(where[1], ns.L.SRC_TRASH:format(ns.AreaName(16871)), "the Barrow Deeps' ordinary enemies")
+    local both = ns.L.SRC_TRASH:format(ns.AreaName(16597) .. ", " .. ns.AreaName(16871))
+    assert(where and #where == 1, "one line")
+    eq(where[1], both, "the ordinary enemies of Hyjal Summit and the Barrow Deeps")
+    -- only AllTheThings lists these two, Wowhead's loot lacks them
+    for _, spell in ipairs({ 22750, 22757 }) do
+        eq(ns.Gone(ns.bySpell[spell]), nil, "not closed content: " .. spell)
+        eq(ns.Source(ns.bySpell[spell]).where[1], both, "with its raids: " .. spell)
+    end
     eq(ns.Data.rdrop.areas[16871], "The Barrow Deeps", "with its English name for a client that lacks it")
     local rows = ns.Recipes(ENCHANTING, { source = "drop" })
     assert(find(rows, function(x) return x.spell == 22749 end), "under the drops")
