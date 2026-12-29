@@ -287,19 +287,19 @@
    ],
    [
     "Cinder",
-    0
+    1
    ],
    [
     "Bolt",
-    0
+    1
    ],
    [
     "Snowtalon",
-    0
+    1
    ],
    [
     "Vitrix",
-    0
+    1
    ],
    [
     "Izha'Rel and Tor'Rel",
@@ -370,7 +370,7 @@
     2
    ]
   ],
-  "Summary of All Dungeons\r\nThe table below provides a summary of the total quantity of Tarnished Undermine Real available per Dungeon and is ordered by the estimated Tarnished Undermine Real per hour you can farm per dungeon, so you can do the most efficient dungeons each day.\r\n\r\n\r\n\r\nDungeon\r\nQuantity\r\nReals per Hour\r\n\r\n\r\nScholomance\r\n13\r\n11/Hr\r\n\r\n\r\nStratholme: Living\r\n8\r\n11/Hr\r\n\r\n\r\nLower Blackrock Spire\r\n10\r\n9/Hr\r\n\r\n\r\nUpper Blackrock Spire\r\n6\r\n9/Hr\r\n\r\n\r\nStratholme: Undead\r\n7\r\n8/Hr\r\n\r\n\r\nBlackmaw Hold\r\n7\r\n7/Hr\r\n\r\n\r\nShaper's Terrace\r\n6\r\n7/Hr\r\n\r\n\r\nDire Maul: East\r\n5\r\n7/Hr\r\n\r\n\r\nSunken Temple\r\n6\r\n5/Hr\r\n\r\n\r\nDire Maul: West\r\n5\r\n5/Hr\r\n\r\n\r\nDire Maul: North\r\n3\r\n4/Hr\r\n\r\n\r\nBlackrock Depths\r\nUnconfirmed\r\nUnconfirmed\r\n\r\n\r\n\r\n\r\n\t\t\t\t\r\n\t\t\t\t\t\r\nBlackmaw Hold": [
+  "Summary of All Dungeons\r\nThe table below provides a summary of the total quantity of Tarnished Undermine Real available per Dungeon and is ordered by the estimated Tarnished Undermine Real per hour you can farm per dungeon, so you can do the most efficient dungeons each day.\r\n\r\n\r\n\r\nDungeon\r\nQuantity\r\nReals per Hour\r\n\r\n\r\nScholomance\r\n13\r\n11/Hr\r\n\r\n\r\nShaper's Terrace\r\n10\r\n11/Hr\r\n\r\n\r\nStratholme: Living\r\n8\r\n11/Hr\r\n\r\n\r\nLower Blackrock Spire\r\n10\r\n9/Hr\r\n\r\n\r\nUpper Blackrock Spire\r\n6\r\n9/Hr\r\n\r\n\r\nStratholme: Undead\r\n7\r\n8/Hr\r\n\r\n\r\nBlackmaw Hold\r\n7\r\n7/Hr\r\n\r\n\r\nDire Maul: East\r\n5\r\n7/Hr\r\n\r\n\r\nSunken Temple\r\n6\r\n5/Hr\r\n\r\n\r\nDire Maul: West\r\n5\r\n5/Hr\r\n\r\n\r\nDire Maul: North\r\n3\r\n4/Hr\r\n\r\n\r\nBlackrock Depths\r\nUnconfirmed\r\nUnconfirmed\r\n\r\n\r\n\r\n\r\n\t\t\t\t\r\n\t\t\t\t\t\r\nBlackmaw Hold": [
    [
     "Impaan the Imprisoner",
     1
@@ -461,6 +461,6 @@
    ]
   ]
  },
- "fetched": "2026-12-01",
+ "fetched": "2026-12-28",
  "source": "https://www.method.gg/wow-forever/tarnished-undermine-reals-in-wow-forever-how-to-farm-them-and-all-items"
 }
