@@ -46,6 +46,7 @@ for _ids, _why in (
     ((5232, 16892, 16893, 16895, 16896), "soulstones, made by the warlock's own spells"),
     ((281371,), "Elemental Attractor, a WoW Forever item for Motes of Unstable Magic (seen in the game)"),
     ((275730,), "Arcane Censer, the Alliance's WoW Forever twin of the Elemental Attractor (seen in the game)"),
+    ((13517,), "Recipe: Alchemist's Stone, sold by Dala Fairmaw (Wowhead's WoW Forever pages, Icy Veins' guide)"),
     ((284585, 284586), "Coin Pouch, the reward of a Craftsman's Writ (seen in the game, like 284584)"),
 ):
     for _id in _ids:

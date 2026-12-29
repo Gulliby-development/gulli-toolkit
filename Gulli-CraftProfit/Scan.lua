@@ -949,6 +949,65 @@ function ns.RepMissing(item)
     return false
 end
 
+-- The character's standing with a faction by its id, and the faction's name in the client's
+-- language; each nil when the game does not say (a faction never met).
+local function standingById(id)
+    local name, have
+    local R = C_Reputation
+    if R and R.GetFactionDataByID then
+        local ok, f = pcall(R.GetFactionDataByID, id)
+        if ok and type(f) == "table" then name, have = f.name, f.reaction end
+    elseif GetFactionInfoByID then
+        local n, _, s = GetFactionInfoByID(id)
+        name, have = n, s
+    end
+    local readable = ns.Game.Readable
+    if not readable(name) or type(name) ~= "string" then name = nil end
+    if not readable(have) or type(have) ~= "number" then have = nil end
+    if not have and name then
+        have = standingOf(name)
+        if have == nil then ns.repUnknown[name] = true end
+    end
+    return have or nil, name
+end
+
+-- What the last plan read for the factions of vendor patterns: faction id -> standing or 0
+-- (ns.RepChanged compares it, since the list may hide a faction under a folded head).
+ns.repSeen = {}
+
+-- Whether the vendors of a pattern sell it to this character: WoW Forever keeps most standings on
+-- the vendor, not on the pattern, so its tooltip says nothing (Data.rep: pattern -> the standing,
+-- then "faction id|side" of each faction that sells it, with "|vendor" where one side has several).
+-- Returns true and what it asks for when no faction sells it yet, else false, nil and the vendors
+-- that do (nil for all of them). A pattern in the bags, the bank or the mailbox was bought already.
+function ns.VendorRepMissing(item, side, it)
+    local d = ns.Data and ns.Data.rep and ns.Data.rep[item]
+    if not d or (it and (it.bags > 0 or it.bank > 0 or (it.mail or 0) > 0)) then return false end
+    local mine, open, asks, who = false, false, nil, nil
+    for i = 2, #d do
+        local id, s, vendor = d[i]:match("^(%d+)|(%a+)|?(.*)$")
+        id = tonumber(id)
+        if id and s:find(side, 1, true) then
+            mine = true
+            local have, name
+            -- the simulated character is new: it has no reputation at all
+            if not ns.sim then
+                have, name = standingById(id)
+                ns.repSeen[id] = have or 0
+            end
+            if have and have >= d[1] then
+                open = true
+                if vendor ~= "" then who = who or {}; who[#who + 1] = vendor end
+            elseif name and not asks then
+                local label = _G["FACTION_STANDING_LABEL" .. d[1]]
+                asks = label and (ITEM_REQ_REPUTATION or "Requires %s - %s"):format(name, label)
+            end
+        end
+    end
+    if open or not mine then return false, nil, who end
+    return true, asks
+end
+
 -- The factions whose standing the window waits for: left out of the last plan and still not read.
 function ns.RepUnknown()
     local out = {}
@@ -991,8 +1050,10 @@ local function recipeSource(state, rid, rec, skill)
             if name and f:find(fac, 1, true) then who[#who + 1] = name end
         end
         local src
+        local closed, asks, open = ns.VendorRepMissing(item, fac, it)
+        if open then who = open end
         -- a vendor Wowhead names without a faction ("|AH") or with no name at all sells to both
-        if d[1] == "v" and (#who > 0 or #d == 2) then
+        if d[1] == "v" and not closed and (#who > 0 or #d == 2) then
             local seen = ns.VendorPrice(item)
             src = { t = "vendor", cost = seen or ns.VendorGuess(it.vend), est = not seen, who = #who > 0 and who or nil,
                     npc = #who > 0 and who or nil }
@@ -1001,6 +1062,7 @@ local function recipeSource(state, rid, rec, skill)
         if it.ah and (not src or not src.cost or it.ah < src.cost) then
             src = { t = "ah", cost = it.ah, est = (it.age or 0) > ns.FRESH_DAYS or nil }
         end
+        if closed and not src then return { t = "rep", item = item, text = asks or rec.source } end
         -- a pattern another profession makes ("c") comes only from the auction: no price, no way
         src = src or { t = d[1] == "q" and "quest" or d[1] == "c" and "text" or "drop" }
         src.item, src.text = item, rec.source
@@ -2137,7 +2199,11 @@ end
 -- banner that asks for the reputation window goes away.
 function ns.RepChanged()
     local waited = #ns.RepUnknown() > 0
-    if not ns.ReadRep() then return end
+    local moved = false
+    for id, had in pairs(ns.repSeen) do
+        if (standingById(id) or 0) ~= had then ns.repSeen[id], moved = nil, true end
+    end
+    if not ns.ReadRep() and not moved then return end
     if ns.view and ns.view.plan then ns.view.stale = true end
     if (waited or ns.view) and ns.Refresh then ns.Refresh() end
 end

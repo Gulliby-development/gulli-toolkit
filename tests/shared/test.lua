@@ -130,6 +130,31 @@ test("the recipes the game does not give yet: Craft Profit and Atlas Treasury", 
     end
 end)
 
+test("the standing a vendor's pattern asks for: Atlas Treasury and Craft Profit", function()
+    local cp, tr = module("craftprofit").Data, module("treasury").Data
+    local sold, side, n = {}, {}, 0
+    for _, e in pairs(cp.src) do if e[1] == "v" then sold[e[2]] = true end end
+    for _, f in ipairs(tr.factions) do side[f[1]] = f[3] end
+    for id, rows in pairs(tr.rep) do
+        for _, r in ipairs(rows) do
+            if sold[r[1]] and r[2] > 4 then
+                local mine = cp.rep[r[1]]
+                assert(mine and mine[1] == r[2], "Craft Profit has no standing " .. r[2] .. " for pattern " .. r[1])
+                local want, has = id .. "|" .. (side[id] == "" and "AH" or side[id]), false
+                for i = 2, #mine do
+                    if mine[i]:match("^%d+|%a+") == want then has = true end
+                    local who = mine[i]:match("^%d+|%a+|(.+)$")
+                    assert(not who or cp.npc[who], r[1] .. ": no place for the vendor " .. tostring(who))
+                end
+                assert(has, r[1] .. ": Craft Profit does not know that faction " .. want .. " sells it")
+                n = n + 1
+            end
+        end
+    end
+    assert(n > 300, "too few compared: " .. n)
+    assert(cp.rep[13517] and cp.rep[13517][1] == 8, "Alchemist's Stone is sold at Exalted")
+end)
+
 test("the patterns of the raids' ordinary enemies: Dungeon Journal, Atlas Treasury and Craft Profit", function()
     local dj, tr, cp = module("dungeonprep").Data, module("treasury"), module("craftprofit").Data
     local n = 0

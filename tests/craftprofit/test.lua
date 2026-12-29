@@ -1262,6 +1262,51 @@ test("a pattern that asks for a reputation the character lacks is never planned"
     eq(n.State().recipes[104].src.t, "ah", "met (white line, standing known): bought as before")
 end)
 
+test("a vendor who sells a pattern only at a standing: no buy before it, the auction stays a way", function()
+    local n = game()
+    n.Data.src[104] = { "v", 6, "Ally Gal|A" }
+    n.Data.spell[104] = { 150, 160, 170 }
+    n.Data.rep[6] = { 6, "2586|A", "2587|H" }
+    n.db.vendor[6] = 1 -- cheaper than the auction
+    W.tips[6] = nil -- the pattern itself names no reputation
+    local function src() return n.State().recipes[104].src end
+    W.standing = { [2586] = 6, [2587] = 4 }
+    eq(src().t, "vendor", "Honored with the Alliance's faction")
+    W.standing = { [2586] = 5, [2587] = 8 }
+    eq(src().t, "ah", "Friendly: only the auction has it; the Horde's faction does not count")
+    W.standing = nil
+    eq(src().t, "ah", "a faction the game says nothing about counts as not met")
+    local ah = n.AuctionPrice
+    n.AuctionPrice = function(id) if id ~= 6 then return ah(id) end end
+    eq(src().t, "rep", "no auction either: no way to get it")
+    eq(n.CanGet({ src = src() }, n.Prefs({})), false)
+    -- it waits in the mailbox: bought already
+    n.char.mail = { [6] = 1 }
+    eq(src().t, "vendor")
+    n.char.mail = nil
+    W.standing = { [2586] = 6 }
+    eq(src().t, "vendor")
+    -- a standing that moved makes the plan outdated, also when the list does not show the faction
+    n.view = { plan = {} }
+    n.RepChanged()
+    eq(n.view.stale, nil)
+    W.standing = { [2586] = 5 }
+    n.RepChanged()
+    eq(n.view.stale, true)
+    n.view = nil
+    -- two rival factions sell it, each by its own vendor: the one that likes the character
+    n.Data.src[104] = { "v", 6, "Gorhak|AH" }
+    n.Data.rep[6] = { 5, "92|AH|Molkar", "93|AH|Gorhak" }
+    W.standing = { [92] = 3, [93] = 5 }
+    eq(src().t, "vendor"); eq(table.concat(src().who, ","), "Gorhak")
+    W.standing = { [92] = 5, [93] = 3 }
+    eq(src().t, "vendor"); eq(table.concat(src().npc, ","), "Molkar")
+    W.standing = { [92] = 4, [93] = 4 }
+    eq(src().t, "rep")
+    W.standing = nil
+    n.AuctionPrice = ah
+end)
+
 test("the reputation is saved per character; until it is read, reputation patterns stay out", function()
     local n = game()
     n.Data.src[104] = { "v", 6, "Ally Gal|A" }
