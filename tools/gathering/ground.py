@@ -2,6 +2,7 @@
 
     python3 -I tools/gathering/ground.py <folder with the ground packs> <out dir> <version>
     python3 -I tools/gathering/ground.py --check <release zip> <version>
+    python3 -I tools/gathering/ground.py --retoc <release zip> <out dir> <new version>
 
 The packs are the three ground folders of the addon that Gulli-Gathering/Ground.lua names (GPL-3.0-or-later), as they
 are installed in Interface/AddOns. They are read as text and never run: a line that is not one of the known forms stops
@@ -12,6 +13,7 @@ Writes <out dir>/Gulli-GatheringGround_<Continent>/ (never committed: about 105 
 Gulli-GatheringGround-<version>-forever.zip and release.json, the two files of the release GatheringGround-v<version>.
 The zip goes to GitHub on a branch of its own and .github/workflows/ground.yml checks and releases it (AGENTS.md,
 Releases). --check reads a zip and stops at anything that is not the three folders with ground data in them.
+--retoc makes a new version of a released zip whose data stays and whose TOCs changed; the packs are not needed.
 Release a new version only when the packs change or a new game version asks for a new Interface line: every player
 downloads all of it again.
 """
@@ -53,14 +55,15 @@ HEADER = """-- The ground of %s for Gulli-Gathering, file %d of %d: heights, ste
 -- of the table. This file is free software under the GNU General Public License, version 3 or later (LICENSE.txt).
 -- Written by tools/gathering/ground.py of the Gulli Toolkit repository; do not edit.
 """
+# No Dependencies line: Pocket Neats loads these folders too, and it steps back while Gulli-Gathering is on. So the icon
+# is one of the game's own.
 TOC = """## Interface: %d
 ## Title: Gulli-Gathering Ground: %s
-## Notes: How high the land is in %s, for what Gulli-Gathering draws on the ground. The game loads it only while something is drawn there.
+## Notes: How high the land is in %s, for addons such as Gulli-Gathering that draw on the ground. The game loads it only while something is drawn there.
 ## Author: Gulliby
 ## Version: %s
 ## Category: Gulli
-## IconTexture: Interface\\AddOns\\Gulli-Gathering\\icon
-## Dependencies: Gulli-Gathering
+## IconTexture: Interface\\Icons\\INV_Misc_Map_01
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0-or-later
 
@@ -126,6 +129,22 @@ def build(source, out, version):
     print("%s: %.1f MB" % (asset, os.path.getsize(os.path.join(out, asset)) / 1e6))
 
 
+def retoc(old, out, version):
+    """A release zip again as another version: the data byte for byte, the TOCs from TOC."""
+    asset = "Gulli-GatheringGround-%s-forever.zip" % version
+    os.makedirs(out, exist_ok=True)
+    titles = {"Gulli-GatheringGround_%s" % name: title for name, _, title in PACKS}
+    with zipfile.ZipFile(old) as was, zipfile.ZipFile(os.path.join(out, asset), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name in was.namelist():
+            data = was.read(name)
+            folder, _, fname = name.partition("/")
+            if fname == folder + ".toc":
+                files = [n for n in data.decode("ascii").split("\n") if n.endswith(".lua")]
+                data = (TOC % (INTERFACE, titles[folder], titles[folder], version, "\n".join(files))).encode("ascii")
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED, 9)
+    check(os.path.join(out, asset), version)
+
+
 def check(path, version):
     """Stops unless the zip holds exactly what build() writes: known files, known lines, our TOCs."""
     left = {name: 0 for name, _, _ in PACKS}
@@ -162,6 +181,9 @@ def check(path, version):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "--retoc":
+        retoc(*sys.argv[2:])
+        sys.exit()
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
     if sys.argv[1] == "--check":
