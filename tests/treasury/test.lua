@@ -1641,6 +1641,9 @@ test("every faction has a picture and, where it is known, a level; the menu cove
     eq(ns.Entry(20732).faction, 609, "Greater Fire Resistance is the Circle's")
     eq(ns.Entry(20732).standing, 5, "at Friendly")
     eq(ns.Entry(20733).standing, 6, "Greater Nature Resistance at Honored")
+    -- Dala Fairmaw's Alchemist's Stone: only guides name its standing (the generator's FACTION_GUIDES)
+    eq(ns.Entry(13517).faction, 2747, "Alchemist's Stone is the Barkskin Burrow's")
+    eq(ns.Entry(13517).standing, 8, "at Exalted")
     -- Guardians of Hyjal: Aisarra Nightmeadow sells the crafted tier patterns for the faction
     -- (the generator's FACTION_VENDORS); no source names a standing for a pattern, so it asks
     -- for none: Neutral, open to everyone (owner, 2026-12-09), never "standing not known"

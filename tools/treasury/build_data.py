@@ -691,6 +691,10 @@ FACTION_VENDORS = {264797: 2765}
 # Single items a vendor of other goods too sells for a faction, with no reputation in ATT
 # (item -> npc): faction and standing are the client's. Kania's two formulas for the Cenarion Circle.
 FACTION_ITEMS = {20732: 15419, 20733: 15419}
+# A faction's ware whose standing neither the client's item nor ATT names, only players' guides:
+# item -> (faction, standing, npc, name). Dala Fairmaw's recipe for the Barkskin Burrow, Exalted
+# (icy-veins.com/wow-forever/barkskin-burrow-reputation-guide, dving.net, read 2026-12-29).
+FACTION_GUIDES = {13517: (2747, 8, 256629, "Recipe: Alchemist's Stone")}
 NEUTRAL = 4
 # The goblins of Gadgetzan and Everlook stand in ATT with their goods, but no reputation on them.
 QUARTERMASTERS = {
@@ -1391,6 +1395,11 @@ def build(att):
             hand_level[item] = level
             walk.rows.setdefault(fid, {}).setdefault(item, [item, standing, 0, 0, FACTION_ITEMS[item], ""])
             att_items.setdefault(item, name)
+
+    for item, (fid, standing, npc, name) in FACTION_GUIDES.items():
+        row = walk.rows.setdefault(fid, {}).setdefault(item, [item, standing, 0, 0, npc, ""])
+        row[1] = row[1] or standing  # ATT may list the item one day and still name no standing
+        att_items.setdefault(item, name)
 
     # What a battleground's supply officer asks a standing for on Wowhead's page and ATT does not
     # list under him: the rations, bandages and potions. He is who sells the faction's other goods.
