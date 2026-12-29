@@ -19,7 +19,8 @@ local function stub()
         if k == "SetPoint" then return function(_, ...) rawset(t, "_point", { ... }) end end
         if k == "GetPoint" then return function() return unpack(rawget(t, "_point") or {}) end end
         if k == "GetNumPoints" then return function() return rawget(t, "_point") and 1 or 0 end end
-        if k == "GetFrameLevel" then return function() return 1 end end
+        if k == "SetFrameLevel" then return function(_, v) rawset(t, "_level", v) end end
+        if k == "GetFrameLevel" then return function() return rawget(t, "_level") or 1 end end
         if k == "GetCenter" then return function() return 500, 400 end end
         if k == "GetChildren" or k == "GetRegions" then return function() end end
         if k == "GetParent" then return function() return rawget(t, "_parent") end end
@@ -52,6 +53,26 @@ local function stub()
     end })
 end
 W.stub = stub
+
+-- The world map's own order of frame levels (Blizzard_MapCanvas, Blizzard_WorldMap of the forever client): each
+-- layer starts where the one before it ends, and a layer nobody knows is at the bottom.
+function W.MapLevels()
+    local starts, last = { DEFAULT = { 2000, 1 } }, { 2000, 1 }
+    local m = {}
+    function m:GetValidFrameLevel(name, index)
+        name = name:gsub("^PIN_FRAME_LEVEL_", "")
+        local d = name == "TOPMOST" and last or starts[name] or starts.DEFAULT
+        return d[1] + math.max(1, math.min(index or 1, d[2])) - 1
+    end
+    for _, l in ipairs({ { "WOW_LABS_AREA" }, { "MAP_EXPLORATION" }, { "PLUNDERSTORM_CIRCLE" }, { "EVENT_OVERLAY" },
+        { "GARRISON_PLOT" }, { "FOG_OF_WAR" }, { "QUEST_BLOB" }, { "SCENARIO_BLOB" }, { "MAP_HIGHLIGHT" }, { "DEBUG", 4 },
+        { "DIG_SITE" }, { "DUNGEON_ENTRANCE" }, { "FLIGHT_POINT" }, { "AREA_POI" }, { "VIGNETTE", 200 },
+        { "WORLD_QUEST", 500 }, { "ACTIVE_QUEST", 35 }, { "WAYPOINT_LOCATION" }, { "GROUP_MEMBER" }, { "AREA_POI_BANNER" } }) do
+        last = { last[1] + last[2], l[2] or 1 }
+        starts[l[1]] = last
+    end
+    return m
+end
 
 -- The globals every Gulli module uses. spec: locale, level, class, now, combat.
 function W.Base(spec)

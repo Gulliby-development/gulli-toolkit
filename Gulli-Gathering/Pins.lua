@@ -284,6 +284,41 @@ local function passClicks(b, following)
 end
 local wm = { shown = 0 }
 
+-- The game stacks the map by frame levels its own manager gives out: the land the player explored lies over the
+-- bare map, then the fog, the quest areas and the zone highlight, and only then the pins to click. Map addons that
+-- uncover the land draw at the same level. Our marks go over all of the land and stay under those pins.
+local LAND = { "MAP_EXPLORATION", "PLUNDERSTORM_CIRCLE", "EVENT_OVERLAY", "GARRISON_PLOT", "FOG_OF_WAR", "QUEST_BLOB",
+    "SCENARIO_BLOB", "MAP_HIGHLIGHT" }
+-- The pins of that land are placed once, before the levels above are given out, and the game lifts them with the map
+-- when it raises the window: where they really are counts too.
+local LAND_PINS = { "MapExplorationPinTemplate", "FogOfWarPinTemplate", "QuestBlobPinTemplate",
+    "ScenarioBlobPinTemplate", "MapHighlightPinTemplate" }
+local OVER_LAND, OVER_PINS = 2010, 3000 -- where the game has them today, for a client that does not say
+-- The level of our marks, and the level over every pin for what the player presses.
+function ns.MapLayers(map)
+    local land, pins = OVER_LAND, OVER_PINS
+    pcall(function()
+        local levels, top = map:GetPinFrameLevelsManager(), 0
+        for _, name in ipairs(LAND) do top = max(top, levels:GetValidFrameLevel("PIN_FRAME_LEVEL_" .. name)) end
+        land, pins = top + 1, levels:GetValidFrameLevel("PIN_FRAME_LEVEL_TOPMOST", math.huge) + 10
+    end)
+    pcall(function()
+        for _, template in ipairs(LAND_PINS) do
+            for pin in map:EnumeratePinsByTemplate(template) do land = max(land, pin:GetFrameLevel() + 1) end
+        end
+    end)
+    return land, max(pins, land + 10)
+end
+local function setLevels()
+    local land, pins = ns.MapLayers(wm.map)
+    wm.layer:SetFrameLevel(land)
+    wm.level = land
+    if wm.top then
+        wm.top:SetFrameLevel(pins)
+        wm.low:SetFrameLevel(pins)
+    end
+end
+
 local function build(map)
     local canvas = map.ScrollContainer and map.ScrollContainer.Child
     if not canvas then return false end
@@ -291,7 +326,6 @@ local function build(map)
     -- as big as the canvas, but at the screen's scale: marks and lines keep their size at every zoom
     local layer = CreateFrame("Frame", nil, canvas)
     layer:SetPoint("TOPLEFT")
-    layer:SetFrameLevel((tonumber(canvas:GetFrameLevel()) or 0) + 1900)
     wm.layer = layer
     wm.dark, wm.line, wm.dots = linePool(layer, 5, 1), linePool(layer, 2.5, 2), dotPool(layer)
     wm.halos = haloPool(layer)
@@ -324,7 +358,6 @@ end
 local function over(parent, width, height)
     local p = CreateFrame("Frame", nil, parent)
     p:SetSize(width, height)
-    p:SetFrameLevel(wm.layer:GetFrameLevel() + 60)
     p:EnableMouse(true)
     return p
 end
@@ -425,7 +458,6 @@ local function buildPanels()
 end
 
 local function paintPanels(route, stops, following)
-    if not wm.top then buildPanels() end
     local top, low = wm.top, wm.low
     top:Show()
     local x, kinds = 4, false
@@ -486,6 +518,8 @@ function ns.PaintMap()
     if key == wm.key then return end
     wm.key, wm.id = key, id
     if ns.paused or not (ns.db.worldMap and id and R.Zone(id)) then return hideAll() end
+    if not wm.top then buildPanels() end
+    setLevels()
     wm.layer:SetScale(1 / scale)
     wm.layer:SetSize(w, h)
     local route, stops, following = loopOf(id)
@@ -545,7 +579,7 @@ function ns.PaintMap()
             passClicks(b, following)
             b:Size(next and NEXT or STOP)
             b:Look(p.node, next and "next" or run and run.seen[s] and not live and "passed" or nil, live)
-            b:SetFrameLevel(wm.layer:GetFrameLevel() + (next and 40 or 20))
+            b:SetFrameLevel(wm.level + (next and 2 or 1))
             b:ClearAllPoints()
             b:SetPoint("CENTER", wm.layer, "TOPLEFT", x, -y)
             for _, q in ipairs(s.places) do onLoop[q] = q == p and "icon" or true end

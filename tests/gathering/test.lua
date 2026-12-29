@@ -860,6 +860,61 @@ test("the bar in the corner of the world map: an icon a switch, off with a slash
     eq(bar:IsShown(), false, "gone in a pause")
 end)
 
+test("the marks on the world map lie over the explored land, under the game's pins, and our panels over all", function()
+    local ns, route = follow()
+    local map, levels = W.stub(), W.MapLevels()
+    map.ScrollContainer = W.stub()
+    map.ScrollContainer.Child = W.stub()
+    map.GetMapID = function() return route.map end
+    map.GetPinFrameLevelsManager = function() return levels end
+    WorldMapFrame = map
+    ns.HookWorldMap()
+    map:Show()
+    map:GetScript("OnShow")(map)
+    local wm = ns.WorldMarks()
+    local function at(name, index) return levels:GetValidFrameLevel("PIN_FRAME_LEVEL_" .. name, index) end
+    local function check(when)
+        local layer = wm.layer:GetFrameLevel()
+        for _, land in ipairs({ "MAP_EXPLORATION", "FOG_OF_WAR", "QUEST_BLOB", "MAP_HIGHLIGHT" }) do
+            ok(layer > at(land), when .. ": the loop's line and the dots over " .. land)
+        end
+        local stops, top = 0, 0
+        for _, b in ipairs(wm.stops.list) do
+            if b:IsShown() then
+                stops, top = stops + 1, math.max(top, b:GetFrameLevel())
+                ok(b:GetFrameLevel() > layer, when .. ": a stop over the line")
+            end
+        end
+        ok(stops > 0, when .. ": there are stops")
+        for _, pin in ipairs({ "DUNGEON_ENTRANCE", "FLIGHT_POINT", "ACTIVE_QUEST", "GROUP_MEMBER" }) do
+            ok(top < at(pin), when .. ": under " .. pin .. ", which can still be clicked")
+        end
+        ok(wm.top:GetFrameLevel() > at("TOPMOST", 999) and wm.low:GetFrameLevel() > at("TOPMOST", 999), when .. ": the panels over every pin")
+    end
+    check("as the game has it")
+    -- another addon puts layers of its own in: every level moves up, and ours follow when the map shows again
+    local plain = levels.GetValidFrameLevel
+    function levels:GetValidFrameLevel(...) return plain(self, ...) + 50 end
+    map:GetScript("OnShow")(map)
+    check("moved up")
+    -- the game raised the map's window and the explored land with it, past its own number
+    levels.GetValidFrameLevel = plain
+    local land = W.stub()
+    land:SetFrameLevel(2300)
+    map.EnumeratePinsByTemplate = function(_, template)
+        return pairs(template == "MapExplorationPinTemplate" and { [land] = true } or {})
+    end
+    map:GetScript("OnShow")(map)
+    ok(wm.layer:GetFrameLevel() > 2300, "over the land where it really is")
+    ok(wm.top:GetFrameLevel() > wm.layer:GetFrameLevel() + 2, "and the panels over the marks")
+    map.EnumeratePinsByTemplate = nil
+    -- a client that does not say: the levels it has today
+    map.GetPinFrameLevelsManager = function() error("gone") end
+    levels.GetValidFrameLevel = plain
+    map:GetScript("OnShow")(map)
+    check("not told")
+end)
+
 test("a fight frees the mouse of the farm map, also with Alt held", function()
     Fake({ herb = 60 })
     local ns = Enter()
