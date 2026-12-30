@@ -136,10 +136,16 @@ function K.WayTo()
     return best.east, best.north, best.key
 end
 
+-- Is it the place the player is led to: the loop's next stop, without a loop the one the blue way goes to.
+function K.IsAim(e)
+    local run = ns.Loop and ns.Loop()
+    if run then return run.next ~= nil and run.next.place == e.place end
+    return e.key == chosen
+end
+
 -- The colour of a place's ring and light: blue for the one the player is led to, else what it gives the skill.
 function K.ColorOf(e)
-    local run = ns.Loop and ns.Loop()
-    if run and run.next and run.next.place == e.place or not run and e.key == chosen then return K.AIM end
+    if K.IsAim(e) then return K.AIM end
     return ns.BandColor and ns.BandColor(ns.Band(e.node))
 end
 

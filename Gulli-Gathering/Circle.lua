@@ -164,7 +164,8 @@ function ns.CircleStep(elapsed)
     if no == true then missing, back = missing + elapsed, 0
     elseif no == false then
         back = back + elapsed
-        if back >= GO then missing = 0 end
+        -- a circle not out yet starts over: short misses one after another are no cave
+        if back >= GO or missing < COME then missing = 0 end
     end
     if missing < COME then return hide() end
     show()

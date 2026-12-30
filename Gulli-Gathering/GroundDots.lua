@@ -438,9 +438,10 @@ local function label(i)
 	return t
 end
 
--- What a node there would bring, or nil without a price or with the setting off.
+-- What a node there would bring, or nil without a price or with the setting off. Only over the place the player is led
+-- to: over every ring the prices lay on each other.
 local function priceText(e)
-	return K.PriceOn() and K.PriceText(e) or nil
+	return K.PriceOn() and K.IsAim(e) and K.PriceText(e) or nil
 end
 
 local function ring(i)
@@ -997,6 +998,7 @@ local function draw()
 		t:Show()
 	end
 	if p.route then Dots.Ground(instance, px, py, show) end
+	if rings and not K.PathOn() then K.WayTo() end -- the way chooses the place, also where it is not drawn
 	if rings then drawRings(instance, px, py, pz, yaw, pitch) end
 	if K.PathOn() then drawPath(instance, px, py, pz) end
 	if n == 0 and ringsUsed == 0 then Dots.why = NONE_AHEAD end

@@ -1609,6 +1609,20 @@ test("the ground is never loaded in a fight", function()
     eq(#W.loaded, 1, "after it")
 end)
 
+test("only the place the player is led to has its price over it", function()
+    for _, path in ipairs({ true, false }) do
+        local ns = onGround({ db = { groundPath = path } })
+        local asked, count = {}, 0
+        function ns.Kit.PriceText(e)
+            if not asked[e.key] then asked[e.key], count = true, count + 1 end
+            return "1"
+        end
+        play(ns, 1)
+        ok(ns.Kit.GroundDots.rings > 1, "several rings")
+        eq(count, 1, "one price, the way drawn: " .. tostring(path))
+    end
+end)
+
 test("rings stand on the known places near the player, without a loop too", function()
     local ns = onGround()
     play(ns, 2)
@@ -1890,6 +1904,18 @@ test("the circle comes in a cave and goes outside", function()
     W.indoors = false
     W.Frames(30)
     eq(circle(ns), false, "outside again")
+end)
+
+test("short misses of the ground one after another do not bring the circle", function()
+    local ns, _, best = onGround({ ground = false })
+    ns.StartLoop(best.map, best.which, best.loop)
+    for _ = 1, 12 do
+        W.indoors = true
+        W.Frames(12)
+        W.indoors = false
+        W.Frames(6)
+        eq(circle(ns), false, "no circle")
+    end
 end)
 
 test("the circle turns with the character", function()
@@ -2183,6 +2209,33 @@ test("the scanner: an error on the way to a look gives the minimap back and ends
     ns.SetPref("live", false)
     ns.SetPref("live", true)
     ok(away(ns), "starts anew by the switch")
+end)
+
+test("the scanner in gamepad mode: reads with the hidden cursor where it may, and gives up where that reaches nothing", function()
+    local ns, _, _, places = scanning()
+    local dot, look = alone(ns, places)[1], W.MapLook()
+    W.dots[1] = dot
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    W.looking = true -- the camera stick counts as looking round
+    run(6)
+    eq(ns.LiveWaits(), "GAMEPAD", "waits there by itself")
+    eq(W.readings, 0, "no reading")
+    ns.LIVE_PAD = true
+    -- the map lies under the cursor while it is away
+    local foci = GetMouseFoci
+    GetMouseFoci = function() return { ns.LiveMap.IsAway() and Minimap or WorldFrame } end
+    run(10)
+    ok(ns.Grows(dot), "stands")
+    -- the cursor does not reach it: no answer, not an empty spot
+    GetMouseFoci = foci
+    run(30)
+    ok(ns.liveBroken, "gives up")
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(W.MapLook(), look, "the minimap is at home")
+    ns.LiveApply()
+    eq(ns.LiveWaits(), "BROKEN", "and does not try again after every fight")
+    InputUtil = nil
+    eq(#W.errors, 0, tostring(W.errors[1]))
 end)
 
 test("the scanner says so when the game hides every answer", function()
