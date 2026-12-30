@@ -2130,7 +2130,10 @@ function ns.RecipeOfItem(id)
     local prof = name and ns.char.profs and ns.char.profs[name]
     if not prof or not prof.recipes then return nil end
     local rid, rec
-    for r, x in pairs(prof.recipes) do
+    -- several recipes may make it (the transmutes): the one the window shows is meant
+    local chosen = ns.WindowRecipe and ns.WindowRecipe()
+    if chosen and prof.recipes[chosen] and prof.recipes[chosen].out == id then rid, rec = chosen, prof.recipes[chosen] end
+    for r, x in pairs(rec and {} or prof.recipes) do
         if x.out == id and (not rec or (x.learned and not rec.learned) or (x.learned == rec.learned and r < rid)) then
             rid, rec = r, x
         end

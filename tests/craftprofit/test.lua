@@ -5030,6 +5030,9 @@ test("a craft's profit is that of a sold one, worked out line by line, and the s
     local f, st, P = row({ ah = 1100, vend = 100, age = 0 }, { chance = 80 })
     eq(f.cost, 800); near(f.value, 1045); near(f.profit, 245, "price less 5% less reagents"); eq(f.share, 80)
     near(f.risk, 0.8 * 1045 + 0.2 * (100 - 30) - 800, "the share that sells stands apart")
+    for _, x in ipairs(n.Recipes(st, P, true)) do
+        if x.recipe == "robe" then near(x.profit, f.profit, "the Recipes tab says the same") end
+    end
     near(n.SellValue(st, P, robe, 0), 0.8 * 1045 + 0.2 * 70, "the routes still count the share")
     f = row({ ah = 1100, vend = 100, age = 0 }, { chance = 100 })
     eq(f.risk, nil, "nothing apart when everything sells")
@@ -5080,6 +5083,22 @@ test("the game's window: the sum behind a profit, in the block's and the item's 
     loadedAddons("Auctionator")
     n.WindowDirty(); W.RunTimers()
     eq(#n.RecipeTipLines(out), 2 + #calc)
+    -- also where another addon shows both parts; not when the player switched both off
+    loadedAddons("Everloot")
+    n.WindowDirty(); W.RunTimers()
+    eq(n.WindowOn("winList"), false); eq(n.WindowOn("winBlock"), false)
+    eq(#n.RecipeTipLines(out), 2 + #calc)
+    n.db.prefs.winList, n.db.prefs.winBlock = "off", "off"
+    n.WindowDirty(); W.RunTimers()
+    eq(#n.RecipeTipLines(out), 2)
+    n.db.prefs.winList, n.db.prefs.winBlock = "on", "on"
+    n.WindowDirty(); W.RunTimers()
+    -- two recipes make one item: the one the window shows is meant
+    local recipes = n.char.profs.Tailoring.recipes
+    recipes[90] = {}
+    for k, v in pairs(recipes[101]) do recipes[90][k] = v end
+    eq((n.RecipeOfItem(out)), 101)
+    recipes[90] = nil
     -- Crafts now has the same profit
     local st, P = n.WindowState("Tailoring", function() end), n.Prefs(n.db.prefs)
     for _, x in ipairs(n.Crafts(st, P)) do near(x.profit, n.WindowFigure(x.recipe).profit) end

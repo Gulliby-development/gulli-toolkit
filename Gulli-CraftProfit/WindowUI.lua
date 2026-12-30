@@ -172,6 +172,14 @@ function ns.WindowPlace(height, low, under)
     return under and height - FLOOR - h or low + GAP, h == BAR_H
 end
 
+-- The recipe the game's window shows now.
+function ns.WindowRecipe()
+    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local form = type(page) == "table" and page.SchematicForm
+    local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
+    return type(info) == "table" and info.recipeID or nil
+end
+
 local function paintBlock(form)
     local info = form.GetRecipeInfo and form:GetRecipeInfo()
     local left, right

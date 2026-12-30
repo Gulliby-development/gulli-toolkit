@@ -140,11 +140,19 @@ local function figure(state, P, st, known, rid)
     return f
 end
 
+-- The item's tooltip tells the sum also where another addon's figures keep both parts away; a
+-- player who switched both off wants none of it.
+local function wanted()
+    local prefs = ns.db and ns.db.prefs
+    if not ns.HasPrices or not ns.HasPrices() then return false end
+    return type(prefs) ~= "table" or prefs.winList ~= "off" or prefs.winBlock ~= "off"
+end
+
 -- Reads the profession the game's window shows and works its figures out, as a job. The last
 -- figures stay on the screen meanwhile.
 function ns.WindowCalc()
     local S = ns.Skin
-    local name = not ns.paused and ns.WindowVisible and ns.WindowVisible() and (ns.WindowOn("winList") or ns.WindowOn("winBlock"))
+    local name = not ns.paused and ns.WindowVisible and ns.WindowVisible() and wanted()
         and ns.WindowProfession() or nil
     if not name then
         S.JobCancel(JOB)
