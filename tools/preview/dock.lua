@@ -26,8 +26,14 @@ win:Hide()
 local key = name
 for _, k in ipairs({ "QuestCleaner", "MobFinder", "GroupBuffs", "Bulletin", "PartyQuests", "InstanceLimit",
     "Attune", "BagSpace", "DungeonPrep", "QuickChat", "Chores", "Restock", "Merchant", "Mail", "AutoQuest",
-    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "Treasury", "Gathering" }) do
+    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering" }) do
     if k:lower() == name then key = k end
+end
+local function version(folder)
+    for line in io.lines(folder .. "/" .. folder .. ".toc") do
+        local v = line:match("^## Version:%s*(%S+)")
+        if v then return v end
+    end
 end
 local addons = { { "Gulli-Toolkit" }, { "Gulli-" .. key, key } }
 C_AddOns = {
@@ -37,7 +43,7 @@ C_AddOns = {
         for _, a in ipairs(addons) do
             if a[1] == n then
                 if field == "X-Gulli-Module" then return a[2] end
-                if field == "Version" then return "1.4.0" end
+                if field == "Version" then return version(n) end
             end
         end
     end,

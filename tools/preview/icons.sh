@@ -30,7 +30,7 @@ grep -ohE 'Interface\\\\+Buttons\\\\+UI-(GroupLoot-[A-Za-z-]+|RefreshButton)' Gu
     { rm -f "$dir/buttons/$low.png"; echo "no button: $n" >&2; }
 done
 { grep -ohE 'Interface\\\\+Icons\\\\+[A-Za-z0-9_]+' Gulli-*/*.lua tools/preview/scenes.lua | sed -E 's/.*\\//'
-  grep -ohE '"(INV|Inv|Spell|Ability|Trade|Racial|Achievement|achievement)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/simplemacros.lua tools/preview/gathering.lua | tr -d '"'; } | sort -u | while read -r n; do
+  grep -ohE '"(INV|Inv|Spell|Ability|Trade|Racial|Achievement|achievement)_[A-Za-z0-9_]+"' Gulli-*/*.lua tools/preview/scenes.lua tools/preview/simplemacros.lua tools/preview/gathering.lua | tr -d '"'; } | sort -u | while read -r n; do
   low=$(echo "$n" | tr 'A-Z' 'a-z')
   [ -s "$dir/icons/$low.png" ] && continue
   # the WoW Forever client has the whole retail icon set: an icon the classic branch lacks

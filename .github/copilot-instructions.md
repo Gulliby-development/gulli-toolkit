@@ -11,4 +11,4 @@ The most important rules:
 - Every UI text goes into all 8 languages in that addon's `Locales.lua`.
 - Before a pull request, run `for t in tests/*/test.lua; do lua5.1 "$t"; done`.
 - Before you file or fix a bug, follow [the file-issue skill](../.agents/skills/file-issue/SKILL.md).
-- Before you finish a task, check `README.md` and the module's `docs/<name>/README.md`.
+- The docs move with the code: before you finish a task, update `README.md`, the module's `docs/<name>/README.md`, every other `.md` that describes what you changed, and the pictures of a changed window (`sh tools/preview/docs.sh <name>`), in the same pull request.
