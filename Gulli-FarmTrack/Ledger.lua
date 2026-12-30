@@ -117,7 +117,8 @@ end
 -- The reason of a change by the window that is open (or closed a moment ago) and what was done.
 local function guess(d)
     local late = GetTime and GetTime() < (ns.quietUntil or 0) and ns.quietWhat or nil
-    local function at(what) return ns.busy[what] or late == what end
+    -- a flag whose close event never came is no open window
+    local function at(what) return ns.busy[what] and ns.StillOpen(what) ~= false or late == what end
     if d > 0 then
         if at("merchant") then return "vendor" end
         if at("mail") then return "mail" end
@@ -210,11 +211,14 @@ function ns.GoldChange(d)
 end
 
 -- Something says why a change comes (or came a moment ago): amount with its sign, and its parts
--- by reason (positive copper).
-function ns.GoldHint(amount, parts, life, sale)
+-- by reason (positive copper). `key` names a letter.
+function ns.GoldHint(amount, parts, life, sale, key)
     if amount == 0 or not ns.db then return end
     local t = mono()
-    hints[#hints + 1] = { amount = amount, parts = parts, till = t + (life or WAIT), sale = sale }
+    if key then -- the same letter taken again after a refusal says it once
+        for i = #hints, 1, -1 do if hints[i].key == key then table.remove(hints, i) end end
+    end
+    hints[#hints + 1] = { amount = amount, parts = parts, till = t + (life or WAIT), sale = sale, key = key }
     if #changes > 0 then ns.GoldSettle() end
     for i = #hints, 1, -1 do if t > hints[i].till then table.remove(hints, i) end end
 end
@@ -255,6 +259,9 @@ function ns.GoldLetter(index)
     if not ok then return end
     if plainNum(cod) and cod > 0 then ns.GoldHint(-cod, { other = cod }, SLOW) return end
     if not plainNum(money) or money <= 0 then return end
+    local total = GetInboxNumItems and GetInboxNumItems()
+    local key = plainNum(index) and table.concat({ index, plainNum(total) and total or "", money,
+        plainStr(subject) and subject or "" }, "/") or nil
     local okI, kind, item, _, bid, _, _, cut, _, _, _, count
     if GetInboxInvoiceInfo then
         okI, kind, item, _, bid, _, _, cut, _, _, _, count = pcall(GetInboxInvoiceInfo, index)
@@ -264,17 +271,17 @@ function ns.GoldLetter(index)
             item = plainStr(subject) and AUCTION_SOLD_MAIL_SUBJECT and ns.Skin.FormatMatch(AUCTION_SOLD_MAIL_SUBJECT, subject) or nil
         end
         ns.GoldHint(money, { ah = money }, SLOW,
-            plainStr(item) and { name = item, n = math.max(1, num(count)), price = bid, cut = num(cut) } or nil)
+            plainStr(item) and { name = item, n = math.max(1, num(count)), price = bid, cut = num(cut) } or nil, key)
         return
     end
     -- somebody bid more: the bid that went out comes back
     if AUCTION_OUTBID_MAIL_SUBJECT and ns.Skin.FormatMatch(AUCTION_OUTBID_MAIL_SUBJECT, subject) then
-        ns.GoldHint(money, { other = money }, SLOW)
+        ns.GoldHint(money, { other = money }, SLOW, nil, key)
         return
     end
     -- a letter of ours that came back holds our own money
     local own = (not secret(returned) and returned) or ns.IsOwnName(sender)
-    ns.GoldHint(money, { [own and "own" or "mail"] = money }, SLOW)
+    ns.GoldHint(money, { [own and "own" or "mail"] = money }, SLOW, nil, key)
 end
 
 -- A letter went out: its postage, and the money in it.
@@ -300,7 +307,13 @@ function ns.GoldPosted(loc)
     if C_Item.GetItemName then okN, name = pcall(C_Item.GetItemName, loc) end
     if okN and plainStr(name) then
         if type(ns.db.saleIds) ~= "table" then ns.db.saleIds = {} end
-        ns.db.saleIds[name] = id
+        local ids = ns.db.saleIds
+        if ids[name] ~= id then
+            local n = 0
+            for _ in pairs(ids) do n = n + 1 end
+            if n >= ns.SALES_MAX then ids = {}; ns.db.saleIds = ids end -- a kept sale has its own id
+            ids[name] = id
+        end
     end
 end
 
@@ -488,9 +501,37 @@ function ns.ClearGold()
     return saved
 end
 
+-- Adds what one book of sums holds to another.
+local function join(to, from)
+    if type(from) ~= "table" then return end
+    sums(to).own = num(to.own)
+    addSums(to, from)
+end
+
+-- What came in between joins what was cleared.
 function ns.RestoreGold(saved)
-    ns.db.gold, ns.db.sold = saved.gold, saved.sold
-    if ns.s then ns.s.gold = saved.s end
+    local db = ns.db
+    local since, sold = db.gold, db.sold
+    db.gold, db.sold = saved.gold or since, saved.sold or sold
+    if type(saved.gold) == "table" and type(since) == "table" then
+        for key, b in pairs(since) do
+            local was = saved.gold[key]
+            if type(was) ~= "table" or type(was.days) ~= "table" then saved.gold[key] = b
+            else
+                for k, t in pairs(type(b.days) == "table" and b.days or {}) do
+                    if type(was.days[k]) ~= "table" then was.days[k] = t else join(was.days[k], t) end
+                end
+            end
+        end
+    end
+    if type(saved.sold) == "table" and type(sold) == "table" then
+        for i = #sold, 1, -1 do table.insert(saved.sold, 1, sold[i]) end
+        for i = #saved.sold, ns.SALES_MAX + 1, -1 do saved.sold[i] = nil end
+    end
+    if ns.s and type(saved.s) == "table" then
+        join(saved.s, ns.s.gold)
+        ns.s.gold = saved.s
+    end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -504,6 +545,7 @@ function ns.GoldLook(first)
     if not plainNum(m) then return end
     local was = purse
     purse = m
+    if first then did.trainerOpen = nil end
     if was and not first then ns.GoldChange(m - was) end
 end
 
@@ -522,6 +564,10 @@ end
 
 -- Listens to the calls that say why money moves; none of them is ever called from here.
 function ns.GoldHooks()
+    -- the client may send only the interaction's end, or just hide the window
+    ns.Skin.ClosesWith("trainer", function()
+        if did.trainerOpen then did.trainerOpen = nil; ns.GoldDid("trainer") end
+    end)
     if not hooksecurefunc then return end
     local function on(name, fn) if _G[name] then hooksecurefunc(name, fn) end end
     on("TakeInboxMoney", function(i) ns.GoldLetter(i) end)

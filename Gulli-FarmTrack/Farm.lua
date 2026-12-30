@@ -585,9 +585,9 @@ function ns.OnGain(id, n, _, sale)
         if r then r.items[id] = (r.items[id] or 0) + n end
         ns.CheckDrop(id, n)
     end
-    if not sale then
+    if not sale and not next(ns.busy) then -- a letter or an auction was not found here
         ns.MobGain(id, n)
-        if not next(ns.busy) then ns.WayGain(id, n) end -- a letter or an auction was not found here
+        ns.WayGain(id, n)
     end
     ns.Dirty()
 end

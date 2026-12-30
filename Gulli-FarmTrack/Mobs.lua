@@ -11,6 +11,7 @@ ns.MOBS_MAX = 300 -- kinds kept per character
 ns.MOB_MIN = 10 -- corpses before an average means anything
 local CORPSE = 1800 -- seconds a corpse is remembered
 local ROLL = 300 -- seconds an item may take (a group roll)
+local TAKE = 5 -- seconds from a closed loot window until its items are in the bags
 local COIN = 3 -- seconds the coins may take
 
 local secret = ns.Game.Secret
@@ -102,31 +103,38 @@ local function slotItem(slot)
     return plainStr(link) and tonumber(link:match("item:(%d+)")) or nil
 end
 
+-- May the group roll for what lies in this slot?
+local function mayRoll(slot)
+    if not (IsInGroup and IsInGroup() and GetLootSlotInfo) then return false end
+    local _, _, _, _, quality = GetLootSlotInfo(slot)
+    return plainNum(quality) and quality >= 2
+end
+
 -- A loot window opened: the corpses in it, and what may come from each.
 function ns.MobLoot()
     if not (ns.s and GetNumLootItems) or ns.s.paused == "manual" then return end
     if IsFishingLoot and IsFishingLoot() then return end
     local now = mono()
     loots = loots + 1
-    for guid, at in pairs(corpses) do if now - at > CORPSE then corpses[guid] = nil end end
-    for i = #pending, 1, -1 do if now - pending[i].at > ROLL then table.remove(pending, i) end end
-    local fresh = {}
+    for guid, c in pairs(corpses) do if now - c.at > CORPSE then corpses[guid] = nil end end
+    ns.MobLootClosed() -- the window before, when its close was never told
+    for i = #pending, 1, -1 do if now > pending[i].till then table.remove(pending, i) end end
     local money = Enum and Enum.LootSlotType and Enum.LootSlotType.Money or 2
     local total = GetNumLootItems()
     for slot = 1, plainNum(total) and total or 0 do
         local kind = GetLootSlotType and GetLootSlotType(slot)
         local isMoney = not secret(kind) and kind == money
         local id = not isMoney and slotItem(slot)
+        local rolled = id and mayRoll(slot)
         for _, src in ipairs(sources(slot)) do
             local npc = npcOf(src.guid)
             if npc then
                 if not corpses[src.guid] then
-                    corpses[src.guid] = now
-                    fresh[src.guid] = true
+                    corpses[src.guid] = { at = now, had = {} }
                     local e = mob(npc, src.guid)
                     if e then e.c = e.c + 1 end
                 end
-                if isMoney and fresh[src.guid] then
+                if isMoney then
                     if not coins or coins.loot ~= loots then coins = { at = now, loot = loots, parts = {}, sum = 0 } end
                     coins.parts[#coins.parts + 1] = { npc = npc, n = src.n }
                     coins.sum = coins.sum + src.n
@@ -135,14 +143,24 @@ function ns.MobLoot()
                     for i = #pending, 1, -1 do
                         if pending[i].guid == src.guid and pending[i].id == id and pending[i].loot ~= loots then table.remove(pending, i) end
                     end
-                    pending[#pending + 1] = { guid = src.guid, npc = npc, id = id, n = src.n, at = now, loot = loots }
+                    pending[#pending + 1] = { guid = src.guid, npc = npc, id = id, n = src.n, loot = loots,
+                                              corpse = corpses[src.guid], till = now + ROLL, rolled = rolled }
                 end
             end
         end
     end
 end
 
--- Core counted a gain: the part of it that came from a corpse.
+-- The loot window closed: what was in it is in the bags in a moment or stays behind; only what
+-- the group rolls for may take longer.
+function ns.MobLootClosed()
+    local till = mono() + TAKE
+    for _, p in ipairs(pending) do
+        if not p.rolled and p.till > till then p.till = till end
+    end
+end
+
+-- Core counted a gain: the part of it that came from a corpse, the last one looted first.
 function ns.MobGain(id, n)
     local now = mono()
     if id == "gold" then
@@ -158,19 +176,19 @@ function ns.MobGain(id, n)
         end
         return
     end
-    local i = 1
-    while pending[i] and n > 0 do
+    for i = #pending, 1, -1 do
         local p = pending[i]
-        if p.id == id and now - p.at <= ROLL then
+        if n <= 0 then return end
+        if p.id == id and now <= p.till then
             local take = math.min(n, p.n)
             local e = mob(p.npc)
             if e then
                 e.i[id] = num(e.i[id]) + take
-                if not p.told then e.k[id] = num(e.k[id]) + 1; p.told = true end
+                if not p.corpse.had[id] then e.k[id] = num(e.k[id]) + 1; p.corpse.had[id] = true end
             end
             n, p.n = n - take, p.n - take
-            if p.n <= 0 then table.remove(pending, i) else i = i + 1 end
-        else i = i + 1 end
+            if p.n <= 0 then table.remove(pending, i) end
+        end
     end
 end
 
@@ -262,7 +280,26 @@ function ns.ClearMobs()
     return was
 end
 
+-- What was looted in between joins what was cleared.
 function ns.RestoreMobs(was)
-    ns.db.mobs = was
+    local since = ns.db.mobs
+    ns.db.mobs = was or since
+    for key, list in pairs(type(was) == "table" and type(since) == "table" and since or {}) do
+        local mine = was[key]
+        if type(mine) ~= "table" then was[key] = list
+        else
+            for npc, e in pairs(type(list) == "table" and list or {}) do
+                local o = mine[npc]
+                if type(o) ~= "table" then mine[npc] = e
+                else
+                    o.c, o.m, o.at = num(o.c) + num(e.c), num(o.m) + num(e.m), e.at
+                    for _, k in ipairs({ "i", "k" }) do
+                        if type(o[k]) ~= "table" then o[k] = {} end
+                        for id, n in pairs(type(e[k]) == "table" and e[k] or {}) do o[k][id] = num(o[k][id]) + num(n) end
+                    end
+                end
+            end
+        end
+    end
     if ns.Refresh then ns.Refresh() end
 end

@@ -63,8 +63,9 @@ local function addPoint(w, x, y)
     if plainNum(lx) and plainNum(ly) then
         local d = math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
         if d < num(w.step) or d < STEP then return end
-        if d > JUMP then p[#p + 1], p[#p + 2] = false, false end
+        if d > JUMP or w.gap then p[#p + 1], p[#p + 2] = false, false end
     end
+    w.gap = nil
     p[#p + 1], p[#p + 2] = x, y
     if #p > POINTS * 2 then -- a long way: every second point, and wider steps from now on
         local thin, keep = {}, true
@@ -79,6 +80,11 @@ end
 function ns.LookWay(d)
     local w = way()
     if not w then return end
+    -- in the air or as a ghost nobody farms: the way breaks here
+    if UnitOnTaxi and UnitOnTaxi("player") or UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then
+        w.gap = true
+        return
+    end
     w.sec = num(w.sec) + math.max(0, d)
     local x, y = position(w.map)
     if x then addPoint(w, x, y) end

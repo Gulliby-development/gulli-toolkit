@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612301722 -- stamp 8f7acbfcf710
+local SKIN_V = 202612301801 -- stamp 5b080537342a
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5726,10 +5726,12 @@ S.PRICE_SOURCES = {
     { name = "Hammerprice", on = function() return Hammerprice and Hammerprice.GetPrice end, price = function(id)
         return Hammerprice.GetPrice(id), 0
     end },
-    -- today's lowest, else the average of the days before (its Simple module; no age is told)
+    -- today's lowest, else the average of the days before (its Simple module; it tells no
+    -- age, so the average counts as past fresh and another addon's newer price wins)
     { name = "Auctioneer", on = function() return simpleModule() ~= nil end, price = function(id)
         local _, _, _, _, today, before = simpleModule().GetPrice("item:" .. id)
-        return priceNum(today) or before, 0
+        if priceNum(today) then return today, 0 end
+        return before, 4
     end },
     { name = "Forever Profiteer", on = function()
         local m = type(ForeverProfiteer) == "table" and ForeverProfiteer.Market

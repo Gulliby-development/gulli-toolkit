@@ -1159,7 +1159,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         return
     end
     if event == "LOOT_READY" or event == "LOOT_CLOSED" then ns.OnLoot(event == "LOOT_READY") end
-    if event == "LOOT_READY" then ns.MobLoot() end
+    if event == "LOOT_READY" then ns.MobLoot() elseif event == "LOOT_CLOSED" then ns.MobLootClosed() end
     if event == "LOOT_READY" or event == "PLAYER_ENTERING_WORLD" then
         ns.AtBank(false)
         -- Looting or a loading screen: no vendor, mailbox, bank or trade window is in use,

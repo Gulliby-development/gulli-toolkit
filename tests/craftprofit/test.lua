@@ -817,6 +817,11 @@ test("Auctioneer and Forever Profiteer are read too", function()
     eq(n.AuctionPrice(1), 90, "the lowest of today")
     today = 0
     eq(n.AuctionPrice(1), 120, "else the average of the days before")
+    ForeverProfiteer = { Market = { Current = function() return 75, 12, 86400 end } }
+    eq(n.AuctionPrice(1), 75, "but a price of yesterday wins over that average")
+    today = 90
+    eq(n.AuctionPrice(1), 90)
+    ForeverProfiteer = nil
     AucAdvanced = { GetModule = function() error("off") end }
     eq(n.HasPrices(), false, "Auctioneer without its Simple module gives nothing")
     AucAdvanced = nil

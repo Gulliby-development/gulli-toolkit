@@ -1398,6 +1398,50 @@ test("the ledger knows why gold came and went", function()
     NoLetters()
 end)
 
+test("a window whose close never came explains nothing, a retried letter is one sale, clearing gives way to Undo", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local list = { { sender = "Auction House", subject = "Auction successful: Wool", money = 95, invoice = { "seller", "", 100, 100, 5, 1 } } }
+    Letters(list)
+    GetInboxNumItems = function() return #list, #list end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function out(key) return sum(ns.GoldView("today").outRows, key) end
+    W.Fire("TRAINER_SHOW"); W.Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 7); settle()
+    W.Money(-10); settle()
+    eq(out("trainer"), 0, "only the interaction ended"); eq(out("other"), 10)
+    W.Fire("TRAINER_SHOW"); W.Fire("PLAYER_ENTERING_WORLD", false, false); settle()
+    W.Money(-10); settle()
+    eq(out("trainer"), 0, "a loading screen ends it"); eq(out("other"), 20)
+    W.Fire("MERCHANT_SHOW")
+    MerchantFrame = { IsShown = function() return false end }
+    W.now = W.now + 10
+    W.Money(-10); settle()
+    eq(out("vendor"), 0, "the vendor's window is gone"); eq(out("other"), 30)
+    MerchantFrame = nil
+    W.Fire("MERCHANT_CLOSED"); settle()
+    -- the first take is refused, the second one brings it; then gold of the same amount falls
+    W.Fire("MAIL_SHOW")
+    W.hooks.TakeInboxMoney(1); W.hooks.TakeInboxMoney(1); W.Money(95)
+    W.Fire("MAIL_CLOSED"); W.now = W.now + 5
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(95); settle()
+    eq(#ns.db.sold, 1); eq(sum(ns.GoldView("today").inRows, "loot"), 95)
+    local saved = ns.ClearGold()
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(7); settle()
+    ns.NoteSale({ name = "Silk", n = 1, price = 10, cut = 1 })
+    ns.RestoreGold(saved)
+    eq(sum(ns.GoldView("today").inRows, "loot"), 102, "what came in between stays")
+    eq(sum(ns.GoldView("session").inRows, "loot"), 102)
+    eq(#ns.db.sold, 2); eq(ns.db.sold[1].name, "Silk")
+    -- the names of what was put up do not pile up for ever
+    C_Item.GetItemID, C_Item.GetItemName = function(l) return l end, function(l) return "Item " .. l end
+    for i = 1, ns.SALES_MAX + 5 do ns.GoldPosted(i) end
+    local n = 0
+    for _ in pairs(ns.db.saleIds) do n = n + 1 end
+    eq(n <= ns.SALES_MAX, true); eq(ns.db.saleIds["Item " .. ns.SALES_MAX + 5], ns.SALES_MAX + 5)
+    GetInboxNumItems = nil
+    NoLetters()
+end)
+
 test("a repair is told from a purchase at the same vendor", function()
     Fake({ money = 100000, now = 30 * DAY })
     local ns = Load()
@@ -1543,6 +1587,21 @@ test("runs alone and in a group are kept apart, and a run is set beside the usua
     Dark()
 end)
 
+test("a best time from before the kinds were apart gives way to the first run of either kind", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    local z = { best = 300, bestAt = 5 }
+    eq(ns.KindBest(z, {}), 300)
+    group = true
+    ns.KeepRun(z, { key = "x" }, 200, 10, 10, 1000)
+    group = false
+    eq(z.by.g.runs + (z.by.s and z.by.s.runs or 0), 1)
+    local mine, other = ns.KindBest({ best = 200, by = { g = { runs = 1, best = 200 } } }, {})
+    eq(other, false); eq(mine, nil, "the group's best is not the best alone")
+    eq(ns.KeepRun({ best = 200, by = { g = { runs = 1, best = 200, log = {} } } }, { key = "x" }, 250, 10, 10, 1000).record, false, "nothing to beat yet")
+    Dark()
+end)
+
 test("do buffs help: by the time they were on, a hidden list says nothing", function()
     Fake({ now = 1000 }); Live()
     local ns = Load()
@@ -1629,6 +1688,46 @@ test("gold per mob: a corpse counts once, coins are shared, an average waits for
     Dark()
 end)
 
+test("an item goes to the last corpse that had it, a corpse counts it once, coins come after a pickpocket too", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function mobs() local by = {}; for _, r in ipairs(ns.Mobs({})) do by[r.npc] = r end; return by end
+    -- left behind on the first corpse, taken from the second
+    loot = { { id = CLOTH, from = { corpse(100, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_CLOSED"); W.now = W.now + 2
+    loot = { { id = CLOTH, from = { corpse(200, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); W.Fire("LOOT_CLOSED")
+    eq(mobs()[200].items[CLOTH], 1); eq(mobs()[100].items[CLOTH], nil)
+    W.now = W.now + 20
+    W.Loot(CLOTH, 1)
+    eq(mobs()[100].items[CLOTH], nil, "long after the window closed it is no corpse's")
+    -- the group rolls for it: the winner's bags get it later
+    group = true
+    GetLootSlotInfo = function() return 1, "x", 1, nil, 2 end
+    loot = { { id = CLOTH, from = { corpse(300, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_CLOSED"); W.now = W.now + 60; W.Loot(CLOTH, 1)
+    eq(mobs()[300].items[CLOTH], 1)
+    group, GetLootSlotInfo = false, nil
+    -- two slots of one item on one corpse
+    loot = { { id = CLOTH, from = { corpse(400, 1), 1 } }, { id = CLOTH, from = { corpse(400, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 2); W.Fire("LOOT_CLOSED")
+    eq(mobs()[400].items[CLOTH], 2); eq(mobs()[400].had[CLOTH], 1)
+    -- robbed first, killed and looted after
+    loot = { { gold = true, from = { corpse(500, 1), 3 } } }
+    W.Fire("LOOT_READY"); W.Money(3); W.Fire("LOOT_CLOSED"); W.now = W.now + 30
+    loot = { { gold = true, from = { corpse(500, 1), 40 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_READY"); W.Money(40); W.Fire("LOOT_CLOSED")
+    eq(mobs()[500].coins, 43); eq(mobs()[500].corpses, 1)
+    -- Undo after a clear keeps what was looted since
+    local was = ns.ClearMobs()
+    loot = { { gold = true, from = { corpse(500, 2), 5 } } }
+    W.Fire("LOOT_READY"); W.Money(5)
+    ns.RestoreMobs(was)
+    eq(mobs()[500].coins, 48); eq(mobs()[500].corpses, 2); eq(mobs()[200].items[CLOTH], 1)
+    Dark()
+end)
+
 test("a way in an open zone is kept with its finds, a short one is not", function()
     Fake({ now = 1000, zone = "Tanaris", items = { [CLOTH] = { quality = 1, sell = 50, class = 7 } } }); Live()
     local ns = Load()
@@ -1659,6 +1758,28 @@ test("a way in an open zone is kept with its finds, a short one is not", functio
     eq(#drops, 2); eq(best[1].id, CLOTH); eq(best[1].best, true)
     local was = ns.RemoveWay(w.ref)
     eq(#ns.WayZones(), 0); ns.RestoreWay(was); eq(#ns.WayZones(), 1)
+    Dark()
+end)
+
+test("a flight and the way back as a ghost are no part of a way", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }; W.Money(50); Pass(30)
+    local sec, pts = ns.s.way.sec, #ns.s.way.pts
+    UnitOnTaxi = function() return true end
+    for i = 1, 5 do spot = { .5 + i * .01, .5 }; Pass(3) end -- too slow for a jump
+    UnitOnTaxi = function() return false end
+    eq(ns.s.way.sec, sec); eq(#ns.s.way.pts, pts)
+    spot = { .56, .5 }; Pass(3)
+    eq(#ns.s.way.pts, pts + 4); eq(ns.s.way.pts[pts + 1], false, "the way breaks there")
+    pts = #ns.s.way.pts
+    W.dead = true
+    spot = { .6, .5 }; Pass(9)
+    W.dead = nil
+    eq(#ns.s.way.pts, pts)
+    UnitOnTaxi = nil
     Dark()
 end)
 

@@ -190,12 +190,21 @@ local function kindOf(z, k)
     return b
 end
 
+-- The best time of a save from before the kinds were kept apart; once either kind has a run it
+-- could be the other one's.
+local function oldBest(z)
+    for _, b in pairs(type(z.by) == "table" and z.by or {}) do
+        if type(b) == "table" and num(b.runs) > 0 then return nil end
+    end
+    return tonumber(z.best)
+end
+
 -- A run that counted joins its place's kind. Returns the result of the run for the card.
 function ns.KeepRun(z, run, duration, copper, confirmed, at)
     local group = grouped(run)
     local b = kindOf(z, group and "g" or "s")
     local usual = ns.Usual(b.log)
-    local best = plainNum(b.best) and b.best or num(b.runs) == 0 and plainNum(z.best) and z.best or nil
+    local best = plainNum(b.best) and b.best or oldBest(z)
     local hour = duration > 0 and round(copper * 3600 / duration) or 0
     local res = { key = run.key, name = run.name, group = group, sec = duration, copper = copper, hour = hour,
                   runs = num(b.runs) + 1, record = best ~= nil and duration < best, usual = usual, at = at }
@@ -215,7 +224,7 @@ function ns.KindBest(z, run)
     local group = grouped(run)
     local b = type(z.by) == "table" and z.by[group and "g" or "s"]
     if type(b) == "table" and plainNum(b.best) then return b.best, group end
-    return tonumber(z.best), group
+    return oldBest(z), group
 end
 
 -- The views -------------------------------------------------------------------------------------
