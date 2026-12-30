@@ -7,9 +7,18 @@ local function mod(name, key, enabled)
              meta = { ["X-Gulli-Module"] = key or name, Version = "1.0.0" } }
 end
 local HUB_MODS = { "QuestCleaner", "PartyQuests", "AutoQuest", "GroupBuffs", "InstanceLimit", "Attune", "DungeonPrep",
-    "BagSpace", "Restock", "Merchant", "Mail", "CraftProfit", "Bulletin", "Chores", "XP", "FarmTrack" }
+    "BagSpace", "Restock", "Merchant", "Mail", "CraftProfit", "Bulletin", "Chores", "XP", "FarmTrack", "BuffAdvisor",
+    "CraftsmansWrit", "Crates", "Fishing", "Gathering", "Legacy", "MyBisList", "QuickChat", "Reminders", "SimpleMacros",
+    "Social", "Tooltip", "Treasury", "VendorFlip", "WorthIt" }
+-- the version in the folder's TOC, so a picture never shows an old one
+local function version(folder)
+    local f = io.open(folder .. "/" .. folder .. ".toc")
+    local v = f and f:read("*a"):match("## Version: ([%d%.]+)")
+    if f then f:close() end
+    return v or "1.0.0"
+end
 local function hubAddons()
-    local out = { { name = "Gulli-Toolkit", enabled = true, loaded = true, meta = { Version = "1.3.0" } } }
+    local out = { { name = "Gulli-Toolkit", enabled = true, loaded = true, meta = { Version = version("Gulli-Toolkit") } } }
     for _, k in ipairs(HUB_MODS) do out[#out + 1] = mod(k) end
     out[#out + 1] = mod("MobFinder", nil, false)
     out[#out + 1] = { name = "Gulli-Loot", enabled = false, loaded = true, meta = { ["X-Gulli-Module"] = "Loot", Version = "1.0.0" } }
@@ -362,7 +371,21 @@ S.toolkit.minimap = {
     open = function() end,
 }
 
+-- Real names in place of the fake client's "Item<id>".
+local MERCHANT_ITEMS = { [10] = "Broken Boar Tusk", [11] = "Frayed Cloth Robe", [13] = "Cracked Pottery" }
+local MERCHANT_ICONS = { [10] = "INV_Misc_Bone_01", [11] = "INV_Chest_Cloth_21", [13] = "INV_Misc_Bowl_01" }
+local function merchantNames()
+    local info = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id) return MERCHANT_ITEMS[id] or info(id), select(2, info(id)) end
+    local slot = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(bag, i)
+        local it = slot(bag, i)
+        if it and MERCHANT_ICONS[it.itemID] then it.iconFileID = "Interface\\Icons\\" .. MERCHANT_ICONS[it.itemID] end
+        return it
+    end
+end
 S.merchant = { default = {
+    before = merchantNames,
     spec = { slots = { { 0, 1, 10, 3, 0 }, { 0, 2, 11, 1, 0 }, { 0, 4, 13, 1, 0 } },
              prices = { [10] = 125, [11] = 4210, [13] = 80 }, db = { sell = true, repair = true, guild = false,
              visits = {
@@ -1296,6 +1319,7 @@ S.craftprofit.sidedear = { spec = cpSpec(), before = S.craftprofit.default.befor
     open = function(ns, W) cpSide(ns, W, 1.4) end }
 S.craftprofit.sidetabs = { spec = cpSpec(), before = S.craftprofit.default.before, crop = "GulliCraftProfitSide",
     open = function(ns, W)
+        ns.Skin.Toast = nil -- the notice of a pinned route would cover the list
         cpSide(ns, W)
         local other = ns.Skin.Window(nil, "Gulli Waylaid Crates", ns.Skin.NARROW_W, ns.Skin.DOCK_H)
         ns.Skin.SideAdd({ key = "Crates", order = 10, title = "Gulli Waylaid Crates",
@@ -2123,10 +2147,22 @@ local RESTOCK_SPEC = { level = 42, class = "MAGE", money = 254000,
                { 8766, 800, 5 } },
     char = { sets = { Main = { [17031] = 10, [17032] = 10, [17020] = 40, ["best:water"] = 40, [4599] = 20 },
                       Raid = { [17020] = 60 } }, set = "Main" } }
-S.restock = { default = { spec = RESTOCK_SPEC, open = function(ns) ns.Toggle() end },
-    vendor = { spec = RESTOCK_SPEC, open = function(ns) ns.atVendor = true; ns.Toggle(); ns.ShowTab(2) end },
-    settings = { spec = RESTOCK_SPEC, open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
-    plan = { spec = RESTOCK_SPEC, crop = "GulliRestockPlan", open = function(ns) ns.atVendor = true; ns.ShowPlan(ns.Plan()) end },
+-- Real names and pictures in place of the fake client's "Item<id>".
+local RESTOCK_ITEMS = { [17020] = { "Arcane Powder", "INV_Misc_Dust_01" }, [17031] = { "Rune of Teleportation", "INV_Misc_Rune_06" },
+    [17032] = { "Rune of Portals", "INV_Misc_Rune_04" }, [1708] = { "Sweet Nectar", "INV_Drink_12" },
+    [1645] = { "Moonberry Juice", "INV_Drink_02" }, [8766] = { "Morning Glory Dew", "INV_Drink_18" },
+    [4599] = { "Cured Ham Steak", "INV_Misc_Food_13" }, [3927] = { "Fine Aged Cheddar", "INV_Misc_Food_37" } }
+local function restockNames()
+    local info, sold = C_Item.GetItemInfo, C_MerchantFrame and C_MerchantFrame.GetItemInfo
+    local function named(id) return RESTOCK_ITEMS[id] and RESTOCK_ITEMS[id][1] end
+    C_Item.GetItemNameByID = function(id) return named(id) or ("Item" .. id) end
+    C_Item.GetItemIconByID = function(id) return "Interface\\Icons\\" .. (RESTOCK_ITEMS[id] and RESTOCK_ITEMS[id][2] or "INV_Misc_Bag_10") end
+    C_Item.GetItemInfo = function(id) return named(id) or info(id), select(2, info(id)) end
+end
+S.restock = { default = { spec = RESTOCK_SPEC, before = restockNames, open = function(ns) ns.Toggle() end },
+    vendor = { spec = RESTOCK_SPEC, before = restockNames, open = function(ns) ns.atVendor = true; ns.Toggle(); ns.ShowTab(2) end },
+    settings = { spec = RESTOCK_SPEC, before = restockNames, open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
+    plan = { spec = RESTOCK_SPEC, before = restockNames, crop = "GulliRestockPlan", open = function(ns) ns.atVendor = true; ns.ShowPlan(ns.Plan()) end },
 }
 S.social = { default = {}, recent = { spec = { group = { 3, true } },
     open = function(ns, W)
@@ -2555,7 +2591,7 @@ local function ftTab(i)
 end
 S.farmtrack = { default = { spec = ftSpec, open = ftTab(1) },
     farm = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.AddTarget("gold", nil, 500000); ns.Toggle(); select(3, ns.Parts()):Select(2); ns.Refresh() end },
-    places = { spec = ftSpec, open = ftTab(3) },
+    places = { spec = ftSpec, open = function(ns, W) ftTab(3)(ns, W); ns.SetPref("panel", false) end },
     placesempty = { spec = { now = 0 }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(3) end },
     settings = { spec = ftSpec, open = ftTab(4) },
     panel = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.Refresh() end,
@@ -2860,7 +2896,7 @@ local wiSpec = { level = 20, class = "HUNTER", zone = 40, x = 52, y = 30, bags =
               [11324] = 14, [9587] = 14, [10959] = 16, [226697] = 16, [282286] = 12 } }
 local function wiOpen(ns)
     local icons = { ammo = "INV_Misc_Quiver_03", bag = "INV_Misc_Bag_10" }
-    C_Item.GetItemNameByID = function(id) return wiNames[id] or ("Bag " .. id) end
+    C_Item.GetItemNameByID = function(id) return wiNames[id] or ns.Data.names[id] or ("Bag " .. id) end
     C_Item.GetItemIconByID = function(id)
         local n = wiNames[id] or ""
         return "Interface\\Icons\\" .. ((n:find("Quiver") and "INV_Misc_Quiver_03") or (n:find("Bandolier") and "INV_Misc_AmmoSack_02")
