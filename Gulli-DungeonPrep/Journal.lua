@@ -100,10 +100,14 @@ end
 -- Two bosses the list shows as one entry (D.also): the npc that entry is named by, for either.
 -- Creatures of a fight that the data does not list, which stand for its boss: the spirits that
 -- rise from Jarien and Sothos (16103, 16104), so a spirit's corpse or a look at it counts too.
-ns.KILL_ALIAS = { [16103] = 16102, [16104] = 16102 }
+-- By AllTheThings' WoW Forever raids (2026-12-30): Astraea of the Time-Lost Battalion, Stormwraith
+-- beside Sylvestris, and Sonya Darkhallow's other id.
+ns.KILL_ALIAS = { [16103] = 16102, [16104] = 16102,
+                  [261790] = 250081, [250071] = 257638, [259912] = 278397 }
 -- Objects that hold a boss's loot: the chest that comes after Jarien and Sothos both died
 -- (Sothos and Jarien's Heirlooms, 181083, owner's report of 2026-12-09). Opening it is the kill.
-ns.LOOT_OBJECTS = { [181083] = 16102 }
+-- By AllTheThings too: Nythus' Dreambound Cache, Del'lynar's Effects, Sonya's Cache of the Warden.
+ns.LOOT_OBJECTS = { [181083] = 16102, [673725] = 250078, [665113] = 259911, [651023] = 278397 }
 function ns.ObjectBoss(guid)
     if type(guid) ~= "string" or secret(guid) then return nil end
     local kind, _, _, _, _, id = strsplit("-", guid)

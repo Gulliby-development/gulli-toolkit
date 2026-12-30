@@ -352,6 +352,7 @@ function ns.SeenAlive(npc)
     local r = db().run
     if not (r and r.each and r.each[npc]) then return false end
     if ns.MAP_SAME[npc] or (ns.BossMain and ns.BossMain(npc) ~= npc) then return false end
+    if (r.partner or {})[npc] then return false end
     ns.NewRun(r.key)
     return true
 end
@@ -441,6 +442,7 @@ end
 function ns.NoteRunKill(npc, remote, guid)
     local said = npc
     npc = ns.MAP_SAME[npc] or npc
+    local raw = npc
     if ns.BossMain then npc = ns.BossMain(npc) end
     local own = npc
     -- a boss of a group that is one stop of the run (the arena, the balcony) stands for it
@@ -458,6 +460,14 @@ function ns.NoteRunKill(npc, remote, guid)
     r.each = r.each or {}
     -- the lifetime count (Journal.lua): once a run, and once a creature
     if ns.CountSlain then ns.CountSlain(own, guid, not r.each[own]) end
+    -- the entry is dead only by a partner of its boss (Basaltus of the Time-Lost Battalion): the
+    -- boss itself may still live, so a look at it or its next pull is no reset
+    if raw == own then
+        if r.partner then r.partner[own] = nil end
+    elseif not r.each[own] then
+        r.partner = r.partner or {}
+        r.partner[own] = true
+    end
     r.each[own] = true
     r.at = time()
     -- only a kill we saw tells the wing we stand in (ns.RunWing); a member's may be in the other
@@ -520,7 +530,10 @@ end
 -- (by the leader, or its lockout ran out) and a new run starts.
 function ns.OnEncounterStart(enc)
     local npc, key = npcOfEncounter(enc)
-    if not npc or not ns.Run(key).killed[npc] then return false end
+    local r = npc and ns.Run(key)
+    if not npc or not r.killed[npc] then return false end
+    -- only a partner died and the group wiped: the boss is not dead yet, the others stay so
+    if (r.partner or {})[npc] then r.killed[npc] = nil return false end
     ns.NewRun(key)
     return true
 end

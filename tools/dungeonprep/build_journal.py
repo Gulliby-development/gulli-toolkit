@@ -151,8 +151,8 @@ TROLL_LOOT = [10783, 10784, 10785, 10786, 10787, 10788]
 EXTRA = {
     "KROLDOK": [(262716, "Kroog", True)],
     # Ravus and Darlissa, Del'lynar and Sonya stand behind the Watchers' door of Barrow Deeps:
-    # AllTheThings lacks them (2026-12-17), so they stay here, with their models from the snapshot
-    # (merge_raids.py, merge_npcs.py) and their loot from wowtbc.gg's (WOWTBC).
+    # AllTheThings lacked them until 2026-12-30, so they stay here for a walk without them, with
+    # their models from the snapshot (merge_raids.py, merge_npcs.py) and loot from wowtbc.gg's too.
     # Umbrinoth, the hidden ninth (found 2026-12-16): a pit lord behind a door that Sonya opens
     # once a resurrection spell is cast on her corpse; his model from Wowhead (2026-12-17).
     "BARROW": [(259905, "Ravus and Darlissa", False), (259911, "Del'lynar Songwood", False),
@@ -162,6 +162,8 @@ EXTRA = {
     "ST": [(npc, name, False, TROLL_LOOT) for npc, name in (
         (5713, "Gasher"), (5715, "Hukku"), (5714, "Loro"), (5717, "Mijan"), (5712, "Zolo"), (5716, "Zul'Lor"))],
 }
+# A boss AllTheThings names by another npc id than the journal: ATT's id -> ours (Sonya Darkhallow).
+ATT_SAME = {259912: 278397}
 # The abilities of an EXTRA boss whose Wowhead page lists none yet: npc -> [[spell id, name]].
 # Umbrinoth's are the spells Wowhead's news of 2026-12-16 names with their ids (Icy Veins agrees).
 HAND_ABILITIES = {
@@ -181,12 +183,13 @@ MERGE = {
            # value names the entry and keeps the main boss's level)
            (8443, 8440, "Avatar of Hakkar"), (8443, 5708, "Avatar of Hakkar")],
     # Hyjal Summit (Wowhead's WoW Forever NPC pages, 2026-12-11): Vaelorian leads the Time-Lost
-    # Battalion, whose Controller holds part of its loot; Valdrus Blackthorne rides with the Wild
-    # King and holds the tier 1 chest tokens; the Council of Thorns is five elders, Lady Starsong
+    # Battalion, whose Controller holds part of its loot and whose second is Basaltus (ATT's fight
+    # of 2026-12-30; he stood among the Council until then); Valdrus Blackthorne rides with the Wild
+    # King and holds the tier 1 chest tokens; the Council of Thorns is four elders, Lady Starsong
     # among them (she shares Rootbinder's Boots with Elder Sendariel), and Mave Whisperwind (Wowhead's
     # zone page, 2026-12-22).
-    "HYJAL": [(250081, 263564, "Time-Lost Battalion"), (256409, 250079, "The Wild King"),
-              (250082, 250080, "Council of Thorns"), (250082, 250084, "Council of Thorns"),
+    "HYJAL": [(250081, 263564, "Time-Lost Battalion"), (250081, 250080, "Time-Lost Battalion"),
+              (256409, 250079, "The Wild King"), (250082, 250084, "Council of Thorns"),
               (250082, 250083, "Council of Thorns"), (250082, 250085, "Council of Thorns")],
 }
 # A boss fought with a partner that has no page of its own in the snapshot (owner's report of
@@ -441,6 +444,15 @@ def boss_row(b, rare, own, wing="", att_items=()):
         level(b.get("minLevel"), b["id"]), level(b.get("maxLevel"), b["id"]), as_int(b.get("displayId")) or MODELS.get(as_int(b["id"]), 0), 1 if rare else (2 if as_int(b["id"]) in OFF_ROUTE else 0), spells, loot, lua_str(wing))
 
 
+def att_own_ids(w):
+    """An instance's walk with the bosses under the ids the journal has them by (ATT_SAME)."""
+    def own(npc):
+        return ATT_SAME.get(as_int(npc), as_int(npc))
+    return dict(w, order=[[own(npc), wing] for npc, wing in w.get("order") or []],
+                names={str(own(k)): v for k, v in (w.get("names") or {}).items()},
+                loot={str(own(k)): v for k, v in (w.get("loot") or {}).items()})
+
+
 def build(snapshot, walk=None):
     walk = walk or {}
     known = [d[0] for d in DUNGEONS]
@@ -459,7 +471,7 @@ def build(snapshot, walk=None):
         # A wing of WINGS reads its instance's page and ATT file and keeps its own bosses.
         d = data.get(inst(key)) or {}
         own = {as_int(z.get("id")) for z in d.get("zoneDrops") or []}
-        w = walk.get(inst(key)) or {}
+        w = att_own_ids(walk.get(inst(key)) or {})
         place = {npc: (n, wing) for n, (npc, wing) in enumerate(w.get("order") or [])}
         bosses = [b for b in d.get("bosses") or [] if as_int(b.get("id")) > 0 and is_boss(b, own)
                   and as_int(b.get("id")) not in SKIP]
@@ -507,7 +519,9 @@ def build(snapshot, walk=None):
                     if any(keep_drop(x, own) for x in w_b.get("drops") or []):
                         b = w_b
                     else:
-                        b = dict(w_b, att=b["att"])
+                        # its items were seen in too few kills for a chance, but their quality is known
+                        q = {as_int(x.get("id")): as_int(x.get("quality")) for x in w_b.get("drops") or []}
+                        b = dict(w_b, att=[dict(x, quality=x["quality"] or q.get(x["id"], 0)) for x in b["att"]])
                 # a boss ATT came to know after we named its abilities by hand (Umbrinoth)
                 if not b.get("abilities") and npc in HAND_ABILITIES:
                     b["abilities"] = HAND_ABILITIES[npc]
