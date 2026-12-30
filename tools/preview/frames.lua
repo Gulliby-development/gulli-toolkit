@@ -489,6 +489,10 @@ local function richText(s)
                     -- the skin's dot between the parts of a line (S.DOT)
                     out[#out + 1] = '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;'
                         .. 'background:#9c8f7c;vertical-align:middle"></span>'
+                elseif path and path:find("Media\\Round$") and body:find(":%d+:%d+:%d+$") then
+                    -- a disc in a colour of its own (a legend)
+                    local r, g, b = body:match(":(%d+):(%d+):(%d+)$")
+                    out[#out + 1] = ('<span style="display:inline-block;width:8px;height:8px;border-radius:50%%;background:rgb(%s,%s,%s)"></span>'):format(r, g, b)
                 elseif blank then
                     out[#out + 1] = '<span class="ti" style="background:none;border-color:transparent"></span>'
                 elseif pic then

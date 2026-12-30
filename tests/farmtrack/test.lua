@@ -418,8 +418,9 @@ test("the Session tab shows how the estimate is made, item by item", function()
     eq(#ns.WorthItems(), 3, "items that add nothing are left off the list")
     ns.Toggle()
     local _, _, tabs, pages = ns.Parts()
-    eq(#pages, 4, "Session, Farm, Places, Settings")
-    tabs:Select(2); tabs:Select(3); tabs:Select(4); tabs:Select(1)
+    eq(#pages, 5, "Session, Farm, Gold, Places, Settings")
+    for i = 2, 5 do tabs:Select(i); ns.Refresh() end
+    tabs:Select(1)
     ns.Refresh()
 end)
 
@@ -1157,7 +1158,7 @@ test("the Places tab: built when first shown, filtered, sorted, a place removed 
     ns.Toggle()
     local _, _, tabs, pages = ns.Parts()
     local before = #W.frames
-    tabs:Select(3)
+    tabs:Select(4)
     assert(#W.frames > before, "the page is built when its tab first shows")
     local view = ns.PlaceView(0)
     eq(#view.zones, 2); eq(view.zones[1].name, "Zul'Farrak")
@@ -1190,7 +1191,9 @@ test("the Places tab: built when first shown, filtered, sorted, a place removed 
     eq(GulliFarmTrackDB.life, nil)
     W.toasts[#W.toasts].buttons[1].onClick()
     eq(#ns.PlaceView(0).zones, 2)
-    tabs:Select(4); tabs:Select(3)
+    ns.SortPlaces("time"); eq(ns.PlaceView(0).zones[2].name, "Zul'Farrak", "the longer time first")
+    ns.SortPlaces("name"); eq(ns.PlaceView(0).zones[1].name, "Tanaris")
+    tabs:Select(5); tabs:Select(4)
     ns.Refresh()
 end)
 
@@ -1324,6 +1327,613 @@ test("Shift+click on an item reaches the box through the client's own link call"
     ns.Window()
     ChatEdit_InsertLink, ChatFrameUtil = nil, nil
     eq(hooked, true)
+end)
+
+-- The ledger (Ledger.lua). Letters: { sender, subject, money, cod, returned, invoice = { kind, item, bid, deposit, cut, count } }.
+local DAY = 86400
+local function Letters(list)
+    W.hooks = {}
+    hooksecurefunc = function(a, b, c)
+        if type(a) == "table" then W.hooks[b] = c else W.hooks[a] = b end
+    end
+    GetInboxHeaderInfo = function(i)
+        local m = list[i]
+        return "icon", "paper", m.sender, m.subject, m.money or 0, m.cod or 0, 20, 1, false, m.returned or false
+    end
+    GetInboxInvoiceInfo = function(i)
+        local v = list[i].invoice
+        if v then return v[1], v[2], "Buyer", v[3], v[3], v[4], v[5], 0, 0, 0, v[6] end
+    end
+    TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail, TakeTaxiNode, BuyTrainerService =
+        function() end, function() end, function() end, function() end, function() end, function() end
+    C_AuctionHouse = { PostItem = function() end, PlaceBid = function() end }
+    AUCTION_SOLD_MAIL_SUBJECT, AUCTION_OUTBID_MAIL_SUBJECT = "Auction successful: %s", "Outbid on %s"
+    GetSendMailPrice = function() return 30 end
+    GetSendMailMoney = function() return list.sending or 0 end
+end
+local function NoLetters()
+    hooksecurefunc = function() end
+    GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = nil, nil, nil, nil, nil
+    SendMail, TakeTaxiNode, BuyTrainerService, C_AuctionHouse, GetSendMailPrice, GetSendMailMoney = nil, nil, nil, nil, nil, nil
+end
+-- what a view holds for a reason
+local function sum(rows, key) for _, r in ipairs(rows) do if r.key == key then return r.copper end end return 0 end
+local function settle() W.now = W.now + 4; W.RunTimers() end
+
+test("the ledger knows why gold came and went", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local list = {
+        { sender = "Auction House", subject = "Auction successful: Wool", money = 9600, invoice = { "seller", "", 10000, 100, 500, 20 } },
+        { sender = "Friend", subject = "hi", money = 70 },
+        { sender = "Auction House", subject = "Outbid on Wool", money = 11 },
+        { sender = "Seller", subject = "cod", cod = 40 },
+    }
+    Letters(list)
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Fire("CHAT_MSG_MONEY", "You loot 5 Silver"); W.Money(500); settle()
+    W.Fire("QUEST_TURNED_IN", 5, 100, 1200); W.Money(1200); settle()
+    W.Fire("MERCHANT_SHOW"); W.Money(300); W.Money(-80); settle(); W.Fire("MERCHANT_CLOSED"); settle()
+    W.hooks.TakeTaxiNode(3); W.now = W.now + 5; W.Money(-55); settle()
+    W.Fire("TRAINER_SHOW"); W.Money(-900); W.Fire("TRAINER_CLOSED"); settle()
+    W.Fire("AUCTION_HOUSE_SHOW"); W.hooks.PlaceBid(); W.Money(-2000); settle()
+    W.hooks.PostItem({}); W.Money(-25); settle(); W.Fire("AUCTION_HOUSE_CLOSED"); settle()
+    W.Fire("MAIL_SHOW")
+    -- letters taken faster than the purse tells: two at once
+    W.hooks.TakeInboxMoney(1); W.hooks.TakeInboxMoney(2); W.Money(9670)
+    W.hooks.AutoLootMailItem(3); W.Money(11)
+    W.hooks.TakeInboxItem(4); W.Money(-40)
+    W.hooks.SendMail("Friend"); W.Money(-30)
+    settle(); W.Fire("MAIL_CLOSED")
+    local v = ns.GoldView("today", true)
+    eq(sum(v.inRows, "loot"), 500); eq(sum(v.inRows, "quest"), 1200); eq(sum(v.inRows, "vendor"), 300)
+    eq(sum(v.inRows, "ah"), 9600); eq(sum(v.inRows, "mail"), 70); eq(sum(v.inRows, "other"), 11, "a bid that came back")
+    eq(sum(v.outRows, "vendor"), 80); eq(sum(v.outRows, "flight"), 55); eq(sum(v.outRows, "trainer"), 900)
+    eq(sum(v.outRows, "ah"), 2000); eq(sum(v.outRows, "fees"), 55); eq(sum(v.outRows, "other"), 40)
+    eq(v.net, W.money - 100000, "everything the purse did is in it")
+    eq(ns.GoldView("session").net, v.net, "the session has the same")
+    local rows, all = ns.Sales({ period = "month" })
+    eq(#rows, 1); eq(rows[1].name, "Wool", "the item from the subject"); eq(rows[1].n, 20)
+    eq(rows[1].total, 9500, "net of the cut"); eq(rows[1].each, 475); eq(all.cut, 500); eq(all.lots, 1)
+    NoLetters()
+end)
+
+test("a window whose close never came explains nothing, a retried letter is one sale, clearing gives way to Undo", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local list = { { sender = "Auction House", subject = "Auction successful: Wool", money = 95, invoice = { "seller", "", 100, 100, 5, 1 } } }
+    Letters(list)
+    GetInboxNumItems = function() return #list, #list end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function out(key) return sum(ns.GoldView("today").outRows, key) end
+    W.Fire("TRAINER_SHOW"); W.Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 7); settle()
+    W.Money(-10); settle()
+    eq(out("trainer"), 0, "only the interaction ended"); eq(out("other"), 10)
+    W.Fire("TRAINER_SHOW"); W.Fire("PLAYER_ENTERING_WORLD", false, false); settle()
+    W.Money(-10); settle()
+    eq(out("trainer"), 0, "a loading screen ends it"); eq(out("other"), 20)
+    W.Fire("MERCHANT_SHOW")
+    MerchantFrame = { IsShown = function() return false end }
+    W.now = W.now + 10
+    W.Money(-10); settle()
+    eq(out("vendor"), 0, "the vendor's window is gone"); eq(out("other"), 30)
+    MerchantFrame = nil
+    W.Fire("MERCHANT_CLOSED"); settle()
+    -- the first take is refused, the second one brings it; then gold of the same amount falls
+    W.Fire("MAIL_SHOW")
+    W.hooks.TakeInboxMoney(1); W.hooks.TakeInboxMoney(1); W.Money(95)
+    W.Fire("MAIL_CLOSED"); W.now = W.now + 5
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(95); settle()
+    eq(#ns.db.sold, 1); eq(sum(ns.GoldView("today").inRows, "loot"), 95)
+    local saved = ns.ClearGold()
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(7); settle()
+    ns.NoteSale({ name = "Silk", n = 1, price = 10, cut = 1 })
+    ns.RestoreGold(saved)
+    eq(sum(ns.GoldView("today").inRows, "loot"), 102, "what came in between stays")
+    eq(sum(ns.GoldView("session").inRows, "loot"), 102)
+    eq(#ns.db.sold, 2); eq(ns.db.sold[1].name, "Silk")
+    -- the names of what was put up do not pile up for ever
+    C_Item.GetItemID, C_Item.GetItemName = function(l) return l end, function(l) return "Item " .. l end
+    for i = 1, ns.SALES_MAX + 5 do ns.GoldPosted(i) end
+    local n = 0
+    for _ in pairs(ns.db.saleIds) do n = n + 1 end
+    eq(n <= ns.SALES_MAX, true); eq(ns.db.saleIds["Item " .. ns.SALES_MAX + 5], ns.SALES_MAX + 5)
+    GetInboxNumItems = nil
+    NoLetters()
+end)
+
+test("a repair is told from a purchase at the same vendor", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.repair = 700
+    W.Fire("MERCHANT_SHOW")
+    W.repair = 0; W.Money(-700); W.Fire("UPDATE_INVENTORY_DURABILITY")
+    W.Money(-90)
+    settle()
+    local v = ns.GoldView("today")
+    eq(sum(v.outRows, "repair"), 700); eq(sum(v.outRows, "vendor"), 90)
+end)
+
+test("gold between own characters is neither earned nor spent", function()
+    local days = { [os.date("%Y%m%d", 30 * DAY)] = { i = { loot = 7 } } }
+    Fake({ money = 100000, now = 30 * DAY, db = { gold = { ["Player-1-0002"] = { name = "Alt Rainy", days = days } } } })
+    local list = { { sender = "Alt Rainy", subject = "", money = 5000 }, { sender = "Somebody", subject = "back", money = 60, returned = true }, sending = 1000 }
+    Letters(list)
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.hooks.SendMail("Alt"); W.Money(-1030)
+    W.hooks.TakeInboxMoney(1); W.Money(5000)
+    W.hooks.TakeInboxMoney(2); W.Money(60)
+    settle()
+    local v = ns.GoldView("today", true)
+    eq(v.income, 0); eq(v.spent, 30, "the postage"); eq(v.own, 1000, "only the sender's side")
+    eq(ns.GoldView("today", false).income, 7, "every character")
+    NoLetters()
+end)
+
+test("the ledger by day: old days go, a reset keeps it, a pause by hand stops only the session's", function()
+    local days = {}
+    for i = 1, 100 do days[os.date("%Y%m%d", (400 - i) * DAY)] = { i = { loot = 1 }, o = "broken" } end
+    Fake({ money = 0, now = 400 * DAY, db = { gold = { ["Player-1-0001"] = { days = days }, bad = 5, worse = { days = 3 } },
+        sold = { 5, { name = "X" }, { t = 400 * DAY, name = "Ore", n = 0, price = 5 }, { t = 400 * DAY, name = "Ore", n = 2, price = 50, cut = "x", who = "Player-1-0001" } } } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Pause("manual")
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(9); settle()
+    eq(ns.GoldView("today").income, 9); eq(ns.GoldView("session").income, 0)
+    eq(ns.GoldView("week").income, 9 + 6)
+    local n = 0
+    for _ in pairs(ns.db.gold["Player-1-0001"].days) do n = n + 1 end
+    eq(n, ns.GOLD_KEEP)
+    local chart = ns.GoldDays(true)
+    eq(#chart, ns.GOLD_CHART); eq(chart[#chart].income, 9); eq(chart[1].income, 1)
+    local rows = ns.Sales({ period = "today" })
+    eq(#rows, 1); eq(rows[1].each, 25)
+    ns.Reset()
+    eq(ns.GoldView("today").income, 9, "a reset is for the settings")
+    local saved = ns.ClearGold()
+    eq(ns.GoldView("today").income, 0); eq(#ns.Sales({}), 0)
+    ns.RestoreGold(saved)
+    eq(ns.GoldView("today").income, 9)
+end)
+
+test("what waits is booked at logout, and hidden values are left alone", function()
+    Fake({ money = 100, now = 30 * DAY })
+    local list = { { sender = "S", subject = "S", money = "S" } }
+    Letters(list)
+    issecretvalue = function(v) return v == "S" end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.hooks.TakeInboxMoney(1)
+    W.Fire("QUEST_TURNED_IN", 5, 100, "S")
+    W.Money(44)
+    W.Fire("PLAYER_LOGOUT")
+    eq(ns.GoldView("today").income, 44)
+    local cdb, db = GulliFarmTrackCharDB, GulliFarmTrackDB
+    issecretvalue = nil
+    NoLetters()
+    Fake({ money = 144, now = 30 * DAY + 60, db = db, cdb = cdb })
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    eq(ns.GoldView("session").income, 44, "a reload keeps the session's book")
+end)
+
+-- Runs, mobs and ways -----------------------------------------------------------------------------
+
+local ZF2 = { name = "Zul'Farrak", id = 209, kind = "party" }
+local tick, auras, group, spot, loot -- what the game shows while Live() is on
+
+-- The game's answers the looks need; Dark() takes them away again.
+local function Live()
+    tick, auras, group, spot, loot = nil, {}, false, nil, nil
+    local After = C_Timer.After
+    C_Timer = { After = After, NewTimer = C_Timer.NewTimer,
+                NewTicker = function(_, fn) local t = {}; t.Cancel = function() if tick == t then tick = nil end end; t.fn = fn; tick = t; return t end }
+    IsInGroup = function() return group end
+    C_UnitAuras = { GetBuffDataByIndex = function(_, i) return auras[i] end }
+    C_Map = { GetBestMapForUnit = function() return 81 end,
+              GetMapInfo = function(id) if id == 81 then return { mapType = 5, parentMapID = 80 } end return { mapType = 3, parentMapID = 12 } end,
+              GetPlayerMapPosition = function(map) eq(map, 80, "the zone's own map"); return spot and { x = spot[1], y = spot[2] } end }
+    GetNumLootItems = function() return loot and #loot or 0 end
+    GetLootSlotType = function(i) return loot[i].gold and 2 or 1 end
+    GetLootSlotLink = function(i) return loot[i].id and ("|Hitem:%d:|h[x]|h"):format(loot[i].id) end
+    GetLootSourceInfo = function(i) return unpack(loot[i].from) end
+    IsFishingLoot = function() return loot.fishing end
+end
+local function Dark()
+    IsInGroup, C_UnitAuras, C_Map, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSourceInfo, IsFishingLoot, issecretvalue =
+        nil, nil, nil, nil, nil, nil, nil, nil, nil
+end
+-- Time goes by with the looks going.
+local function Pass(sec)
+    local to = W.now + sec
+    while W.now < to do
+        W.now = math.min(to, W.now + 3)
+        if tick then tick.fn(tick) end
+    end
+end
+local function place(ns) return ns.Places({ filter = "inst" }).zones[1] end
+local function Run(ns, sec, copper)
+    W.Enter(ZF2)
+    Pass(sec / 2); W.Money(copper); Pass(sec / 2)
+    W.Enter(nil, "Tanaris")
+end
+
+test("runs alone and in a group are kept apart, and a run is set beside the usual one", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local told = {}
+    ns.OnResult = function(r) told[#told + 1] = r end
+    Run(ns, 600, 1000)
+    eq(#told, 0, "no card unless it is switched on")
+    ns.SetPref("runCard", true)
+    Run(ns, 660, 1200); Run(ns, 630, 1100)
+    eq(#told, 2); eq(told[2].usual, nil, "two runs before it say nothing yet"); eq(told[2].runs, 3)
+    Run(ns, 480, 1100)
+    local r = told[3]
+    eq(r.group, false); eq(r.record, true); eq(r.usual.sec, 630); near(r.dSec, (480 - 630) / 630); eq(r.dCopper, 0); eq(r.dHour > 0, true)
+    group = true
+    Run(ns, 300, 9000); Run(ns, 300, 9000); Run(ns, 300, 9000)
+    eq(told[4].group, true); eq(told[4].runs, 1)
+    local z = place(ns)
+    eq(z.kinds.s.runs, 4); eq(z.kinds.g.runs, 3); eq(z.kinds.s.best, 480); eq(z.kinds.g.best, 300)
+    eq(z.kinds.g.usual.sec, 300)
+    eq(ns.BetterKind(z.kinds), "g")
+    W.Enter(ZF2); Pass(120); W.Money(5)
+    ns.CommitSession(W.now)
+    eq(#told, 6, "a run the end of the session cuts has no card")
+    Dark()
+end)
+
+test("a best time from before the kinds were apart gives way to the first run of either kind", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    local z = { best = 300, bestAt = 5 }
+    eq(ns.KindBest(z, {}), 300)
+    group = true
+    ns.KeepRun(z, { key = "x" }, 200, 10, 10, 1000)
+    group = false
+    eq(z.by.g.runs + (z.by.s and z.by.s.runs or 0), 1)
+    local mine, other = ns.KindBest({ best = 200, by = { g = { runs = 1, best = 200 } } }, {})
+    eq(other, false); eq(mine, nil, "the group's best is not the best alone")
+    eq(ns.KeepRun({ best = 200, by = { g = { runs = 1, best = 200, log = {} } } }, { key = "x" }, 250, 10, 10, 1000).record, false, "nothing to beat yet")
+    Dark()
+end)
+
+test("do buffs help: by the time they were on, a hidden list says nothing", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function food() auras = { { spellId = 5005, duration = 1800, expirationTime = W.now + 1800 },
+                                    { spellId = 5006, duration = 20, expirationTime = W.now + 20 } } end
+    for _ = 1, 3 do food(); Run(ns, 600, 1000) end
+    auras = {}
+    for _ = 1, 3 do Run(ns, 900, 1000) end
+    issecretvalue = function(v) return v == "S" end
+    auras = { { spellId = "S" } }
+    Run(ns, 60, 1000)
+    local log = place(ns).kinds.s.log
+    eq(#log, 7); eq(log[1].b, nil, "hidden all the way")
+    local list, wait = ns.BuffEffect(log)
+    eq(#list, 1, "the short one is no help of a run"); eq(list[1].id, 5005); eq(list[1].with, 600); eq(list[1].without, 900); eq(list[1].d, -300)
+    eq(wait, 0)
+    Dark()
+end)
+
+test("a buff that ran out early in the run was not on", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    auras = { { spellId = 5005, duration = 1800, expirationTime = W.now + 100 } }
+    W.Enter(ZF2); Pass(60); W.Money(500)
+    Pass(39); auras = {}; Pass(501)
+    W.Enter(nil, "Tanaris")
+    eq(place(ns).kinds.s.log[1].b, "")
+    Dark()
+end)
+
+test("nothing ticks without a run or a way", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(tick, nil)
+    W.Enter(ZF2); eq(tick ~= nil, true)
+    W.Enter(nil, "Tanaris"); Pass(6)
+    eq(tick, nil, "the looks ended with the run")
+    ns.db.ways = false
+    W.Loot(CLOTH, 1); eq(tick, nil, "ways are off")
+    Dark()
+end)
+
+local function corpse(npc, n) return ("Creature-0-1-2-3-%d-%010d"):format(npc, n) end
+
+test("gold per mob: a corpse counts once, coins are shared, an average waits for ten", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local a, b = corpse(100, 1), corpse(200, 2)
+    loot = { { gold = true, from = { a, 30, b, 10 } }, { id = CLOTH, from = { a, 2, b, 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_READY")
+    W.Money(40); W.Loot(CLOTH, 3)
+    local rows, all = ns.Mobs({})
+    eq(#rows, 2); eq(all.corpses, 2)
+    local by = {}
+    for _, r in ipairs(rows) do by[r.npc] = r end
+    eq(by[100].coins, 30); eq(by[200].coins, 10); eq(by[100].items[CLOTH], 2); eq(by[200].items[CLOTH], 1)
+    eq(by[100].each, nil); eq(by[100].left, 9)
+    for i = 10, 18 do
+        loot = { { gold = true, from = { corpse(100, i), 10 } } }
+        W.Fire("LOOT_READY"); W.Money(10); W.now = W.now + 5
+    end
+    rows = ns.Mobs({})
+    eq(rows[1].npc, 100, "the one with an average leads"); eq(rows[1].corpses, 10)
+    eq(rows[1].each, math.floor(rows[1].total / 10 + .5))
+    eq(ns.MobDrops(rows[1])[1].share, 0.1)
+    -- what waits in the letterbox, is fished or stands in a chest is no mob's
+    loot = { fishing = true, { id = CLOTH, from = { corpse(300, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1)
+    loot = { { id = CLOTH, from = { "GameObject-0-1-2-3-55-0000000001", 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1)
+    eq(#ns.Mobs({}), 2)
+    issecretvalue = function(v) return v == "S" end
+    loot = { { id = CLOTH, from = { "S", "S" } }, { gold = true, from = { corpse(400, 1), "S" } } }
+    W.Fire("LOOT_READY")
+    eq(ns.Mobs({ find = "" })[1] ~= nil, true)
+    local was = ns.ClearMobs()
+    eq(#ns.Mobs({}), 0)
+    ns.RestoreMobs(was)
+    eq(#ns.Mobs({}), 3)
+    Dark()
+end)
+
+test("an item goes to the last corpse that had it, a corpse counts it once, coins come after a pickpocket too", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function mobs() local by = {}; for _, r in ipairs(ns.Mobs({})) do by[r.npc] = r end; return by end
+    -- left behind on the first corpse, taken from the second
+    loot = { { id = CLOTH, from = { corpse(100, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_CLOSED"); W.now = W.now + 2
+    loot = { { id = CLOTH, from = { corpse(200, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); W.Fire("LOOT_CLOSED")
+    eq(mobs()[200].items[CLOTH], 1); eq(mobs()[100].items[CLOTH], nil)
+    W.now = W.now + 20
+    W.Loot(CLOTH, 1)
+    eq(mobs()[100].items[CLOTH], nil, "long after the window closed it is no corpse's")
+    -- the group rolls for it: the winner's bags get it later
+    group = true
+    GetLootSlotInfo = function() return 1, "x", 1, nil, 2 end
+    loot = { { id = CLOTH, from = { corpse(300, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_CLOSED"); W.now = W.now + 60; W.Loot(CLOTH, 1)
+    eq(mobs()[300].items[CLOTH], 1)
+    group, GetLootSlotInfo = false, nil
+    -- two slots of one item on one corpse
+    loot = { { id = CLOTH, from = { corpse(400, 1), 1 } }, { id = CLOTH, from = { corpse(400, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 2); W.Fire("LOOT_CLOSED")
+    eq(mobs()[400].items[CLOTH], 2); eq(mobs()[400].had[CLOTH], 1)
+    -- robbed first, killed and looted after
+    loot = { { gold = true, from = { corpse(500, 1), 3 } } }
+    W.Fire("LOOT_READY"); W.Money(3); W.Fire("LOOT_CLOSED"); W.now = W.now + 30
+    loot = { { gold = true, from = { corpse(500, 1), 40 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_READY"); W.Money(40); W.Fire("LOOT_CLOSED")
+    eq(mobs()[500].coins, 43); eq(mobs()[500].corpses, 1)
+    -- Undo after a clear keeps what was looted since
+    local was = ns.ClearMobs()
+    loot = { { gold = true, from = { corpse(500, 2), 5 } } }
+    W.Fire("LOOT_READY"); W.Money(5)
+    ns.RestoreMobs(was)
+    eq(mobs()[500].coins, 48); eq(mobs()[500].corpses, 2); eq(mobs()[200].items[CLOTH], 1)
+    Dark()
+end)
+
+test("a way in an open zone is kept with its finds, a short one is not", function()
+    Fake({ now = 1000, zone = "Tanaris", items = { [CLOTH] = { quality = 1, sell = 50, class = 7 } } }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }
+    W.Loot(CLOTH, 1); Pass(30)
+    W.Enter(nil, "Durotar")
+    eq(ns.db.routes, nil, "half a minute is no way")
+    W.Enter(nil, "Tanaris")
+    W.Money(500)
+    for i = 1, 40 do
+        spot = { .3 + i * .005, .4 }; Pass(12)
+        if i == 20 then W.Loot(CLOTH, 4) end
+    end
+    spot = { .9, .9 }; Pass(3) -- a flight
+    spot = { .905, .9 }; Pass(3)
+    W.Enter(nil, "Durotar")
+    eq(#ns.db.routes, 1)
+    local zones, all = ns.WayZones(true)
+    eq(zones[1].name, "Tanaris"); eq(all.n, 1); eq(zones[1].sec >= 480, true)
+    local w = ns.Ways(zones[1].zone, true)[1]
+    eq(w.ref.pts:find(";") ~= nil, true, "the flight is no line")
+    local lines, start = ns.WayLines(w.ref)
+    eq(#lines > 10, true); near(start[2], .5) -- where the first find was
+    for _, l in ipairs(lines) do eq(math.abs(l[1] - l[3]) < .1, true) end
+    local drops, best = ns.WayDrops(w.ref)
+    eq(#drops, 2); eq(best[1].id, CLOTH); eq(best[1].best, true)
+    local was = ns.RemoveWay(w.ref)
+    eq(#ns.WayZones(), 0); ns.RestoreWay(was); eq(#ns.WayZones(), 1)
+    Dark()
+end)
+
+test("a flight and the way back as a ghost are no part of a way", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }; W.Money(50); Pass(30)
+    local sec, pts = ns.s.way.sec, #ns.s.way.pts
+    UnitOnTaxi = function() return true end
+    for i = 1, 5 do spot = { .5 + i * .01, .5 }; Pass(3) end -- too slow for a jump
+    UnitOnTaxi = function() return false end
+    eq(ns.s.way.sec, sec); eq(#ns.s.way.pts, pts)
+    spot = { .56, .5 }; Pass(3)
+    eq(#ns.s.way.pts, pts + 4); eq(ns.s.way.pts[pts + 1], false, "the way breaks there")
+    pts = #ns.s.way.pts
+    W.dead = true
+    spot = { .6, .5 }; Pass(9)
+    W.dead = nil
+    eq(#ns.s.way.pts, pts)
+    UnitOnTaxi = nil
+    Dark()
+end)
+
+test("a long way stays small, and a zone keeps its last ways", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    for lap = 1, 7 do
+        W.Enter(nil, "Tanaris")
+        spot = { .1, .1 }
+        for i = 1, lap == 1 and 1500 or 110 do
+            spot = { .5 + .4 * math.cos(i / 20), .5 + .4 * math.sin(i / 20) }
+            if i % 10 == 1 then W.Loot(CLOTH, 1); W.Money(5) end
+            Pass(3)
+        end
+        if lap == 1 then eq(#ns.s.way.pts <= 802, true); eq(#ns.s.way.drops <= 60, true) end
+        W.Enter(nil, "Durotar")
+    end
+    eq(#ns.db.routes, ns.WAYS_ZONE)
+    Dark()
+end)
+
+test("a way outlives a reload, and broken saves are mended", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }; W.Loot(CLOTH, 2); W.Money(5); Pass(200)
+    local db, cdb = GulliFarmTrackDB, GulliFarmTrackCharDB
+    Fake({ now = W.now, db = db, cdb = cdb, zone = "Tanaris", bags = { [CLOTH] = 2 } }); Live()
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.Enter(nil, "Tanaris")
+    spot = { .52, .5 }; W.Loot(CLOTH, 1); Pass(200)
+    ns.SetPref("ways", false)
+    eq(#ns.db.routes, 1, "the switch ends the way"); eq(ns.db.routes[1].sec >= 390, true)
+    local key = ns.CharKey()
+    for _, bad in ipairs({ 5, "x", { 1, "y", { pts = 3 } }, { [key] = 7 }, { [key] = { [5] = "x", x = 1, [6] = { c = "a", i = 3, k = 2 }, [7] = { c = 1, n = 5, w = {}, i = { x = 1, [CLOTH] = "q" } } } } }) do
+        Fake({ now = 1000, db = { ways = true, routes = bad, mobs = bad, life = { [key] = { zones = { ["inst:209"] = { by = bad, runs = 1 }, ["world:X"] = { by = { s = { runs = 2, log = { 1, "x", { sec = "a" } } }, g = 4 } } } } } },
+               cdb = { s = { way = bad, run = { key = "inst:209", look = bad, resumedAt = 1 }, items = {}, money = 0 } } }); Live()
+        ns = Load()
+        W.Fire("PLAYER_ENTERING_WORLD", false, true)
+        W.Enter(ZF2); Pass(60); W.Money(50); W.Enter(nil, "Tanaris")
+        spot = { .5, .5 }; loot = { { id = CLOTH, from = { corpse(6, 1), 1 } } }
+        W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); Pass(9)
+        ns.Mobs({}); ns.WayZones(); ns.Ways("world:Tanaris")
+        for _, z in ipairs(ns.Places({}).zones or {}) do ns.BuffEffect(z.kinds and z.kinds.s and z.kinds.s.log) end
+    end
+    Dark()
+end)
+
+-- The pages ---------------------------------------------------------------------------------------
+
+test("the Gold page: ledger and sales, a price now against the usual one", function()
+    Fake({ now = 30 * DAY, money = 100000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Toggle()
+    local _, _, tabs = ns.Parts()
+    local before = #W.frames
+    tabs:Select(3)
+    assert(#W.frames > before, "built when it first shows")
+    local g = ns.GoldState()
+    for i = 1, 3 do ns.NoteSale({ name = "Wool", n = 10, price = 1000 * i, cut = 50 * i }, W.now - i * 100) end
+    for part = 1, 2 do g.part = part; ns.Refresh() end
+    local rows = ns.SaleView()
+    eq(#rows, 1); eq(rows[1].n, 30)
+    local card = ns.SaleCard(rows[1])
+    eq(card.word, nil, "no price addon: no word about the price"); eq(card.now[2].note, ns.L.SL_NOPRICE)
+    ns.SortSales("n"); eq(ns.GoldState().sort, "n"); ns.SortSales("n"); eq(#ns.SaleView(), 1)
+    eq((ns.SaleWord(1.02)), ns.L.SL_SAME)
+    eq((ns.SaleWord(1.08)), ns.L.SL_UP:format(8)); eq((ns.SaleWord(0.9)), ns.L.SL_DOWN:format(10))
+    g.find = "nothing like it"; ns.Refresh(); eq(#ns.SaleView(), 0)
+    eq(ns.PriceSource():find(ns.L.PRICES_NONE, 1, true) ~= nil, true)
+    Dark()
+end)
+
+test("the Mobs and Routes parts draw what is kept, and a route comes back with Undo", function()
+    Fake({ now = 1000, zone = "Tanaris", items = { [CLOTH] = { quality = 1, sell = 50, class = 7 } } }); Live()
+    local ns = Load()
+    local toast
+    ns.Skin.Toast = function(t) toast = t end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Toggle()
+    local _, _, tabs = ns.Parts()
+    tabs:Select(4)
+    for part = 1, 3 do ns.PlaceState().part = part; ns.Refresh() end -- empty
+    ns.SetPref("ways", true)
+    W.Enter(nil, "Tanaris")
+    for i = 1, 30 do
+        spot = { .3 + i / 100, .5 }
+        loot = { { id = CLOTH, from = { corpse(100, i), 1 } } }
+        W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); Pass(15)
+    end
+    ns.SetPref("ways", false)
+    for part = 1, 3 do ns.PlaceState().part = part; ns.Refresh() end
+    local rows = ns.MobView()
+    eq(#rows, 1); eq(#ns.MobLines(rows[1]), 1)
+    ns.SortMobs("corpses"); ns.SortMobs("corpses"); ns.SortMobs("name")
+    local v = ns.WayView()
+    eq(#v.list, 1); assert(v.way and v.zone)
+    ns.RemoveWayRow(v.list[1]); eq(#ns.WayView().list, 0)
+    toast.buttons[1].onClick(); eq(#ns.WayView().list, 1)
+    Dark()
+end)
+
+test("the map fits the way: never farther than whole, never past its edges", function()
+    Fake({}); local ns = Load()
+    local s, x, y = ns.MapFit(500, 300, 1000, 600, 0, 0, 1, 1)
+    near(s, 0.5); near(x, 0); near(y, 0)
+    s, x, y = ns.MapFit(500, 300, 1000, 600, .9, .9, .95, .95)
+    near(s, 1.5, "three times the whole map at most")
+    eq(x >= 500 - 1500 and x <= 0, true); eq(y >= 300 - 900 and y <= 0, true)
+    near(x, -1000); near(y, -600)
+    s, x, y = ns.MapFit(500, 500, 1000, 600, 0, 0, 1, 1)
+    near(y, 100, "a low map stands in the middle")
+end)
+
+test("the run's card: off at first, its words, a broken place, a sample while frames are unlocked", function()
+    Fake({ now = 1000, db = { resultPoint = { 5, "x" } } })
+    local ns = Load()
+    eq(ns.db.runCard, false, "off at first")
+    local r = { name = "Zul'Farrak", group = false, runs = 4, sec = 480, copper = 5000, hour = 37500, record = true,
+                usual = { sec = 600, copper = 4000 }, dSec = -0.2, dCopper = 0.25, dHour = 0.56 }
+    local before = #W.frames
+    ns.OnResult(r); eq(#W.frames, before, "nothing is built while it is off")
+    local t = ns.ResultTexts(r)
+    assert(t.timeSub:find(ns.L.RS_FASTER:format(20), 1, true), t.timeSub)
+    assert(t.goldSub:find(ns.L.RS_MORE:format(25), 1, true)); assert(t.hourSub:find("+56%", 1, true))
+    eq(t.badge, ns.L.RS_RECORD); assert(t.foot:find("10:00", 1, true))
+    r.usual, r.dSec, r.dCopper, r.dHour, r.record = nil, nil, nil, nil, nil
+    t = ns.ResultTexts(r)
+    eq(t.badge, nil); eq(t.timeSub, ns.L.RS_TIME); eq(t.foot, ns.L.RS_LATER:format(4))
+    ns.SetPref("runCard", true)
+    ns.OnResult(r)
+    local f = ns.ResultFrame()
+    assert(f:IsShown())
+    W.now = W.now + 61; W.RunTimers(); ns.RefreshResult()
+    assert(not f:IsShown(), "it goes by itself")
+    ns.OnResult(r); assert(f:IsShown())
+    ns.SetPref("runCard", false); assert(not f:IsShown(), "the switch takes it away")
+end)
+
+test("what is kept can be cleared from the settings, with Undo", function()
+    Fake({ now = 30 * DAY }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.NoteSale({ name = "Wool", n = 10, price = 1000, cut = 50 }, W.now)
+    local toast
+    ns.Skin.Toast = function(t) toast = t end
+    ns.Kit.Undo(ns.ClearGold(), ns.L.CLEARED, ns.RestoreGold)
+    eq(#ns.SaleView(), 0)
+    toast.buttons[1].onClick(); eq(#ns.SaleView(), 1)
+    Dark()
 end)
 
 W.finish()

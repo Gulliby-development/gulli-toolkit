@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612231736 -- stamp bcead029af8f
+local SKIN_V = 202612301801 -- stamp 5b080537342a
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -5693,6 +5693,11 @@ end
 -- read prices), with a case in the CraftProfit test.
 local function priceNum(v) return type(v) == "number" and v > 0 and v or nil end
 local function auctionatorApi() return Auctionator and Auctionator.API and Auctionator.API.v1 end
+local function simpleModule()
+    if not (type(AucAdvanced) == "table" and AucAdvanced.GetModule) then return nil end
+    local ok, m = pcall(AucAdvanced.GetModule, "Simple")
+    return ok and type(m) == "table" and m.GetPrice and m or nil
+end
 S.PRICE_SOURCES = {
     -- Gulli's own scans of this realm's auction house (Vendor Flip keeps them), once it has any
     { name = "Gulli Auction", on = function() return GulliAuction and GulliAuction.Price and GulliAuction.Ready and GulliAuction.Ready() end,
@@ -5720,6 +5725,20 @@ S.PRICE_SOURCES = {
     end },
     { name = "Hammerprice", on = function() return Hammerprice and Hammerprice.GetPrice end, price = function(id)
         return Hammerprice.GetPrice(id), 0
+    end },
+    -- today's lowest, else the average of the days before (its Simple module; it tells no
+    -- age, so the average counts as past fresh and another addon's newer price wins)
+    { name = "Auctioneer", on = function() return simpleModule() ~= nil end, price = function(id)
+        local _, _, _, _, today, before = simpleModule().GetPrice("item:" .. id)
+        if priceNum(today) then return today, 0 end
+        return before, 4
+    end },
+    { name = "Forever Profiteer", on = function()
+        local m = type(ForeverProfiteer) == "table" and ForeverProfiteer.Market
+        return type(m) == "table" and m.Current
+    end, price = function(id)
+        local price, _, seconds = ForeverProfiteer.Market.Current(id)
+        return price, priceNum(seconds) and seconds / 86400 or 0
     end },
 }
 -- The auction price of one item (copper) and its age in days: the first source with a price

@@ -25,11 +25,17 @@ You go out to farm Mageweave, Mithril or gold. Farm Tracker counts what comes in
 - **Dungeon runs.** In a dungeon the panel shows the run's time, your best run and how far you are from it, and the run's gold. With Instance Limit it also shows how many dungeons of the hour you used and when a slot frees.
 - **Compact panel.** One row: pause, gold per hour, the total, the run's time and the dungeon count.
 - **Places.** The **Places** tab remembers where you farmed, for good: every dungeon and zone with its runs, the typical run (the middle one of the last runs, from three runs on), gold per hour, the total and how much of it is safe. Click a column to sort. Click a place to see its best run and its last runs. A cross removes a place, **Clear all** removes them all, and both have **Undo**.
+- **Solo and group.** A dungeon you run both alone and in a group shows both, one under the other: runs, typical run, best run and gold per hour. The place's card says which one pays more. It also compares your runs with a buff and without it, once you have three of each.
+- **Where your gold comes from.** The **Gold** tab is a ledger: what came in (auction, loot, vendors, quests, mail) and what went out (auction buys, trainers, repairs, deposits and postage, flights), for this session, today, 7 or 30 days, with a chart by day. Gold you send between your own characters is not counted.
+- **What you sold.** Under **Sales** on the same tab: every item you sold at the auction, how many, your usual price and your best one, after the auction's cut. For the item you pick it says if today's price is a good time to sell. A sale is noted when you take its gold out of the mail.
+- **Which mob pays.** **Places**, then **Mobs**: what one corpse of each kind of mob brings on average, from 10 corpses on, split into coins, vendor and auction, with everything it dropped.
+- **Your routes.** **Places**, then **Routes**: the way you farmed in an open zone, drawn on its map, with a dot where loot came in and a mark on the most valuable finds. The game does not tell addons where you are inside a dungeon, so dungeons have no routes. **Remember routes** turns this off.
+- **Run result.** Off at first. After a dungeon run, a small card shows its time and gold beside your usual run. Turn on **Run result** in the settings; its place is set in **Unlock frames**.
 - **Net profit.** Repairs are taken off the session's gold. A switch also takes off potions, food and other things you used up.
 - **Valuable loot.** A notice when one drop is worth 10, 20, 50 or 100 gold or more. You pick the amount.
 - **Only what you farm counts.** What you buy at a vendor or the auction house, take from the mail or the bank, or get in a trade does not count. Changing your gear does not count either: gloves you take off are not new loot. Using or selling items does not take them away. Turn on **Count mail and auction house** in the settings if you want letters and auction buys and sales to count too.
 - **Gold.** Looted gold counts. Gold from selling to a vendor counts too; a switch turns that off.
-- **What the loot is worth.** Grey things and plain white things (teeth, a white shield) count at the vendor price. Cloth, herbs, ore and other trade goods, quest items that players trade (the lungs and brains of the Blasted Lands beasts), and blue or purple gear that is not bound, count at the auction price from a price addon (Auctionator, auxForever, Naowh Forever, TradeSkillMaster or Hammerprice). When you know Enchanting, green, blue and purple gear counts at what it disenchants into when that is more. Without Enchanting, green gear counts at the vendor price. Without a price addon everything counts at the vendor price. It is an estimate. The toolkit's **This session** card shows the same estimate as its gold.
+- **What the loot is worth.** Grey things and plain white things (teeth, a white shield) count at the vendor price. Cloth, herbs, ore and other trade goods, quest items that players trade (the lungs and brains of the Blasted Lands beasts), and blue or purple gear that is not bound, count at the auction price from a price addon (Auctionator, auxForever, Naowh Forever, TradeSkillMaster, Hammerprice, Auctioneer or Forever Profiteer). When you know Enchanting, green, blue and purple gear counts at what it disenchants into when that is more. Without Enchanting, green gear counts at the vendor price. Without a price addon everything counts at the vendor price. It is an estimate. The toolkit's **This session** card shows the same estimate as its gold.
 - **Honest about slow sellers.** Gear whose auction price is old may never sell at it. **Lower slow sellers** counts it at its disenchant or the vendor price instead. And a click on any item in the **Session** list counts that item at the vendor price; a second click takes it back. An enchanter who does not disenchant the loot turns **Count disenchanting** off, and gear counts at the auction or the vendor only.
 - **Only a vendor.** If you never use the auction house, turn on **Sell everything to a vendor**. Then every item counts at what a vendor pays: no auction prices and no disenchanting. This changes the panel, the **Session** tab and the toolkit's **This session** card.
 - **How the estimate is made.** The **Session** tab (the first one) shows the parts of the estimate: loot and quests, auction, vendor, disenchant, crafting, and the overall sum. Beside it, every looted item that adds something, with its price, how many and what it adds, and how it was judged (auction, vendor, disenchant). Items that add nothing, such as bound quest items, are left off. A thing you can trade that a vendor pays almost nothing for (a Craftsman's Writ) counts at the auction price. It also says why: vendor sales are not added again, since what you sold is already counted as items, and items with no auction price count at the vendor price.
@@ -38,6 +44,14 @@ You go out to farm Mageweave, Mithril or gold. Farm Tracker counts what comes in
 - **One session, until you leave the game.** A `/reload`, a dungeon and a quick relog (within 15 minutes) keep the count. Coming back to the game later, or **New session**, starts from zero. Your targets and goals stay.
 - **Breaks do not count.** A long break between loots counts as 10 minutes at most, so the rate stays honest.
 - **Move it.** The panel starts hidden. Turn it on and drag it in **Unlock frames** in `/gulli` (`/gulli unlock`); a right-click there puts it back. Opacity and size are settings in the window.
+
+## How it looks
+
+<p align="center"><img src="gold.png" alt="The ledger: what came in and what went out" width="420"> <img src="sales.png" alt="What you sold at the auction" width="420"></p>
+<p align="center"><img src="mobs.png" alt="What one corpse of each mob brings" width="420"> <img src="routes.jpg" alt="A route on the zone's map" width="420"></p>
+<p align="center"><img src="result.png" alt="The card after a dungeon run" width="380"></p>
+
+These pictures are drawn from the addon's own code with sample numbers, not taken in the game.
 
 ## Install
 
@@ -65,7 +79,13 @@ What you craft is not new loot, so it does not count toward a farm goal. The est
 <details>
 <summary><b>Does it count items on my other characters?</b></summary>
 
-No. Each character has its own session and its own targets. The **Places** tab shows the places of all your characters; **This character** shows only this one's.
+No. Each character has its own session and its own targets. The **Gold** and **Places** tabs show all your characters; **This character** shows only this one's.
+</details>
+
+<details>
+<summary><b>How do I delete what it remembers?</b></summary>
+
+In the settings, under **What is kept**: **Clear all** for the places, the mobs and the gold, each with **Undo**. One place or one route goes with its cross.
 </details>
 
 <details>

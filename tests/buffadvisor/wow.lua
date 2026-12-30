@@ -316,7 +316,7 @@ function Fake(spec)
     Auctionator = spec.auctionator and { API = { v1 = {
         CreateShoppingList = function(_, name, terms) W.lists[#W.lists + 1] = { name, terms } end,
         GetAuctionPriceByItemID = function(_, id) return (spec.prices or {})[id] end } } } or nil
-    GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice = nil, nil, nil, nil, nil
+    GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice, AucAdvanced, ForeverProfiteer = nil, nil, nil, nil, nil, nil, nil
     GulliHUD, GulliDungeonJournal, GulliChores, GulliCraftProfit, GulliBuffAdvisor = nil, nil, nil, nil, nil
     GulliBuffAdvisorDB = spec.db
     GulliBuffAdvisorCharDB = spec.cdb

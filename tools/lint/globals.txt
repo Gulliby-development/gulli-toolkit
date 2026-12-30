@@ -2,6 +2,8 @@ ADVANCED_COMBAT_LOGGING
 ATTACHMENTS_MAX_RECEIVE
 ATTACHMENTS_MAX_SEND
 AUCTIONATOR_SAVEDVARS
+AUCTION_OUTBID_MAIL_SUBJECT
+AUCTION_SOLD_MAIL_SUBJECT
 AUCTION_WON_MAIL_SUBJECT
 AbandonQuest
 AcceptAreaSpiritHeal
@@ -10,6 +12,7 @@ AcceptQuest
 AcceptResurrect
 AcknowledgeAutoAcceptQuest
 AddQuestWatch
+AucAdvanced
 AuctionFrame
 AuctionHouseFrame
 Auctionator
@@ -137,6 +140,7 @@ EquipCursorItem
 EventRegistry
 FACTION_BAR_COLORS
 FCF_OpenTemporaryWindow
+ForeverProfiteer
 GameTooltip
 GameTooltip_SetDefaultAnchor
 GameTooltip_ShowCompareItem
@@ -288,6 +292,7 @@ GetRepairAllCost
 GetSavedInstanceEncounterInfo
 GetSavedInstanceInfo
 GetSendMailItem
+GetSendMailMoney
 GetSendMailPrice
 GetShapeshiftForm
 GetShapeshiftFormInfo

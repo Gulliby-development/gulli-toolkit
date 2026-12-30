@@ -74,7 +74,7 @@ Want to level Tailoring without losing your gold? Gulli CraftProfit looks at wha
 
 **By hand:** download `Gulli-CraftProfit-<version>-forever.zip` from the [releases](https://github.com/Gulliby-development/gulli-toolkit/releases) and unpack it into `Interface/AddOns`. Then type `/reload`.
 
-For auction prices, also install one of these and scan the auction once: **Auctionator**, **auxForever**, **Naowh Forever** (it already has prices from every auction house), **TradeSkillMaster** or **Hammerprice**. CraftProfit reads the first one that knows the item, a fresh price before an old one.
+For auction prices, also install one of these and scan the auction once: **Auctionator**, **auxForever**, **Naowh Forever** (it already has prices from every auction house), **TradeSkillMaster**, **Hammerprice**, **Auctioneer** or **Forever Profiteer**. CraftProfit reads the first one that knows the item, a fresh price before an old one.
 
 ## How to use it
 
