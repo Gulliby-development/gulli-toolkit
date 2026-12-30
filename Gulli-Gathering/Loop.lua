@@ -17,6 +17,9 @@ local BESIDE = 40      -- a stop this near is taken before the next one, whereve
 local GAIN = 30        -- when the next one is at least this much farther
 local LET_GO = 90      -- such a stop this far behind again is left for later
 local AIM, AIM_STAY = 100, 15 -- this near a stop its nearest place counts, and it stays until another is this much nearer
+-- what the scanner sees growing: led to from this near, while it lies this near the loop, let go this far away, and left
+-- for another only when that is so much nearer
+local LIVE_NEAR, LIVE_OFF, LIVE_GO, LIVE_GAIN = 100, 60, 130, 40
 local TICK = 0.2
 ns.LOOP_REACH = REACH
 
@@ -153,10 +156,13 @@ local function ahead(stop)
     return (d + BEHIND) % run.route.len - BEHIND
 end
 
+-- Nothing to go to at a place: gathered a moment ago, or the scanner saw it empty.
+local function empty(p, now) return ns.JustTaken(p, now) or ns.Bare(p) end
+
 -- Is a stop still ahead on this lap: not passed, and something may stand there.
 local function open(stop, now)
     if run.seen[stop] then return false end
-    for _, p in ipairs(stop.places) do if not ns.JustTaken(p, now) then return true end end
+    for _, p in ipairs(stop.places) do if not empty(p, now) then return true end end
     return false
 end
 
@@ -164,7 +170,7 @@ end
 local function nearestOf(stop, now)
     local best, found = math.huge, nil
     for _, p in ipairs(stop.places) do
-        if not ns.JustTaken(p, now) then
+        if not empty(p, now) then
             local d = (p.east - run.east) ^ 2 + (p.north - run.north) ^ 2
             if d < best then best, found = d, p end
         end
@@ -193,14 +199,57 @@ local function beside(now)
     return b
 end
 
+-- What the scanner sees growing near the player and the loop comes before every stop, until it is gathered, gone, looked
+-- at or far behind; then the loop goes on. run.live = { place, stop, there }, run.past = the places done with this lap.
+local function growing(now)
+    local l, past = run.live, run.past
+    local function yards(p) return math.sqrt((p.east - run.east) ^ 2 + (p.north - run.north) ^ 2) end
+    local function counts(p)
+        return ns.Grows(p) and p.map == run.route.map and not past[p] and not ns.JustTaken(p, now)
+            and ns.Listed(p.node, p.map) and not ns.cdb.loop.skip[ns.PlaceKey(p)]
+    end
+    if l and not counts(l.place) then l = nil
+    elseif l and yards(l.place) > LIVE_GO then past[l.place], l = true, nil end
+    local best, found = l and yards(l.place) - LIVE_GAIN or LIVE_NEAR, nil
+    for _, p in ipairs(ns.Standing(true) or {}) do
+        local d = yards(p)
+        if d < best and counts(p) then
+            local at = run.sides[p]
+            if not at then
+                local along, off = R.Locate(run.route, p.east, p.north)
+                at = { along, off }
+                run.sides[p] = at
+            end
+            if at[2] <= LIVE_OFF then best, found = d, p end
+        end
+    end
+    if found then
+        local stop
+        for _, s in ipairs(run.stops) do
+            for _, p in ipairs(s.places) do if p == found then stop = s end end
+        end
+        -- (one that belongs to no stop is a stop of its own meanwhile)
+        l = { place = found, stop = stop or { east = found.east, north = found.north, along = run.sides[found][1],
+            place = found, main = found, places = { found }, extra = true } }
+    end
+    run.live = l
+    return l and l.stop
+end
+
 -- Which of the next stop's places is led to: near it the nearest one. True when that changed.
 local function aim(now)
     local s = run.next
     if not (s and run.east) then return false end
+    if run.live then
+        local was = s.place
+        s.place = run.live.place
+        return was ~= s.place
+    end
+    local gone = empty(s.place, now)
     local d, p = nearestOf(s, now)
-    if not p or p == s.place or d > AIM then return false end
+    if not p or p == s.place or d > AIM and not gone then return false end
     local old = math.sqrt((s.place.east - run.east) ^ 2 + (s.place.north - run.north) ^ 2)
-    if old < d + AIM_STAY and not ns.JustTaken(s.place, now) then return false end
+    if old < d + AIM_STAY and not gone then return false end
     s.place = p
     return true
 end
@@ -215,10 +264,10 @@ local function pickNext()
             end
         end
     end
-    if run.east then found = beside(now) end
+    if run.east then found = growing(now) or beside(now) end
     if not found then look() end
     if not found and next(run.seen) then -- the loop is walked: once more round
-        run.seen, run.laps, run.walked = {}, run.laps + 1, 0
+        run.seen, run.past, run.laps, run.walked = {}, {}, run.laps + 1, 0
         if run.east then found = beside(now) end
         if not found then look() end
     end
@@ -289,7 +338,7 @@ function ns.LoopStep()
         changed = true
     else
         run.along = along
-        if off < OFF_ROUTE then
+        if off < OFF_ROUTE and not run.live then
             -- walking the loop the other way turns it
             local moved = ((along - run.anchor + route.len / 2) % route.len - route.len / 2) * l.dir
             if math.abs(moved) > JUMP then run.anchor, run.walked, changed = along, 0, true
@@ -305,6 +354,12 @@ function ns.LoopStep()
     local walked = off < OFF_ROUTE and ns.LoopWalked() or 0
     run.close, run.there = run.close or {}, run.there or {}
     local t = time()
+    local live = run.live
+    if live then
+        local d = (live.place.east - east) ^ 2 + (live.place.north - north) ^ 2
+        if d < THERE * THERE then live.there = true
+        elseif live.there and d > LEFT * LEFT then run.past[live.place] = true end
+    end
     for _, s in ipairs(run.stops) do
         if not run.seen[s] then
             local d = (s.place.east - east) ^ 2 + (s.place.north - north) ^ 2
@@ -340,7 +395,7 @@ local function begin()
     local route = l and ns.LoopRoute(l)
     if not route then ns.cdb.loop = nil; return false end
     claim()
-    run = { route = route, stops = ns.LoopStops(route, l), seen = {}, laps = 0 }
+    run = { route = route, stops = ns.LoopStops(route, l), seen = {}, laps = 0, past = {}, sides = {} }
     ns.LoopStep()
     if not ticker then ticker = C_Timer.NewTicker(TICK, function() tick() end) end
     return true
@@ -413,6 +468,7 @@ end
 function ns.PassStop()
     if not (ns.Following() and run.next) then return end
     run.seen[run.next] = true
+    if run.live then run.past[run.live.place] = true end
     pickNext()
     ns.Changed()
 end
@@ -425,13 +481,14 @@ function ns.LoopChanged()
     for s in pairs(run.seen) do seen[s.places[1]] = true end
     local route = ns.LoopRoute(ns.cdb.loop)
     if route and route.len ~= run.route.len then
-        run.route = route
+        run.route, run.sides = route, {}
         if run.along then
             run.along = run.east and R.Locate(route, run.east, run.north) or run.along % route.len
             run.anchor, run.walked = run.along, 0
         end
     end
     run.stops, run.seen, run.close, run.there, run.beside = ns.LoopStops(run.route, ns.cdb.loop), {}, nil, nil, nil
+    run.live = nil
     for _, s in ipairs(run.stops) do if seen[s.places[1]] then run.seen[s] = true end end
     if run.along then pickNext() end
 end

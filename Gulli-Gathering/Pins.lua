@@ -549,6 +549,7 @@ function ns.PaintMap()
     -- the stops as icons where they have room (the next one first, then what counts most), else as dots
     local order = {}
     for i, s in ipairs(stops or {}) do order[i] = s end
+    if run and run.next and run.next.extra then order[#order + 1] = run.next end
     local mode = ns.Mode()
     local function rank(s)
         if run and s == run.next then return math.huge end
@@ -731,6 +732,11 @@ local function gather(map, east, north, view, half)
             local state = s == run.next and "next" or run.seen[s] and not live and "passed" or nil
             out[#out + 1] = { p = p, stop = s, state = state, live = live }
         end
+    end
+    local extra = run and run.next and run.next.extra and run.next.place
+    if extra and extra.map == map then
+        onLoop[extra] = true
+        out[#out + 1] = { p = extra, stop = run.next, state = "next", live = true }
     end
     for _, p in ipairs(R.Places(map)) do
         if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node)

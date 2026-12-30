@@ -28,7 +28,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **Light on the target.** The herb or vein in front of you gets a glow and sparks, and beside it stands the key that gathers it. Too far away, the plate says how far. Not enough skill, it says what you need.
 - **Sound for what you gather.** Off at first, in **Settings**. A blue flash and a sound when a herb or vein you gather now comes into reach. Each one rings once, and what you left out of the loop stays quiet.
 - **Directions in caves.** Where nothing can be drawn on the ground, a thin circle round your feet points to the nearest places, each with its distance.
-- **What grows now.** The addon can ask the minimap which of the known places have something standing at this moment. Those get a white glow on both maps, and the way on the ground and the circle lead there first. This is off at first, because your minimap may flicker. Turn it on in **Settings**, **Finding**.
+- **What grows now.** The addon can ask the minimap which of the known places have something standing at this moment. Those get a white glow on both maps, and the way on the ground and the circle lead there first. On a loop you are led to such a place beside it at once, and then back to the loop. Places it saw empty lose their ring on the ground for a while, and the loop skips stops where all is empty. It cannot look while you hold a mouse button, so run with the keys or autorun. This is off at first, because your minimap may flicker. Turn it on in **Settings**, **Finding**.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
 - **Short reminders.** The search went off after a death. A trainer can teach you the next rank. And, when you switch it on, a looted body near you can be skinned. Each one has its own switch.
@@ -66,7 +66,7 @@ The map shows places where a herb or an ore can grow. Not all of them have somet
 <details>
 <summary><b>"What grows now" does nothing, or my minimap flickers.</b></summary>
 
-The line **Right now** in **Settings** says what it waits for. It needs Find Herbs or Find Minerals on, a mouse that rests, and no fight. It waits in a town, in flight, in gamepad mode, with a rotating minimap and while the farm map is open. To look at a place, the addon moves the minimap away for a split second and shows a picture of it meanwhile, so you may see a short flicker. If that disturbs you, turn it off: everything else works without it. A game update can close this way at any time. The line then says so.
+The line **Right now** in **Settings** says what it waits for. It needs Find Herbs or Find Minerals on, a mouse that rests with no button held, and no fight. It waits in a town, in flight, in gamepad mode, with a rotating minimap and while the farm map is open. To look at a place, the addon moves the minimap away for a split second and shows a picture of it meanwhile, so you may see a short flicker. If that disturbs you, turn it off: everything else works without it. A game update can close this way at any time. The line then says so.
 </details>
 
 <details>

@@ -32,6 +32,8 @@ local FAR_READ, EMPTY_AGAIN = 100, 2
 local CHECK, SIGHT_GAP, RETRY = 5, 2, 1
 -- what nobody confirmed for so long is not known any more
 local EXPIRE = 60
+-- a place read empty twice counts as empty for so long after the last such reading
+local BARE_KEEP = 120
 local LOOK, TRIES, FREE_FRAMES = 0.25, 3, 3
 -- after a change of the finder and after a loading screen the map needs a moment
 local FINDER_SETTLE, WORLD_SETTLE = 0.5, 5
@@ -39,9 +41,12 @@ local FINDER_SETTLE, WORLD_SETTLE = 0.5, 5
 -- What we know -------------------------------------------------------------------------------------------
 
 -- place -> { stands, at = last confirmed, lead = the first place of its site, empty = first empty reading,
--- seen = the look it was in reach, rim = how far it was when it read empty }
+-- seen = the look it was in reach, rim = how far it was when it read empty, none = first empty reading of a place where
+-- nothing stands, bare = the last one after a second }
 local known = setmetatable({}, { __mode = "k" })
 local standing, version = {}, 0
+local bares = {} -- the places with `bare`
+local proven = {} -- finder kind -> it has shown something: before that "empty" may only mean that nothing is read
 local gathered = {}
 
 local function rec(p)
@@ -65,6 +70,11 @@ function ns.Grows(p)
     local k = known[p]
     return k ~= nil and k.stands == true
 end
+-- Did the last looks find nothing at a place: twice, from near by, not long ago. False is "not known", never "stands".
+function ns.Bare(p)
+    local k = known[p]
+    return k ~= nil and k.bare ~= nil and not k.stands and GetTime() - k.bare < BARE_KEEP
+end
 -- The same for a stop of a loop, which may join several places.
 function ns.StopGrows(stop)
     if not stop then return false end
@@ -73,14 +83,17 @@ function ns.StopGrows(stop)
 end
 -- Goes up whenever what stands has changed.
 function ns.LiveVersion() return version end
--- One place for each node that stands now.
-function ns.Standing()
+-- One place for each node that stands now; with `all` every place it may stand at.
+function ns.Standing(all)
     local out = {}
-    for _, p in ipairs(standing) do if known[p].lead then out[#out + 1] = p end end
+    for _, p in ipairs(standing) do if all or known[p].lead then out[#out + 1] = p end end
     return out
 end
 local function forget()
-    if #standing == 0 then return end
+    local any = #standing > 0
+    for p in pairs(bares) do bares[p], known[p].bare, any = nil, nil, true end
+    for _, k in pairs(known) do k.none = nil end
+    if not any then return end
     for i = #standing, 1, -1 do known[standing[i]].stands = nil; standing[i] = nil end
     changed()
 end
@@ -260,9 +273,11 @@ end
 local function settle(site, holds)
     local lead, now, news = site.places[1], GetTime(), false
     if holds then
+        proven[ns.tracking] = true
         for i, p in ipairs(site.places) do
             local k = rec(p)
-            k.at, k.empty, k.rim, k.lead = now, nil, nil, i == 1
+            k.at, k.empty, k.rim, k.lead, k.none, k.bare = now, nil, nil, i == 1, nil, nil
+            bares[p] = nil
             if not k.stands then
                 k.stands, news = true, true
                 standing[#standing + 1] = p
@@ -276,8 +291,17 @@ local function settle(site, holds)
     end
     if site.distance >= FAR_READ then return false end
     for _, p in ipairs(site.places) do
-        local k = known[p]
-        if k and k.stands then
+        local k = rec(p)
+        if not k.stands then
+            if not proven[ns.tracking] then k.none = nil
+            elseif not k.none or now - k.none > EXPIRE and not k.bare then
+                k.none = now
+                readSoon(lead, EMPTY_AGAIN)
+            elseif k.bare or now - k.none >= EMPTY_AGAIN then
+                news = news or not ns.Bare(p)
+                k.bare, bares[p] = now, true
+            end
+        else
             if not k.empty then
                 k.empty = now
                 readSoon(lead, EMPTY_AGAIN)
@@ -580,6 +604,9 @@ local function slowLook()
             k.stands, any = nil, true
             table.remove(standing, i)
         end
+    end
+    for p in pairs(bares) do
+        if not ns.Bare(p) then bares[p], known[p].bare, known[p].none, any = nil, nil, nil, true end
     end
     if any then changed() end
     hold(wanted() and ns.LiveWaits() == nil)

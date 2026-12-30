@@ -92,7 +92,7 @@ function K.ReadNear(now)
             local dx, dy = p.east - east, p.north - north
             local d = dx * dx + dy * dy
             if d <= K.SEE * K.SEE and ns.Shows(p.node) and not ns.LeftOut(p.node, map)
-                and (ns.Grows(p) or not ns.JustTaken(p, t)) then
+                and (ns.Grows(p) or not ns.JustTaken(p, t) and not ns.Bare(p)) then
                 n = n + 1
                 local e = list[n]
                 if not e then e = {} list[n] = e end
@@ -112,7 +112,7 @@ end
 
 -- Where the blue way leads: with no loop to the nearest place where something stands right now, else to the nearest
 -- known one, and it stays with the one chosen until another is nearer by a good stretch, so the line does not jump;
--- with a loop only back to it, once the player strayed OFF_LOOP yards off, and until they are BACK_ON near it again (one
+-- with a loop to what the scanner found beside it, else only back to it, once the player strayed OFF_LOOP yards off, and until they are BACK_ON near it again (one
 -- limit for both made the line blink for a player who rides along it). East, north and a key of the target, or nil.
 local OFF_LOOP, BACK_ON, STAY = 40, 20, 25
 local chosen, strayed
@@ -121,7 +121,8 @@ function K.WayTo()
     if run then
         chosen = nil
         local p = run.next and run.next.place
-        strayed = (run.off or 0) > (strayed == run and BACK_ON or OFF_LOOP) and run or nil
+        -- (what the scanner found is led to from anywhere, and then back)
+        strayed = (run.live or (run.off or 0) > (strayed == run and BACK_ON or OFF_LOOP)) and run or nil
         if not (p and strayed) then return nil end
         return p.east, p.north, "stop:" .. ns.PlaceKey(p)
     end

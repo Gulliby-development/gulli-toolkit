@@ -2152,6 +2152,7 @@ test("the scanner finds what stands and nothing else, and gives the minimap back
             busy = busy + 1
         else
             eq(W.MapLook(), look, "the minimap between two looks")
+            eq(ns.cdb.trackingOff, nil, "no search left off")
         end
     end
     ok(busy > 0, "it looked")
@@ -2159,7 +2160,6 @@ test("the scanner finds what stands and nothing else, and gives the minimap back
     ok(ns.Grows(free[1]), "stands")
     ok(not ns.Grows(free[2]), "a mailbox is no herb")
     eq(#ns.Standing(), 1, "nothing else")
-    eq(ns.cdb.trackingOff, nil, "no search left off")
 
     -- gathered by somebody: gone after two empty looks from near by
     W.dots = {}
@@ -2264,6 +2264,107 @@ test("the scanner: a fight, a pause, the switch and the farm map give the minima
         eq(#W.errors, 0, what .. ": " .. tostring(W.errors[1]))
         W.combat = false
     end
+end)
+
+-- What the scanner is made to know: list.up what grows, list.bare what is empty.
+local function knowing(spec)
+    local ns, route = follow(spec)
+    local list = { up = {}, bare = {} }
+    ns.Grows = function(p) return list.up[p] == true end
+    ns.Bare = function(p) return list.bare[p] == true end
+    ns.Standing = function() local out = {} for p in pairs(list.up) do out[#out + 1] = p end return out end
+    return ns, route, list
+end
+-- A place of the loop's list for which fits(place, yards to the player, yards to the loop) holds.
+local function spot(ns, route, fits)
+    for _, p in ipairs(ns.Routes.Places(route.map)) do
+        if ns.Listed(p.node, p.map) and p ~= ns.Loop().next.place then
+            local _, off = ns.Routes.Locate(route, p.east, p.north)
+            if fits(p, far(p), off) then return p end
+        end
+    end
+end
+
+test("what the scanner sees growing near the loop is led to at once, and then the loop goes on", function()
+    local ns, route, list = knowing()
+    local run = ns.Loop()
+    local p = spot(ns, route, function(_, d, off) return d > 30 and d < 90 and off < 55 end)
+    ok(p, "a place near by")
+    local before = run.next
+    list.up[p] = true
+    ns.LoopStep()
+    eq(run.next.place, p, "led there"); eq(ns.Kit.WayTo(), p.east, "the way on the ground too")
+    for _ = 1, 20 do ns.LoopStep(); eq(run.next.place, p, "stays") end
+    -- another only a little nearer changes nothing
+    local q = spot(ns, route, function(o, d, off) return o ~= p and off < 55 and d < far(p) and d > far(p) - 35 end)
+    if q then list.up[q] = true; ns.LoopStep(); eq(run.next.place, p, "no jumping"); list.up[q] = nil end
+    list.up[p] = nil
+    ns.LoopStep()
+    eq(run.next, before, "gone: back to the loop"); eq(run.live, nil, "nothing led to")
+    -- looked at and left with the dot still there: not again on this lap
+    list.up[p] = true; ns.LoopStep(); eq(run.next.place, p, "again")
+    W.east, W.north = p.east, p.north; ns.LoopStep()
+    W.east = p.east + 30; ns.LoopStep(); ns.LoopStep()
+    ok(run.live == nil, "left alone")
+end)
+
+test("what grows far off, far from the loop or left out of the list leads nobody away", function()
+    local ns, route, list = knowing()
+    local run = ns.Loop()
+    local before = run.next
+    local p = spot(ns, route, function(_, d) return d > 110 and d < 190 end)
+    ok(p, "one far off"); list.up = { [p] = true }; ns.LoopStep(); eq(run.live, nil, "too far")
+    p = spot(ns, route, function(_, d, off) return d < 100 and off > 65 end)
+    if p then list.up = { [p] = true }; ns.LoopStep(); eq(run.live, nil, "far from the loop") end
+    p = spot(ns, route, function(_, d, off) return d < 90 and off < 55 end)
+    list.up = { [p] = true }; ns.LoopStep(); ok(run.live, "near")
+    ns.PassStop(); eq(run.live, nil, "skipped by the player"); ns.LoopStep(); eq(run.live, nil, "for good")
+    run.past = {}
+    ns.LoopNode(p.node, false); ns.LoopStep(); eq(run.live, nil, "left out")
+    ok(before, "a loop")
+end)
+
+test("a stop the scanner saw empty is skipped, and comes back when that is no longer known", function()
+    local ns, _, list = knowing()
+    local run = ns.Loop()
+    local first = run.next
+    for i, p in ipairs(first.places) do if i > 1 then list.bare[p] = true end end
+    ns.LoopStep()
+    eq(run.next, first, "one place not known: still it"); eq(first.place, first.places[1], "and led to that one")
+    list.bare[first.places[1]] = true
+    ns.LoopStep(); ok(run.next ~= first, "all empty: the next one"); ok(not run.seen[first], "not counted as passed")
+    list.bare = {}
+    ns.LoopStep()
+    local open = false
+    for _, s in ipairs(ns.StopsAhead(99)) do open = open or s == first end
+    ok(open, "not known any more: it counts again")
+end)
+
+test("the scanner takes a place it saw empty twice off the ground, never before it has seen anything", function()
+    local ns, _, _, places = scanning()
+    local free = alone(ns, places)
+    local gone
+    for i = #free, 2, -1 do if far(free[i]) < 95 and far(free[i]) > 15 then gone = free[i] end end
+    if not gone then
+        W.east, W.north = free[1].east - 40, free[1].north
+        gone = free[1]
+    end
+    local function ring()
+        ns.Kit.NearStale(); ns.Kit.ReadNear(GetTime())
+        for i = 1, ns.Kit.nearCount do if ns.Kit.near[i].place == gone then return true end end
+        return false
+    end
+    run(15); ok(not ns.Bare(gone), "nothing seen yet: not trusted"); ok(ring(), "its ring stays")
+    for _, p in ipairs(places) do
+        if far(p) < 90 and far(p) > 15 and (p.east - gone.east) ^ 2 + (p.north - gone.north) ^ 2 > 900 and ns.Shows(p.node)
+            and ns.NODES[p.node][2] == "herb" then W.dots[1] = p break end
+    end
+    ok(W.dots[1], "another one near")
+    run(20); ok(ns.Bare(gone), "empty"); ok(not ring(), "its ring is gone")
+    W.looking = true; run(60); ok(ns.Bare(gone), "a while without a look"); run(70); ok(not ns.Bare(gone), "too old"); ok(ring(), "the ring is back")
+    W.looking = false; run(20); ok(ns.Bare(gone), "seen again")
+    W.dots[2] = gone; run(12); ok(ns.Grows(gone) and not ns.Bare(gone), "grown again"); ok(ring(), "with its ring")
+    eq(#W.errors, 0, tostring(W.errors[1]))
 end)
 
 test("the way on the ground leads to what grows before what is nearer", function()
