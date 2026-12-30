@@ -821,6 +821,28 @@ function ns.StopMakes(n, rid)
     return false
 end
 
+-- What a profit run says about its number of crafts: the limit that ended it (`stopBy`, see
+-- Core.lua) or, for the player's own number, its crafts that gain too little. The second value
+-- is true when a setting of the Settings tab moves that limit.
+function ns.EarnNote(plan, state)
+    local by = plan and plan.stopBy
+    local key = by and by[1]
+    local function name(id) local it = state.items[id]; return it and it.name or "#" .. tostring(id) end
+    local parts, set = {}, false
+    if key == "max" then parts[1] = L.EARN_MAX:format(by[2])
+    elseif key == "buy" then parts[1], set = L.EARN_BUY:format(name(by[2]), L.P_maxBuy, by[3]), true
+    elseif key == "stock" then parts[1] = L.EARN_STOCK:format(name(by[2]))
+    elseif key == "sell" then parts[1], set = L.EARN_SELL:format(L.P_maxSell, by[2]), true
+    elseif key == "market" then parts[1] = L.EARN_MARKET:format(by[2])
+    elseif key == "gain" then parts[1], set = L.EARN_GAIN:format(S.MoneyText(by[2]), L.P_minGain), true
+    elseif key == "nogain" then parts[1] = L.EARN_NOGAIN
+    elseif key == "cd" then parts[1] = L.EARN_CD end
+    if plan and plan.loss then parts[#parts + 1] = color(GOLD) .. L.EARN_LOSS:format(plan.loss) .. "|r" end
+    if plan and plan.low then parts[#parts + 1] = L.EARN_LOW:format(plan.low) end
+    if #parts == 0 then return nil, false end
+    return table.concat(parts, " "), set
+end
+
 -- What the stop's buttons do now. Returns { primary = { text, run, warn = true }, second =
 -- { text, run }, tools = { { text, run } } (one with `pin` shows that spot on the map), counter = { text, at, of, right }, hint, bad (the
 -- hint is a warning), pill = { text, colour }, vendor = the vendor's plan }. A button without
@@ -972,12 +994,25 @@ function ns.StopAction(i, aside)
                 end, skip = rid }
             end
         end
+        -- a profit run: how many to craft, the player's own number or as many as pay, and why no more
+        if n.title == "STOP_EARN" and rid and now and not v.state.sim then
+            local note, set = ns.EarnNote(v.plan, v.state)
+            -- a number just chosen shows at once, also while its result is still calculated
+            local c = ns.EarnCount(v.state)
+            if not (c and c.rid == rid and c.mode == v.mode) then c = nil end
+            a.count = { rid = rid, mode = v.mode, n = c and c.n or k, own = (c or v.plan.want) and true or false, note = note, setting = set }
+            -- the plan on show is still for another number: its crafts and purchases wait for the new one
+            if c and c.n ~= k or not c and v.plan.want then
+                a.primary = { L.RECALC, not ns.Busy() and function() ns.Rebuild(true) end or nil }
+                a.second, a.count.note, a.count.setting = nil, nil, nil
+            end
+        end
         a.hint = done and L.HINT_MADE or (closed and L.HINT_CRAFT_OPEN or L.HINT_CRAFT)
         -- the batch the Make button started: a bar of the crafts made, the cast that runs moving in it
         local b = not done and ns.Batch()
         if b and ns.StopMakes(n, b.rid) then
             a.counter = { text = L.CRAFTED_OF:format(b.made, b.of), at = b.made, of = b.of, bar = true, cast = b.cast }
-            a.primary, a.hint = { L.CRAFT_BUSY }, L.HINT_CRAFTING
+            a.primary, a.hint, a.count = { L.CRAFT_BUSY }, L.HINT_CRAFTING, nil
         end
     elseif n.kind == "trainer" then
         local spot = stopPin(n, p)
@@ -1069,7 +1104,7 @@ local function detailRows(n, i, a)
         -- who sells or teaches it, and where: a click on the line pins the map there
         local spot = l.npc and ns.PickNpc(l.npc)
         if spot then note = spot.label end
-        if l.id and (st.items[l.id] or {}).ladder and l.src == "ah" then note = L.SRC_LADDER end
+        if l.id and ((ns.view.plan and ns.view.plan.state or st).items[l.id] or {}).ladder and l.src == "ah" then note = L.SRC_LADDER end
         if l.guess then note = L.SRC_GUESS end
         -- made in another profession of the character (bars by Smelting): name it
         local made = l.src == "prep" and l.recipe and st.recipes[l.recipe]
@@ -1268,9 +1303,66 @@ local function makePanel(card, width)
     p.tools[1]:SetPoint("BOTTOMRIGHT", -pad, rowY)
     p.tools[2]:SetPoint("RIGHT", p.tools[1], "LEFT", -6, 0)
 
+    -- a profit run's craft stop: how many to craft, and over it why the run ends where it does
+    local countY = rowY + 28 + 8
+    local function buildCount()
+        local c = CreateFrame("Frame", nil, card)
+        p.count = c
+        c:SetPoint("BOTTOMLEFT", pad, countY)
+        c:SetPoint("BOTTOMRIGHT", -pad, countY)
+        c:SetHeight(28)
+        c.label = S.Text(c, 12, S.MUTED)
+        c.label:SetPoint("LEFT")
+        c.label:SetWordWrap(false)
+        c.label:SetText(L.COUNT_LABEL)
+        local function shown() return p.action and p.action.count end
+        c.stepper = S.Stepper(c, function() return shown() and shown().n or 1 end, function(n)
+            local now = shown()
+            -- a box left without a change stays automatic
+            if not now or n == now.n then return end
+            flash = nil
+            now.n = n
+            ns.SetEarnCount(now.rid, n)
+        end, 1, 1, ns.COUNT_MAX, nil, 116)
+        c.stepper:SetPoint("LEFT", c.label, "RIGHT", 10, 0)
+        c.stepper:AllowTyping(L.COUNT_TIP)
+        c.btn = S.Ghost(S.FitButton(c, " ", 28, 60))
+        c.btn:SetPoint("RIGHT")
+        c.btn:SetScript("OnClick", function(self) flash = nil; if self.run then self.run() end end)
+        c.note = S.Text(c, 12, S.MUTED)
+        c.note:SetPoint("BOTTOMLEFT", c, "TOPLEFT", 0, 6)
+        c.note:SetJustifyH("LEFT")
+        c.note:SetWordWrap(true)
+        c.note:SetMaxLines(3)
+    end
+    -- Shows the count row for `c` of ns.StopAction (nil hides it); the list gives it the room.
+    local function setCount(c)
+        local top = countY
+        if c and not p.count then buildCount() end
+        if p.count then p.count:SetShown(c ~= nil) end
+        if c then
+            local f = p.count
+            -- a number being typed belongs to the run its box was opened on
+            local key = tostring(c.mode) .. "|" .. tostring(c.rid)
+            local e = f.stepper.edit
+            if f.key and f.key ~= key and e:IsShown() then rawset(e, "cancel", true); e:ClearFocus() end
+            f.key = key
+            f.stepper:Refresh()
+            f.note:SetWidth(math.max(120, (tonumber((card:GetWidth())) or 0) - 2 * pad)) -- its height needs a width
+            f.note:SetText(c.note or "")
+            f.btn.run = c.own and function() ns.SetEarnCount(c.rid, nil) end or c.setting and function() ns.Tab(5) end or nil
+            f.btn:SetShown(f.btn.run ~= nil)
+            f.btn:SetText(c.own and L.COUNT_AUTO or L.TAB_SETTINGS)
+            f.btn:SetWidth(math.floor((tonumber((f.btn.text:GetStringWidth())) or 0) + 24))
+            top = top + 28 + 8
+            if c.note then top = top + math.ceil(tonumber((f.note:GetStringHeight())) or 15) + 8 end
+        end
+        p.list:SetPoint("BOTTOMRIGHT", -pad - 10, top)
+    end
+
     p.list = S.List(card, LINE_H, makeLine, fillLine)
     p.list:SetPoint("TOPLEFT", pad, -(pad + 40 + 10))
-    p.list:SetPoint("BOTTOMRIGHT", -pad - 10, rowY + 28 + 8)
+    p.list:SetPoint("BOTTOMRIGHT", -pad - 10, countY)
     -- an unknown stretch of the way has no stops: the card says why
     p.none = S.Text(card, 12, S.MUTED)
     p.none:SetPoint("TOPLEFT", pad, -pad)
@@ -1294,9 +1386,10 @@ local function makePanel(card, width)
         local n = ns.view.route and ns.view.route[i]
         self.none:SetShown(not n)
         for _, x in ipairs(self.parts) do x:SetShown(n ~= nil) end
-        if not n then self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
+        if not n then self.action = nil; setCount(nil); self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
         local a = ns.StopAction(i, aside)
         self.action = a
+        setCount(a.count)
         self.icon:SetIcon(stopIcon(n))
         self.title:SetText(stopKind(n))
         self.sub:SetText(n.segs and (stopTitle(n) .. S.DOT .. L.CRAFTS_N:format(n.crafts)) or stopTitle(n))

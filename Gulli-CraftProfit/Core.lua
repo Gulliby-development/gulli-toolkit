@@ -1003,42 +1003,120 @@ function ns.Plan(state, P)
     return best
 end
 
+-- The reagents of a recipe in the order a profit run takes them: first what no known recipe
+-- makes, so an intermediate made of the same thing never takes it away from the craft itself.
+local function reagentOrder(state, known, r)
+    local ids, made = {}, {}
+    for id in pairs(r.r) do ids[#ids + 1] = id; made[id] = maker(state, known, id) and 1 or 0 end
+    table.sort(ids, function(a, b)
+        if made[a] ~= made[b] then return made[a] < made[b] end
+        return tostring(a) < tostring(b)
+    end)
+    return ids
+end
+
+-- The first reagent there is too little of for one more craft: the stock is short of it, nobody
+-- sells it (with these settings) and no known recipe makes it. Nil when everything can be had.
+-- The craft is taken on trial, on copies, so a unit two reagents need is counted once.
+local function copyOn(from)
+    return setmetatable({}, { __index = function(t, id)
+        local v = from[id]
+        if type(v) == "table" then
+            local c = {}
+            for k, x in pairs(v) do c[k] = x end
+            v = c
+            rawset(t, id, v)
+        end
+        return v
+    end })
+end
+local function lacking(state, P, st, known, made, rid)
+    local r = state.recipes[rid]
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = copyOn(made), fromMade = {},
+                  spend = 0, own = 0 }
+    if P.ahBought then acc.ahBuy = copyOn(P.ahBought); P = setmetatable({ ahBought = acc.ahBuy }, { __index = P }) end
+    local trial = copyOn(st)
+    for _, id in ipairs(reagentOrder(state, known, r)) do
+        take(state, P, trial, known, acc, id, r.r[id])
+        local gone = next(acc.missing)
+        if gone then return gone end
+    end
+end
+
+-- Why a profit run takes no craft more, for the player: { key, item or number, ... }, the text is
+-- EARN_<KEY>. `cost`: of the next craft (huge: it cannot be made), `f`: what the run looked at.
+--   cd the cooldown, buy a reagent reached maxBuy, stock a reagent ran out, sell the product
+--   reached maxSell, market fewer are on sale than that, gain the next craft gains less than
+--   minGain, nogain it gains nothing. (max, the fixed EARN_MAX, is given by the run itself.)
+local function stopReason(state, P, st, known, acc, rid, cost, least, f)
+    if f.cd then return { "cd" } end
+    if f.tool then return nil end
+    local r = state.recipes[rid]
+    local sold, count = acc.made[r.out] or 0, r.count or 1
+    -- the same craft without the limit of the auction buys, and without what is listed already
+    local Q = {}
+    for k, v in pairs(P) do Q[k] = v end
+    Q.ahBought = nil
+    local free = not lacking(state, Q, st, known, acc.made, rid) and reagentCost(state, Q, st, known, rid) or math.huge
+    local value, fresh = ns.SellValue(state, P, r.out, sold) * count, ns.SellValue(state, P, r.out, 0) * count
+    local full
+    for id, n in pairs(acc.ahBuy) do
+        if n >= ns.Limit(P.maxBuy) and (not full or id < full) then full = id end
+    end
+    local buy = full and free < cost
+    if cost == math.huge then
+        if buy then return { "buy", full, P.maxBuy } end
+        return { "stock", f.lack }
+    end
+    if buy and value - free >= least then return { "buy", full, P.maxBuy } end
+    if fresh > value and fresh - math.min(cost, free) >= least then
+        if sold >= ns.Limit(P.maxSell) then return { "sell", P.maxSell } end
+        return { "market", ns.MarketTake(state, P, r.out) }
+    end
+    if value - cost >= 1 then return { "gain", value - cost } end
+    return { "nogain" }
+end
+
 -- A profit run without levelling: one recipe, crafted while a craft still gains something. What
 -- is already made sells lower (the market takes maxSell at the auction) and own stock runs out,
 -- so the gain falls craft by craft. `known`: the recipes that may make its intermediates; a
--- recipe not learned yet costs its price once.
-local function earnWith(state, P, known, rid)
+-- recipe not learned yet costs its price once. `stopBy` of the run says what ended it.
+-- `want`: that many crafts, the player's own number: minGain, maxBuy and EARN_MAX do not end it,
+-- only what cannot be made does; `low` and `loss` count its crafts under minGain and at a loss.
+local function earnWith(state, P, known, rid, want)
     local st = ns.Stock(state, P)
-    local ids = { rid }
     local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, earn = true, cdUsed = {}, tools = {},
                   reached = state.skill, target = state.skill }
     local Q = {}
     for k, v in pairs(P) do Q[k] = v end
-    Q.ahBought = acc.ahBuy
+    -- without a limit of the auction buys there is nothing to count
+    if not want then Q.ahBought = acc.ahBuy end
     P = Q
     local bySeg = {}
-    while acc.crafts < ns.EARN_MAX do
+    local least = math.max(1, P.minGain or 0)
+    while rid and not (want and acc.crafts >= want) do
         ns.Tick()
-        local best
-        for _, rid in ipairs(ids) do
-            local r = state.recipes[rid]
-            local cost = reagentCost(state, P, st, known, rid)
-            if (acc.cdUsed[rid] or 0) >= ns.CdLeft(state, r) then cost = math.huge end
-            -- the tool it needs is got once, with the first craft (the run's spend); none to get, no run
-            if not toolsToGet(state, P, st, known, acc, r) then cost = math.huge end
-            if cost < math.huge then
-                local value = ns.SellValue(state, P, r.out, acc.made[r.out] or 0) * (r.count or 1)
-                local gain = value - cost
-                if gain >= math.max(1, P.minGain or 0) and (not best or gain > best.gain) then best = { rid = rid, gain = gain, value = value, how = select(2, ns.SellValue(state, P, r.out, acc.made[r.out] or 0)) } end
-            end
+        local r = state.recipes[rid]
+        local f = { cd = (acc.cdUsed[rid] or 0) >= ns.CdLeft(state, r), lack = lacking(state, P, st, known, acc.made, rid),
+                    -- the tool it needs is got once, with the first craft (the run's spend); none to get, no run
+                    tool = not toolsToGet(state, P, st, known, acc, r) }
+        local cost = (f.cd or f.tool or f.lack) and math.huge or reagentCost(state, P, st, known, rid)
+        local each, how = ns.SellValue(state, P, r.out, acc.made[r.out] or 0)
+        local value = each * (r.count or 1)
+        local gain = value - cost
+        if cost == math.huge or (not want and gain < least) then
+            if acc.crafts > 0 then acc.stopBy = stopReason(state, P, st, known, acc, rid, cost, least, f) end
+            break
         end
-        if not best then break end
-        local r = state.recipes[best.rid]
+        if not want and acc.crafts >= ns.EARN_MAX then acc.stopBy = { "max", ns.EARN_MAX }; break end
+        if want and gain < 0 then acc.loss = (acc.loss or 0) + 1
+        elseif want and gain < least then acc.low = (acc.low or 0) + 1 end
+        local best = { rid = rid, gain = gain, value = value, how = how }
         -- the reasons of the run, from the stock before its first craft takes from it
         local why = not bySeg[best.rid] and ns.Why(state, P, st, known, { rid = best.rid, earn = true, cost = -best.gain, value = best.value, how = best.how }, {}, 0)
         getTools(state, P, st, known, acc, r)
-        for id, k in pairs(r.r) do take(state, P, st, known, acc, id, k) end
+        for _, id in ipairs(reagentOrder(state, known, r)) do take(state, P, st, known, acc, id, r.r[id]) end
         add(acc.made, r.out, r.count or 1)
         acc.crafts = acc.crafts + 1
         if r.cd then acc.cdUsed[best.rid] = (acc.cdUsed[best.rid] or 0) + 1; acc.cd = r.cd end
@@ -1074,14 +1152,15 @@ local function earnWith(state, P, known, rid)
         add(acc.sellVendor, id, k - kAH)
     end
     acc.net = acc.income - acc.spend - acc.own
-    if #acc.segs == 0 then acc.warn = { "WARN_EARN" } end
+    if #acc.segs == 0 then acc.warn = { "WARN_EARN" } else acc.want = want end
     return acc
 end
 
 -- `own`: only what is in the bags and the bank, plus vendor reagents; otherwise reagents from the
 -- auction and recipes that can be bought now (and crafted at this skill) count too. The run is
 -- the one recipe whose series gains the most; the window plans the next run after it.
-function ns.Earn(state, P, own, only)
+-- `count` { rid, n }: the player's own number of crafts of that recipe instead, whatever it gains.
+function ns.Earn(state, P, own, only, count)
     local Q = P
     if own then
         Q = {}
@@ -1098,14 +1177,23 @@ function ns.Earn(state, P, own, only)
     table.sort(cands, function(a, b) return tostring(a) < tostring(b) end)
     local best
     local tried = {}
-    for _, rid in ipairs(cands) do
-        local k = known
-        if not known[rid] then
-            k = {}
-            for x in pairs(known) do k[x] = true end
-            k[rid] = true
+    local function knownWith(rid)
+        if known[rid] then return known end
+        local k = {}
+        for x in pairs(known) do k[x] = true end
+        k[rid] = true
+        return k
+    end
+    if count then
+        for _, rid in ipairs(cands) do
+            if rid == count.rid then
+                local p = earnWith(state, Q, knownWith(rid), rid, count.n)
+                if #p.segs > 0 then return p end
+            end
         end
-        local p = earnWith(state, Q, k, rid)
+    end
+    for _, rid in ipairs(cands) do
+        local p = earnWith(state, Q, knownWith(rid), rid)
         if #p.segs > 0 and p.net >= 1 then
             tried[#tried + 1] = p
             if not best or p.net > best.net + 1 then best = p end
@@ -1129,14 +1217,16 @@ end
 
 -- Earn on the way: the best profit run on the recipes a levelling route crafts, nil when none of
 -- them gains. The levelling itself crafts only what the points need.
-function ns.EarnOnWay(state, P, plan)
+function ns.EarnOnWay(state, P, plan, count)
     local full = plan and (plan.full or plan)
     if not full or not full.segs then return nil end
     local only, any = {}, false
     for _, sg in ipairs(full.segs) do only[sg.rid] = true; any = true end
     if not any then return nil end
-    local p = ns.Earn(state, P, false, only)
-    if p and #p.segs > 0 and p.net >= 1 then p.onWay = true; return p end
+    -- the player's own number holds also when the levelling now goes by other recipes
+    if count then only[count.rid] = true end
+    local p = ns.Earn(state, P, false, only, count)
+    if p and #p.segs > 0 and (p.net >= 1 or p.want) then p.onWay = true; return p end
     return nil
 end
 
@@ -1398,9 +1488,11 @@ end
 
 -- Every route at once, for the tiles: { mode, plan, over, best }. Levelling routes (l1..) come
 -- from ns.Frontier, missing ones have no plan; `over`: it loses more than the budget; `best`:
--- the fastest one within the budget (the cheapest when none fits).
-function ns.Variants(state, P)
+-- the fastest one within the budget (the cheapest when none fits). `own`: the player's own number
+-- of crafts for one profit route (ns.earnCount).
+function ns.Variants(state, P, own)
     local out = {}
+    local function count(m) return own and own.mode == m and own or nil end
     -- a pinned route is the only one: its recipes, planned again from the stock as it is now
     if P.pin then
         local full = ns.Plan(state, P)
@@ -1433,9 +1525,9 @@ function ns.Variants(state, P)
         if m == "way" then
             -- without a gain on the way the entry has no plan and its tile hides
             if not state.noPrices and not state.sim then
-                out[#out + 1] = { mode = m, plan = best and ns.EarnOnWay(state, P, out[best].plan) or nil }
+                out[#out + 1] = { mode = m, plan = best and ns.EarnOnWay(state, P, out[best].plan, count(m)) or nil }
             end
-        elseif ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own") } end
+        elseif ns.EARN[m] and not state.noPrices and not state.sim then out[#out + 1] = { mode = m, plan = ns.Earn(state, P, m == "own", nil, count(m)) } end
     end
     return out
 end
@@ -1747,6 +1839,30 @@ function ns.ApplyLadder(state, plan, now)
         end
     end
     return changed
+end
+
+-- The player's own number of crafts has no limit of the auction buys, so its dear lots may only
+-- raise its own prices, never those of the other routes: its plan gets a state of its own
+-- (`plan.state`, read by ns.LegRoute) with the prices it pays.
+function ns.PriceOwnCount(state, P, own, variants, now)
+    for _, x in ipairs(variants) do
+        if x.plan and x.plan.want then
+            local s = {}
+            for k, v in pairs(state) do s[k] = v end
+            s.items = {}
+            for id, it in pairs(state.items) do s.items[id] = it end
+            for id in pairs(x.plan.ahBuy) do
+                if state.items[id] then s.items[id] = setmetatable({}, { __index = state.items[id] }) end
+            end
+            if ns.ApplyLadder(s, x.plan, now) then
+                local plan
+                if x.mode == "way" then
+                    for _, y in ipairs(variants) do if y.best then plan = ns.EarnOnWay(s, P, y.plan, own) end end
+                else plan = ns.Earn(s, P, x.mode == "own", nil, own) end
+                if plan and plan.want then plan.state = s; x.plan = plan end
+            end
+        end
+    end
 end
 
 -- What the run buys at the auction, for an Auctionator shopping list: { { id, name, n } }.
@@ -2212,6 +2328,51 @@ function ns.Part(f)
     p.done = math.max(p.done, p.lo + (p.hi - p.lo) * math.min(1, math.max(0, f)))
 end
 
+-- ---------- the player's own number of crafts ----------
+
+-- A profit route plans as many crafts as pay; the player may ask for another number at its craft
+-- stop. One at a time and for the session only: { prof, mode, rid, n }, `n` the crafts still to
+-- make (ns.OnCast counts down). A new calculation keeps it, "Automatic" and a reset drop it.
+ns.earnCount = nil
+ns.COUNT_MAX = 200
+function ns.EarnCount(state)
+    local c = ns.earnCount
+    if c and state and not state.sim and state.name == c.prof then return c end
+end
+-- Sets it for the profit route on show (`n` nil: automatic again) and plans anew.
+function ns.SetEarnCount(rid, n)
+    local v = ns.view
+    if not v.state or v.state.sim or not (v.plan and v.plan.earn) then return end
+    if n then
+        n = math.max(1, math.min(ns.COUNT_MAX, math.floor(n + 0.5)))
+        ns.earnCount = { prof = v.state.name, mode = v.mode, rid = rid, n = n }
+    else
+        local c = ns.EarnCount(v.state) -- never the number of another profession or route
+        if c and c.mode == v.mode then ns.earnCount = nil end
+    end
+    ns.Rebuild(true)
+end
+-- A craft of it was made, whatever route shows meanwhile.
+function ns.CountMade(rid)
+    local c, v = ns.earnCount, ns.view
+    if not c or c.rid ~= rid or not v.state or ns.EarnCount(v.state) ~= c then return end
+    c.n = c.n - 1
+    if c.n < 1 then ns.earnCount = nil end
+end
+-- What the calculation could really plan of it: fewer when the reagents end, none at all drops it.
+local function settleCount(out)
+    local c = ns.EarnCount(out.state)
+    if not c or out.pin then return end
+    for _, x in ipairs(out.variants or {}) do
+        if x.mode == c.mode and x.plan and x.plan.want then
+            -- a number changed while this result was calculated stays for the next one
+            if x.plan.want == c.n then c.n = math.min(c.n, x.plan.level) end
+            return
+        end
+    end
+    ns.earnCount = nil
+end
+
 -- Builds the whole view from the current state and settings without touching ns.view, so the
 -- window keeps showing the last result while a job runs. `flash`: light up what changed.
 -- `nopin`: as if the route were not pinned (the comparison with a new calculation).
@@ -2226,13 +2387,17 @@ local function build(flash, nopin)
     local out = { state = state, prefs = P, pin = pin }
     ns.progress.done = 0
     ns.Phase(0, 0.45)
-    out.variants = ns.Variants(state, P)
+    local own = not pin and ns.EarnCount(state) or nil
+    out.variants = ns.Variants(state, P, own)
     -- dearer lots: price what the routes buy by the lots they take, then plan once more
     local now = time and time() or 0
     local raised = false
-    for _, x in ipairs(out.variants) do if x.plan and ns.ApplyLadder(state, x.plan, now) then raised = true end end
+    for _, x in ipairs(out.variants) do
+        if x.plan and not x.plan.want and ns.ApplyLadder(state, x.plan, now) then raised = true end
+    end
     ns.Phase(0.45, 0.6)
-    if raised then out.variants = ns.Variants(state, P) end
+    if raised then out.variants = ns.Variants(state, P, own) end
+    if own then ns.PriceOwnCount(state, P, own, out.variants, now) end
     -- nothing left to level: show the profit route, without changing the saved choice
     local want = ns.OLD_MODES[P.mode] or P.mode
     if not P.level and not ns.EARN[want] then want = "earn" end
@@ -2283,6 +2448,7 @@ local function apply(out)
     v.made, v.marks = v.made or {}, v.marks or {}
     v.stale, v.compare = nil, nil
     if ns.nameLate then ns.nameLate = nil; ns.FixNames(v) end
+    settleCount(out)
     if v.pin then ns.PinNote(v) end
     if ns.SaveStages then ns.SaveStages(v) end
     return v
@@ -2419,7 +2585,7 @@ function ns.LegRoute(v)
     local route
     if l and v.leg > 1 then route = ns.Route(l.state, l.plan)
     else
-        route = ns.Route(v.state, v.plan)
+        route = ns.Route(v.plan and v.plan.state or v.state, v.plan)
         -- the first run buys for the whole way at once (`ahead`), at the place the player stands at;
         -- elsewhere each run shows only its own purchases. A simulated run shows only its own.
         if ahead then route = ns.BuyAhead(route, v.legs, { ah = ns.atAH and true, vendor = ns.atVendor and true }) end
@@ -2489,7 +2655,7 @@ end
 function ns.ResetPrefs()
     -- in the simulation only its own copy goes back to the defaults; the target is its condition
     if ns.sim then ns.sim.prefs = { target = ns.sim.to, level = true }
-    else ns.db.prefs = {} end
+    else ns.db.prefs, ns.earnCount = {}, nil end
     if ns.RefreshBar then ns.RefreshBar() end
     ns.Rebuild(true)
 end

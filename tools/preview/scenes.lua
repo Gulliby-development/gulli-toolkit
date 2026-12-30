@@ -896,6 +896,32 @@ S.craftprofit = { default = {
     end,
 } }
 
+-- A profit run's craft stop: why it ends there (`limit` a setting to end it early) and, with
+-- `count`, the player's own number of crafts.
+local function cpEarn(prefs, count, cloth)
+    local spec = {}
+    for k, v in pairs(S.craftprofit.default.spec) do spec[k] = v end
+    spec.items = {}
+    for id, it in pairs(S.craftprofit.default.spec.items) do
+        spec.items[id] = {}
+        for k, v in pairs(it) do spec.items[id][k] = v end
+    end
+    spec.items[1].bags = cloth or 120
+    spec.items[6].ah = 9000 -- a craft that gains
+    return { spec = spec, before = S.craftprofit.default.before, open = function(ns, W)
+        for k, v in pairs(prefs) do ns.db.prefs[k] = v end
+        S.craftprofit.default.open(ns, W)
+        ns.ChooseMode("earn")
+        local function stop() for i, s in ipairs(ns.view.route) do if s.title == "STOP_EARN" then ns.Select(i); return s end end end
+        local s = stop()
+        if count and s then ns.SetEarnCount(s.segs[1].rid, count); stop() end
+    end }
+end
+S.craftprofit.earnbuy = cpEarn({ maxBuy = 40, maxSell = 100 })
+S.craftprofit.earnsell = cpEarn({ maxSell = 5 })
+S.craftprofit.earngain = cpEarn({ minGain = 4500 })
+S.craftprofit.earnown = cpEarn({ maxSell = 5 }, 60)
+
 -- The craft bar: a batch of bolts on the screen. `made` crafts of `of` are done, each takes `len`
 -- seconds; `how` ends it ("stop" cut, "done" all made).
 local function cpBar(made, of, len, how)
