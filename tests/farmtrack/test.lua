@@ -1326,4 +1326,150 @@ test("Shift+click on an item reaches the box through the client's own link call"
     eq(hooked, true)
 end)
 
+-- The ledger (Ledger.lua). Letters: { sender, subject, money, cod, returned, invoice = { kind, item, bid, deposit, cut, count } }.
+local DAY = 86400
+local function Letters(list)
+    W.hooks = {}
+    hooksecurefunc = function(a, b, c)
+        if type(a) == "table" then W.hooks[b] = c else W.hooks[a] = b end
+    end
+    GetInboxHeaderInfo = function(i)
+        local m = list[i]
+        return "icon", "paper", m.sender, m.subject, m.money or 0, m.cod or 0, 20, 1, false, m.returned or false
+    end
+    GetInboxInvoiceInfo = function(i)
+        local v = list[i].invoice
+        if v then return v[1], v[2], "Buyer", v[3], v[3], v[4], v[5], 0, 0, 0, v[6] end
+    end
+    TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail, TakeTaxiNode, BuyTrainerService =
+        function() end, function() end, function() end, function() end, function() end, function() end
+    C_AuctionHouse = { PostItem = function() end, PlaceBid = function() end }
+    AUCTION_SOLD_MAIL_SUBJECT, AUCTION_OUTBID_MAIL_SUBJECT = "Auction successful: %s", "Outbid on %s"
+    GetSendMailPrice = function() return 30 end
+    GetSendMailMoney = function() return list.sending or 0 end
+end
+local function NoLetters()
+    hooksecurefunc = function() end
+    GetInboxHeaderInfo, GetInboxInvoiceInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = nil, nil, nil, nil, nil
+    SendMail, TakeTaxiNode, BuyTrainerService, C_AuctionHouse, GetSendMailPrice, GetSendMailMoney = nil, nil, nil, nil, nil, nil
+end
+-- what a view holds for a reason
+local function sum(rows, key) for _, r in ipairs(rows) do if r.key == key then return r.copper end end return 0 end
+local function settle() W.now = W.now + 4; W.RunTimers() end
+
+test("the ledger knows why gold came and went", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local list = {
+        { sender = "Auction House", subject = "Auction successful: Wool", money = 9600, invoice = { "seller", "", 10000, 100, 500, 20 } },
+        { sender = "Friend", subject = "hi", money = 70 },
+        { sender = "Auction House", subject = "Outbid on Wool", money = 11 },
+        { sender = "Seller", subject = "cod", cod = 40 },
+    }
+    Letters(list)
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Fire("CHAT_MSG_MONEY", "You loot 5 Silver"); W.Money(500); settle()
+    W.Fire("QUEST_TURNED_IN", 5, 100, 1200); W.Money(1200); settle()
+    W.Fire("MERCHANT_SHOW"); W.Money(300); W.Money(-80); settle(); W.Fire("MERCHANT_CLOSED"); settle()
+    W.hooks.TakeTaxiNode(3); W.now = W.now + 5; W.Money(-55); settle()
+    W.Fire("TRAINER_SHOW"); W.Money(-900); W.Fire("TRAINER_CLOSED"); settle()
+    W.Fire("AUCTION_HOUSE_SHOW"); W.hooks.PlaceBid(); W.Money(-2000); settle()
+    W.hooks.PostItem({}); W.Money(-25); settle(); W.Fire("AUCTION_HOUSE_CLOSED"); settle()
+    W.Fire("MAIL_SHOW")
+    -- letters taken faster than the purse tells: two at once
+    W.hooks.TakeInboxMoney(1); W.hooks.TakeInboxMoney(2); W.Money(9670)
+    W.hooks.AutoLootMailItem(3); W.Money(11)
+    W.hooks.TakeInboxItem(4); W.Money(-40)
+    W.hooks.SendMail("Friend"); W.Money(-30)
+    settle(); W.Fire("MAIL_CLOSED")
+    local v = ns.GoldView("today", true)
+    eq(sum(v.inRows, "loot"), 500); eq(sum(v.inRows, "quest"), 1200); eq(sum(v.inRows, "vendor"), 300)
+    eq(sum(v.inRows, "ah"), 9600); eq(sum(v.inRows, "mail"), 70); eq(sum(v.inRows, "other"), 11, "a bid that came back")
+    eq(sum(v.outRows, "vendor"), 80); eq(sum(v.outRows, "flight"), 55); eq(sum(v.outRows, "trainer"), 900)
+    eq(sum(v.outRows, "ah"), 2000); eq(sum(v.outRows, "fees"), 55); eq(sum(v.outRows, "other"), 40)
+    eq(v.net, W.money - 100000, "everything the purse did is in it")
+    eq(ns.GoldView("session").net, v.net, "the session has the same")
+    local rows, all = ns.Sales({ period = "month" })
+    eq(#rows, 1); eq(rows[1].name, "Wool", "the item from the subject"); eq(rows[1].n, 20)
+    eq(rows[1].total, 9500, "net of the cut"); eq(rows[1].each, 475); eq(all.cut, 500); eq(all.lots, 1)
+    NoLetters()
+end)
+
+test("a repair is told from a purchase at the same vendor", function()
+    Fake({ money = 100000, now = 30 * DAY })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.repair = 700
+    W.Fire("MERCHANT_SHOW")
+    W.repair = 0; W.Money(-700); W.Fire("UPDATE_INVENTORY_DURABILITY")
+    W.Money(-90)
+    settle()
+    local v = ns.GoldView("today")
+    eq(sum(v.outRows, "repair"), 700); eq(sum(v.outRows, "vendor"), 90)
+end)
+
+test("gold between own characters is neither earned nor spent", function()
+    local days = { [os.date("%Y%m%d", 30 * DAY)] = { i = { loot = 7 } } }
+    Fake({ money = 100000, now = 30 * DAY, db = { gold = { ["Player-1-0002"] = { name = "Alt Rainy", days = days } } } })
+    local list = { { sender = "Alt Rainy", subject = "", money = 5000 }, { sender = "Somebody", subject = "back", money = 60, returned = true }, sending = 1000 }
+    Letters(list)
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.hooks.SendMail("Alt"); W.Money(-1030)
+    W.hooks.TakeInboxMoney(1); W.Money(5000)
+    W.hooks.TakeInboxMoney(2); W.Money(60)
+    settle()
+    local v = ns.GoldView("today", true)
+    eq(v.income, 0); eq(v.spent, 30, "the postage"); eq(v.own, 1000, "only the sender's side")
+    eq(ns.GoldView("today", false).income, 7, "every character")
+    NoLetters()
+end)
+
+test("the ledger by day: old days go, a reset keeps it, a pause by hand stops only the session's", function()
+    local days = {}
+    for i = 1, 100 do days[os.date("%Y%m%d", (400 - i) * DAY)] = { i = { loot = 1 }, o = "broken" } end
+    Fake({ money = 0, now = 400 * DAY, db = { gold = { ["Player-1-0001"] = { days = days }, bad = 5, worse = { days = 3 } },
+        sold = { 5, { name = "X" }, { t = 400 * DAY, name = "Ore", n = 0, price = 5 }, { t = 400 * DAY, name = "Ore", n = 2, price = 50, cut = "x", who = "Player-1-0001" } } } })
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Pause("manual")
+    W.Fire("CHAT_MSG_MONEY", ""); W.Money(9); settle()
+    eq(ns.GoldView("today").income, 9); eq(ns.GoldView("session").income, 0)
+    eq(ns.GoldView("week").income, 9 + 6)
+    local n = 0
+    for _ in pairs(ns.db.gold["Player-1-0001"].days) do n = n + 1 end
+    eq(n, ns.GOLD_KEEP)
+    local chart = ns.GoldDays(true)
+    eq(#chart, ns.GOLD_CHART); eq(chart[#chart].income, 9); eq(chart[1].income, 1)
+    local rows = ns.Sales({ period = "today" })
+    eq(#rows, 1); eq(rows[1].each, 25)
+    ns.Reset()
+    eq(ns.GoldView("today").income, 9, "a reset is for the settings")
+    local saved = ns.ClearGold()
+    eq(ns.GoldView("today").income, 0); eq(#ns.Sales({}), 0)
+    ns.RestoreGold(saved)
+    eq(ns.GoldView("today").income, 9)
+end)
+
+test("what waits is booked at logout, and hidden values are left alone", function()
+    Fake({ money = 100, now = 30 * DAY })
+    local list = { { sender = "S", subject = "S", money = "S" } }
+    Letters(list)
+    issecretvalue = function(v) return v == "S" end
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.hooks.TakeInboxMoney(1)
+    W.Fire("QUEST_TURNED_IN", 5, 100, "S")
+    W.Money(44)
+    W.Fire("PLAYER_LOGOUT")
+    eq(ns.GoldView("today").income, 44)
+    local cdb, db = GulliFarmTrackCharDB, GulliFarmTrackDB
+    issecretvalue = nil
+    NoLetters()
+    Fake({ money = 144, now = 30 * DAY + 60, db = db, cdb = cdb })
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    eq(ns.GoldView("session").income, 44, "a reload keeps the session's book")
+end)
+
 W.finish()

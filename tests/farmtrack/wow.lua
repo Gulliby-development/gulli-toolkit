@@ -40,7 +40,8 @@ function W.Base(spec)
     UnitFactionGroup = function() return spec.faction or "Alliance" end
     GetRealmName = function() return "Realm" end
     InCombatLockdown = function() return W.combat end
-    time = function() return W.now end
+    time = function(t) if t then return os.time(t) end return W.now end
+    date = os.date
     GetTime = function() return W.now end
     SlashCmdList = {}
     CreateFrame = function()
@@ -241,7 +242,7 @@ function W.Money(n)
 end
 
 function Load()
-    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Ledger.lua", "Skin.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)

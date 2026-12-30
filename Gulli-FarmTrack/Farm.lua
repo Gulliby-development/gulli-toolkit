@@ -592,6 +592,7 @@ local function readRepairCost()
 end
 
 local function addRepair(amount)
+    ns.GoldRepair(amount)
     local s = ns.s
     if not s or s.paused == "manual" then return end
     s.repair = num(s.repair) + amount

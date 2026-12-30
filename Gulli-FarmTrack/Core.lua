@@ -917,9 +917,12 @@ function ns.SetPref(key, value)
 end
 
 -- Back to the defaults: the settings and the panel's place; the targets and the session stay.
+-- What a reset keeps: the numbers by place, the ledger, the sales, the mobs, the routes and the
+-- realm noted for the character key are data, not settings.
+ns.DATA = { "life", "gold", "sold", "saleIds", "mobs", "routes", "realm" }
 function ns.Reset()
-    -- the numbers by place and the realm noted for the character key are data, not settings
-    local keep = { life = ns.db.life, realm = ns.db.realm }
+    local keep = {}
+    for _, k in ipairs(ns.DATA) do keep[k] = ns.db[k] end
     for k in pairs(ns.db) do ns.db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
     for k, v in pairs(keep) do ns.db[k] = v end
@@ -1025,7 +1028,7 @@ end
 
 local function mendSaves(db, cdb)
     if type(db.vendorItems) ~= "table" then db.vendorItems = nil end
-    if type(db.life) ~= "table" then db.life = nil end
+    ns.Skin.SavedTables(db, "life", "gold", "sold", "saleIds", "mobs", "routes")
     local p = db.point
     if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
         and number(p[3]) and number(p[4])) then db.point = nil end
@@ -1052,6 +1055,7 @@ local function mendSaves(db, cdb)
     if type(s) ~= "table" or not number(s.t) then cdb.s = nil return end
     s.items, s.made, s.used = counts(s.items), counts(s.made), counts(s.used)
     if type(s.reached) ~= "table" then s.reached = {} end
+    if type(s.gold) ~= "table" then s.gold = nil end
     for _, k in ipairs({ "money", "active" }) do if not number(s[k]) then s[k] = 0 end end
     if not number(s.lastActive) then s.lastActive = s.t end
     for _, k in ipairs({ "sold", "spent", "repair", "consumable", "seen" }) do if not number(s[k]) then s[k] = nil end end
@@ -1066,6 +1070,8 @@ local function mendSaves(db, cdb)
     r.items = counts(r.items)
     for _, k in ipairs({ "elapsed", "resumedAt", "leftAt", "il" }) do if not number(r[k]) then r[k] = nil end end
 end
+
+local GOLD = { QUEST_TURNED_IN = true, CHAT_MSG_MONEY = true, TRAINER_SHOW = true, TRAINER_CLOSED = true }
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
@@ -1085,6 +1091,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
                          "LOOT_READY", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "PLAYER_UPDATE_RESTING",
                          "UPDATE_INVENTORY_DURABILITY", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
         for e in pairs(BUSY) do events[#events + 1] = e end
+        for _, e in ipairs(ns.GOLD_EVENTS) do events[#events + 1] = e end
         for _, e in ipairs(events) do self:RegisterEvent(e) end
         -- bag changes come through the skin, after its one reading of the bags
         ns.Skin.OnBags("FarmTrack", function()
@@ -1101,7 +1108,12 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
                 if _G[fn] then hooksecurefunc(fn, ns.MailTake) end
             end
         end
+        ns.GoldHooks()
         ns.Resume()
+        return
+    end
+    if GOLD[event] then
+        ns.GoldEvent(event, a1, a2, ...)
         return
     end
     if CAST[event] then
@@ -1123,8 +1135,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     if event == "PLAYER_ENTERING_WORLD" then
         -- a1: a real login; a2: a /reload. Only leaving the game ends the session.
         if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.Mark() end
+        ns.GoldLook(true)
         ns.LookAround()
     elseif event == "PLAYER_LOGOUT" then
+        ns.GoldSettle(true)
         ns.s.seen = time()
         ns.Snapshot()
         ns.RunLogout(time())
@@ -1141,6 +1155,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
     elseif event == "CURSOR_CHANGED" then
         ns.OnBags()
     elseif event == "PLAYER_MONEY" then
+        ns.GoldLook()
         ns.OnMoney()
     elseif BUSY[event] then
         ns.SetBusy(BUSY[event][1], BUSY[event][2])
