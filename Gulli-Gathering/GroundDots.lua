@@ -673,10 +673,10 @@ end
 -- line in WAY.color from the player's spot on it to the place, from points at whole multiples of WAY.step yards
 -- counted from the way's start, so it lies still on the ground while the player walks along (the part behind the
 -- player is left out); it breaks where the ground is not known exactly. A way is looked for anew when the player
--- strays WAY.leave yards from it.
+-- strays WAY.leave yards from it, and the old one stays until the new one is found, up to WAY.lost yards off.
 -- line: yards wide, pixels at least and at most
-local WAY = { near = 15, leave = 12, step = 2, maxLines = 400, samples = {}, keep = {},
-	color = { 0.45, 0.85, 1 }, lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {} }
+local WAY = { near = 15, leave = 12, lost = 40, step = 2, maxLines = 400, samples = {}, keep = {},
+	color = K.AIM, lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {} }
 linesUsed = 0
 function WAY.lineAt(i)
 	local l = WAY.lines[i]
@@ -769,7 +769,7 @@ drawPath = function(instance, px, py, pz)
 		local away, leg, share = math.huge, 1, 0
 		if points then away, leg, share = Path.Nearest(points, px, py) end
 		Path.Want(instance, key, px, py, pz, tx, ty, tz, away > WAY.leave)
-		if points and away <= WAY.leave then
+		if points and away <= WAY.lost then
 			local along = 0
 			for i = 1, leg - 1 do
 				along = along + sqrt((points[i + 1][1] - points[i][1]) ^ 2 + (points[i + 1][2] - points[i][2]) ^ 2)

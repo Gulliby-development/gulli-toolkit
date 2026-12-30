@@ -364,6 +364,87 @@ local function follow(spec)
     return ns, route, best
 end
 
+test("a node left out of the loop shows nowhere, and comes back", function()
+    local ns, route = follow()
+    local node
+    for _, p in ipairs(ns.Loop().next.places) do node = node or p.node end
+    local map, east, north = ns.Here()
+    local function count()
+        ns.PinsChanged(); ns.PaintMinimap(); ns.Kit.NearStale(); ns.Kit.ReadNear(GetTime())
+        local n = 0
+        for i = 1, ns.Kit.nearCount do if ns.Kit.near[i].node == node then n = n + 1 end end
+        local _, mini = ns.MapMarks()
+        return n, mini.stops + mini.dots
+    end
+    local ground, marks = count()
+    ok(ground > 0 and marks > 0, "there at first")
+    ns.LoopNode(node, false)
+    eq(ns.LeftOut(node, map), true, "left out"); eq(ns.LeftOut(node, map + 1), false, "only on the loop's map")
+    local g2, m2 = count()
+    eq(g2, 0, "no ring on the ground"); ok(m2 < marks, "fewer rings at the minimap")
+    ns.LoopNode(node, true)
+    eq(count(), ground, "back")
+end)
+
+test("the blue way back to a loop does not blink at the edge of it", function()
+    local ns = follow()
+    local run = ns.Loop()
+    local function way(off) run.off = off; return ns.Kit.WayTo() ~= nil end
+    eq(way(35), false, "near the loop: none"); eq(way(41), true, "strayed off: back to it")
+    eq(way(38), true, "stays"); eq(way(41), true, "stays"); eq(way(25), true, "until near the loop")
+    eq(way(19), false, "back on it"); eq(way(35), false, "none again before the far limit")
+end)
+
+test("the place the player is led to is blue", function()
+    local ns, route = follow()
+    for at = 0, 400, 8 do stand(ns, route, at); ns.LoopStep() end
+    ns.PinsChanged(); ns.PaintMinimap()
+    local aim, others = ns.Kit.AIM, 0
+    local e = { place = ns.Loop().next.place, node = ns.Loop().next.place.node }
+    eq(ns.Kit.ColorOf(e), aim, "its ring on the ground")
+    ok(ns.Kit.ColorOf({ place = {}, node = e.node }) ~= aim, "no other one")
+    local _, mini = ns.MapMarks()
+    for i = 1, mini.stops do
+        local m = mini.stop[i]
+        if m.aim:IsShown() then
+            others = others + 1
+            local r, g, b = m.aim:GetVertexColor()
+            ok(r == aim[1] and g == aim[2] and b == aim[3], "blue at the minimap")
+        end
+    end
+    ok(others <= 1, "one at most")
+end)
+
+test("a loop without its water herb drops the ways made only for it, and stays on its own track", function()
+    Fake({ herb = 120 })
+    local ns = Enter()
+    local R, kelp = ns.Routes, nil
+    for i, n in ipairs(ns.NODES) do if n[1] == "stranglekelp" then kelp = i end end
+    local all = ns.LoopRoute({ map = 1421, which = "herb", loop = 1, off = {} })
+    local cut = ns.LoopRoute({ map = 1421, which = "herb", loop = 1, off = { [kelp] = true } })
+    eq(all.len, R.Get(1421, "herb", 1).len, "whole with everything on")
+    ok(cut.len < all.len - 500, "shorter: " .. cut.len .. " of " .. all.len)
+    for _, p in ipairs(cut.path) do
+        local _, off = R.Locate(all, p[1], p[2])
+        ok(off < 1, "a point of the loop")
+    end
+    -- every other place stays in reach
+    local keep = function(p) return p.node ~= kelp and ns.Shows(p.node) end
+    local left = {}
+    for _, s in ipairs(R.Stops(cut, ns.LOOP_REACH, keep)) do left[s.place] = true end
+    local lost = 0
+    for _, s in ipairs(R.Stops(all, ns.LOOP_REACH, keep)) do if not left[s.place] then lost = lost + 1 end end
+    ok(lost == 0, "places lost: " .. lost)
+    -- switched while it is followed: the player's spot is found on the new loop
+    W.map, W.world = 1421, all.continent
+    stand(ns, all, 100)
+    ok(ns.StartLoop(1421, "herb", 1), "started")
+    ns.LoopNode(kelp, false)
+    eq(ns.Loop().route.len, cut.len, "the shorter one"); ok(ns.Loop().along <= cut.len and ns.Loop().next, "leads on")
+    ns.LoopNode(kelp, true)
+    eq(ns.Loop().route.len, all.len, "and back")
+end)
+
 test("a lap: every stop comes once and falls behind", function()
     local ns, route = follow()
     ok(ns.Following(), "follows")

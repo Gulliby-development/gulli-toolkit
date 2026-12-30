@@ -28,11 +28,33 @@ local function claim()
     GulliHUD.guide = { owner = "Gathering", stop = function() ns.StopLoop() end }
 end
 
+-- The loop of l = { map, which, loop, off }: without the ways that only lead to the nodes left out (off). Cutting it
+-- takes a while and a skill point asks again, so the last one is kept until other nodes count.
+local cut, cutBy
+function ns.LoopRoute(l)
+    local route = R.Get(l.map, l.which, l.loop)
+    if not (route and l.off and next(l.off)) then return route end
+    local counts = {}
+    for node in pairs(route.nodes) do if ns.Shows(node) and not l.off[node] then counts[#counts + 1] = node end end
+    table.sort(counts)
+    local key = l.map .. l.which .. l.loop .. ":" .. #R.Places(l.map) .. ":" .. table.concat(counts, ",")
+    if cutBy ~= key then
+        cut, cutBy = R.Trim(route, REACH, function(p) return ns.Shows(p.node) and not l.off[p.node] end), key
+    end
+    return cut
+end
+-- Did the player leave this node out of the loop followed on this map: then none of its places shows there.
+function ns.LeftOut(node, map)
+    local l = ns.Following() and ns.cdb.loop
+    return l and l.map == map and l.off[node] == true or false
+end
+
 -- The places along a loop. Finding where each lies on it takes a while, so it is done once a loop and kept.
-local kept, keptBy = nil, nil
+local kept, keptBy, keptPath = nil, nil, nil
 function ns.AllStops(route)
     local key = route.map .. route.which .. route.loop .. ":" .. #R.Places(route.map)
-    if keptBy ~= key then kept, keptBy = R.Stops(route, REACH), key end
+    -- (R.Get makes the path anew each time, so a trimmed one is told by its length)
+    if keptBy ~= key or keptPath ~= route.len then kept, keptBy, keptPath = R.Stops(route, REACH), key, route.len end
     return kept
 end
 
@@ -251,7 +273,7 @@ end
 
 local function begin()
     local l = ns.cdb.loop
-    local route = l and R.Get(l.map, l.which, l.loop)
+    local route = l and ns.LoopRoute(l)
     if not route then ns.cdb.loop = nil; return false end
     claim()
     run = { route = route, stops = ns.LoopStops(route, l), seen = {}, laps = 0 }
@@ -264,7 +286,7 @@ end
 -- it to stop at.
 function ns.StartLoop(map, which, index, off)
     if ns.paused or not ns.cdb then return false end
-    local route = R.Get(map, which, index)
+    local route = ns.LoopRoute({ map = map, which = which, loop = index, off = off })
     if not route or #ns.LoopStops(route, { off = off or {}, skip = {} }) == 0 then return false end
     unpin()
     ns.cdb.loop = { map = map, which = which, loop = index, dir = 1, off = off or {}, skip = {} }
@@ -337,6 +359,14 @@ function ns.LoopChanged()
     -- the stops passed on this lap stay passed: a stop anew is known by the place it began with
     local seen = {}
     for s in pairs(run.seen) do seen[s.places[1]] = true end
+    local route = ns.LoopRoute(ns.cdb.loop)
+    if route and route.len ~= run.route.len then
+        run.route = route
+        if run.along then
+            run.along = run.east and R.Locate(route, run.east, run.north) or run.along % route.len
+            run.anchor, run.walked = run.along, 0
+        end
+    end
     run.stops, run.seen, run.close = ns.LoopStops(run.route, ns.cdb.loop), {}, nil
     for _, s in ipairs(run.stops) do if seen[s.places[1]] then run.seen[s] = true end end
     if run.along then pickNext() end

@@ -78,7 +78,7 @@ function ns.StopMark(parent, kind)
         self.tex:SetVertexColor(1, 1, 1, state == "passed" and 0.55 or 1)
         self.ring:SetVertexColor(c[1], c[2], c[3], 1)
         self.glow:SetShown(state == "next")
-        self.glow:SetVertexColor(1, 1, 1, 0.9)
+        self.glow:SetVertexColor(ns.Kit.AIM[1], ns.Kit.AIM[2], ns.Kit.AIM[3], 0.9)
         local art = state ~= "passed" and ns.BAND_ART[band] or nil
         self.badge:SetShown(art ~= nil)
         self.mark:SetShown(art ~= nil)
@@ -125,7 +125,7 @@ local function dot(d, size, color, alpha)
 end
 
 -- At the minimap a mark is only a ring: the game draws its yellow dot for what stands there now, and that dot must
--- show inside. A stop of the loop is a bigger ring with the mark of what it gives; the next one has a gold ring round it.
+-- show inside. A stop of the loop is a bigger ring with the mark of what it gives; the next one has a blue ring round it.
 local function ringPool(layer)
     return pooled(function()
         local d = layer:CreateTexture(nil, "BORDER", nil, 1)
@@ -152,11 +152,11 @@ local function stopRing(layer)
     m.halo = m:CreateTexture(nil, "BACKGROUND", nil, 7)
     m.halo:SetTexture(HALO)
     m.halo:SetPoint("CENTER")
-    m.ring, m.gold = m:CreateTexture(nil, "BORDER", nil, 2), m:CreateTexture(nil, "BORDER", nil, 1)
+    m.ring, m.aim = m:CreateTexture(nil, "BORDER", nil, 2), m:CreateTexture(nil, "BORDER", nil, 1)
     m.ring:SetTexture(SPOT)
-    m.gold:SetTexture(SPOT)
+    m.aim:SetTexture(SPOT)
     m.ring:SetPoint("CENTER")
-    m.gold:SetPoint("CENTER")
+    m.aim:SetPoint("CENTER")
     m.badge = S.Circle(m, 9, BLACK, "OVERLAY", 1)
     m.badge:SetPoint("CENTER", m, "BOTTOMRIGHT", -2, 2)
     m.mark = m:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -168,8 +168,8 @@ local function stopRing(layer)
         local c = state == "passed" and PASSED or ns.BandColor(band)
         self:SetSize(size, size)
         ring(self.ring, size, c, state == "passed" and 0.6 or 1)
-        ring(self.gold, size + 7, S.GOLD, 1)
-        self.gold:SetShown(state == "next")
+        ring(self.aim, size + 7, ns.Kit.AIM, 1)
+        self.aim:SetShown(state == "next")
         local art = state ~= "passed" and ns.BAND_ART[band] or nil
         self.badge:SetShown(art ~= nil)
         self.mark:SetShown(art ~= nil)
@@ -215,7 +215,7 @@ local function loopOf(map)
     if following then return ns.Loop().route, ns.Loop().stops, true end
     local key = l.map .. l.which .. l.loop
     if shown.key ~= key or shown.off ~= l.off then
-        local route = R.Get(l.map, l.which, l.loop)
+        local route = ns.LoopRoute(l)
         shown = { key = key, off = l.off, route = route, stops = route and ns.LoopStops(route, l) or {} }
     end
     return shown.route, shown.stops, false
@@ -588,8 +588,10 @@ function ns.PaintMap()
     wm.stops.rest(n)
     n = 0
     local lit = 0
+    -- the nodes left out of the loop that shows
+    local off = (ns.ShownLoop(id) or {}).off or {}
     for _, p in ipairs(R.Places(id)) do
-        if onLoop[p] ~= "icon" and ns.Shows(p.node) and ns.MapKind(ns.NODES[p.node][2]) then
+        if onLoop[p] ~= "icon" and not off[p.node] and ns.Shows(p.node) and ns.MapKind(ns.NODES[p.node][2]) then
             n = n + 1
             local d, x, y = wm.dots(n), p.x * w, p.y * h
             local live = ns.Grows(p)
@@ -731,7 +733,8 @@ local function gather(map, east, north, view, half)
         end
     end
     for _, p in ipairs(R.Places(map)) do
-        if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node) then
+        if not onLoop[p] and (p.east - east) ^ 2 + (p.north - north) ^ 2 < reach * reach and ns.Shows(p.node)
+            and not ns.LeftOut(p.node, map) then
             local band, live = ns.Band(p.node), ns.Grows(p)
             local taken = not live and ns.JustTaken(p, now) and true or false
             if not joined(out, p, band, taken, near, live) then

@@ -14,6 +14,9 @@ K.SEE = 190          -- yards: as far as the game shows a node at the minimap
 K.PATH_RANGE = 190   -- yards: as far as the blue way to a place goes
 K.RINGS_MAX = 24     -- places at once, the nearest first
 
+-- The blue of the place the player is led to: its ring on the ground and at the minimap, and the way to it.
+K.AIM = { 0.45, 0.85, 1 }
+
 -- The key of the floor signals tested on this version of the game: a new client tests them again.
 function K.Version()
     if not K.version then K.version = tostring((select(4, GetBuildInfo()))) .. "." .. tostring((select(2, GetBuildInfo()))) end
@@ -88,7 +91,8 @@ function K.ReadNear(now)
             local p = places[i]
             local dx, dy = p.east - east, p.north - north
             local d = dx * dx + dy * dy
-            if d <= K.SEE * K.SEE and ns.Shows(p.node) and (ns.Grows(p) or not ns.JustTaken(p, t)) then
+            if d <= K.SEE * K.SEE and ns.Shows(p.node) and not ns.LeftOut(p.node, map)
+                and (ns.Grows(p) or not ns.JustTaken(p, t)) then
                 n = n + 1
                 local e = list[n]
                 if not e then e = {} list[n] = e end
@@ -108,15 +112,17 @@ end
 
 -- Where the blue way leads: with no loop to the nearest place where something stands right now, else to the nearest
 -- known one, and it stays with the one chosen until another is nearer by a good stretch, so the line does not jump;
--- with a loop only back to it, once the player strayed off. East, north and a key of the target, or nil.
-local OFF_LOOP, STAY = 40, 25
-local chosen
+-- with a loop only back to it, once the player strayed OFF_LOOP yards off, and until they are BACK_ON near it again (one
+-- limit for both made the line blink for a player who rides along it). East, north and a key of the target, or nil.
+local OFF_LOOP, BACK_ON, STAY = 40, 20, 25
+local chosen, strayed
 function K.WayTo()
     local run = ns.Loop and ns.Loop()
     if run then
         chosen = nil
         local p = run.next and run.next.place
-        if not (p and (run.off or 0) > OFF_LOOP) then return nil end
+        strayed = (run.off or 0) > (strayed == run and BACK_ON or OFF_LOOP) and run or nil
+        if not (p and strayed) then return nil end
         return p.east, p.north, "stop:" .. ns.PlaceKey(p)
     end
     local grows = K.nearGrows
@@ -130,8 +136,12 @@ function K.WayTo()
     return best.east, best.north, best.key
 end
 
--- The colour of a place's ring and light: what it gives the skill.
-function K.ColorOf(e) return ns.BandColor and ns.BandColor(ns.Band(e.node)) end
+-- The colour of a place's ring and light: blue for the one the player is led to, else what it gives the skill.
+function K.ColorOf(e)
+    local run = ns.Loop and ns.Loop()
+    if run and run.next and run.next.place == e.place or not run and e.key == chosen then return K.AIM end
+    return ns.BandColor and ns.BandColor(ns.Band(e.node))
+end
 
 -- What a node there brings on average with all its loot, short, or nil without prices.
 function K.PriceText(e)
