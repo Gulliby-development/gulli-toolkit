@@ -242,7 +242,7 @@ function W.Money(n)
 end
 
 function Load()
-    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Ledger.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Ledger.lua", "Runs.lua", "Mobs.lua", "Routes.lua", "Skin.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)

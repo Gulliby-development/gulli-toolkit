@@ -888,7 +888,8 @@ end
 
 ns.DEFAULTS = { panel = false, sales = true, mail = false, alert = true, vendorOnly = false, alpha = 100, scale = 100,
                 autoPause = true, deductRepairs = true, deductConsumables = false, slow = true, disenchant = true,
-                drop = true, dropGold = 20, compact = false, runLine = true, limitLine = true }
+                drop = true, dropGold = 20, compact = false, runLine = true, limitLine = true,
+                runCard = false, ways = true }
 ns.DROP_GOLD = { 10, 20, 50, 100 } -- the amounts a valuable drop can tell from
 -- Settings of an older version, dropped on load (the panel always shows the worth now).
 local GONE = { "value", "locked" }
@@ -907,11 +908,14 @@ ns.OPT_ICON = {
     compact = "Interface\\Icons\\INV_Misc_Note_01",
     runLine = "Interface\\Icons\\Spell_Nature_TimeStop",
     limitLine = "Interface\\Icons\\INV_Misc_Key_03",
+    runCard = "Interface\\Icons\\INV_Misc_Trophy_Argent",
+    ways = "Interface\\Icons\\INV_Misc_Map_01",
 }
 
 function ns.SetPref(key, value)
     ns.db[key] = value
     if ns.Dirty then ns.Dirty() end
+    if key == "ways" and not value and ns.s then ns.EndWay() end
     if key == "autoPause" and ns.s and ns.CheckIdle then ns.CheckIdle() end
     if ns.Refresh then ns.Refresh() end
 end
@@ -1026,6 +1030,29 @@ local function counts(t) -- item id -> count
     return t
 end
 
+-- The runs of a place's log that can be read.
+local function runLog(log)
+    local list = {}
+    for _, e in ipairs(type(log) == "table" and log or {}) do
+        if type(e) == "table" and number(e.sec) and number(e.copper) then list[#list + 1] = e end
+    end
+    return list
+end
+
+-- The way being recorded: points are numbers, or a pair of false where it broke.
+local function goodWay(w)
+    if type(w) ~= "table" or type(w.key) ~= "string" or type(w.pts) ~= "table" or type(w.drops) ~= "table"
+        or not number(w.map) or #w.pts % 2 ~= 0 then return nil end
+    for i = 1, #w.pts, 2 do
+        local x, y = w.pts[i], w.pts[i + 1]
+        if not (number(x) and number(y) or x == false and y == false) then return nil end
+    end
+    for _, d in ipairs(w.drops) do
+        if not (type(d) == "table" and number(d[1]) and number(d[2]) and number(d[4]) and (number(d[3]) or d[3] == "gold")) then return nil end
+    end
+    return w
+end
+
 local function mendSaves(db, cdb)
     if type(db.vendorItems) ~= "table" then db.vendorItems = nil end
     ns.Skin.SavedTables(db, "life", "gold", "sold", "saleIds", "mobs", "routes")
@@ -1040,6 +1067,12 @@ local function mendSaves(db, cdb)
                     if type(sample) == "table" and number(sample.at) then list[#list + 1] = sample end
                 end
                 z.samples = list
+            end
+            if type(z) == "table" and z.by ~= nil then
+                if type(z.by) ~= "table" then z.by = nil end
+                for k, b in pairs(z.by or {}) do
+                    if type(b) ~= "table" then z.by[k] = nil else b.log = runLog(b.log) end
+                end
             end
         end
     end
@@ -1065,6 +1098,7 @@ local function mendSaves(db, cdb)
     for id, l in pairs(s.lots or {}) do
         if not (type(l) == "table" and number(l.n) and number(l.copper)) then s.lots[id] = nil end
     end
+    s.way = goodWay(s.way)
     local r = s.run
     if type(r) ~= "table" or r.key == nil then s.run = nil return end
     r.items = counts(r.items)
@@ -1121,6 +1155,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         return
     end
     if event == "LOOT_READY" or event == "LOOT_CLOSED" then ns.OnLoot(event == "LOOT_READY") end
+    if event == "LOOT_READY" then ns.MobLoot() end
     if event == "LOOT_READY" or event == "PLAYER_ENTERING_WORLD" then
         ns.AtBank(false)
         -- Looting or a loading screen: no vendor, mailbox, bank or trade window is in use,

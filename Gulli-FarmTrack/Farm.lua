@@ -168,6 +168,7 @@ function ns.Continue(t)
     s.lastActive = t
     local r = s.run
     if r and not r.leftAt and not r.resumedAt then r.resumedAt = t end
+    ns.LookOn()
     ns.Dirty()
 end
 
@@ -273,7 +274,9 @@ function ns.CheckZone(t)
         s.zone = zk
     end
     if zk then sessionZone(s, zk, name, inst) end
+    ns.WayZone()
     ns.CheckRun(t, zk, name, inst)
+    ns.LookOn()
     ns.Dirty()
 end
 
@@ -348,7 +351,8 @@ end
 function ns.CommitSession(t)
     local s = ns.s
     if not s then return end
-    ns.FinishRun(t)
+    ns.FinishRun(t, true)
+    ns.EndWay()
     local lt = life(true)
     if not lt then return end
     local enchanter = ns.CanDisenchant()
@@ -437,8 +441,8 @@ local function startRun(s, zk, name, t, entry)
 end
 
 -- Ends the run: a run with loot of RUN_MIN seconds or more joins its place's runs. true when
--- it counted.
-function ns.FinishRun(t)
+-- it counted. `quiet`: the session ends with it, so no card tells the result.
+function ns.FinishRun(t, quiet)
     local s = ns.s
     local run = s and s.run
     if type(run) ~= "table" then return false end
@@ -457,6 +461,7 @@ function ns.FinishRun(t)
     lz.runs = num(lz.runs) + 1
     lz.runSec = num(lz.runSec) + duration
     addMeasuredRun(lz, duration, copper, confirmed, at)
+    local result = ns.KeepRun(lz, run, duration, copper, confirmed, at) -- before the best is taken over
     local prevBest = tonumber(lz.best)
     lz.last = duration
     if not prevBest or duration < prevBest then
@@ -464,6 +469,7 @@ function ns.FinishRun(t)
     end
     if type(s.done) ~= "table" then s.done = {} end
     s.done[run.key] = num(s.done[run.key]) + 1
+    if not quiet and ns.db.runCard and ns.OnResult then ns.OnResult(result) end
     return true
 end
 
@@ -537,7 +543,7 @@ function ns.RunState(t)
     local elapsed = math.max(0, num(run.elapsed) + live)
     local lt = life(false)
     local lz = lt and lt.zones[run.key]
-    local pb = type(lz) == "table" and tonumber(lz.best) or nil
+    local pb, group = ns.KindBest(lz, run)
     local pace, delta = "first", nil
     if pb then
         delta = elapsed - pb
@@ -546,7 +552,7 @@ function ns.RunState(t)
     local copper = runWorth(run)
     return { key = run.key, name = run.name, n = num(type(s.done) == "table" and s.done[run.key]) + 1,
              elapsed = elapsed, pb = pb, delta = delta, pace = pace, copper = copper,
-             paused = run.resumedAt == nil }
+             group = group, paused = run.resumedAt == nil }
 end
 
 -- Gains and costs -------------------------------------------------------------------------------
@@ -578,6 +584,10 @@ function ns.OnGain(id, n, _, sale)
         if z then z.items[id] = (z.items[id] or 0) + n end
         if r then r.items[id] = (r.items[id] or 0) + n end
         ns.CheckDrop(id, n)
+    end
+    if not sale then
+        ns.MobGain(id, n)
+        if not next(ns.busy) then ns.WayGain(id, n) end -- a letter or an auction was not found here
     end
     ns.Dirty()
 end
@@ -813,6 +823,7 @@ local function mergeZone(zones, zk, z, add)
     o.measuredSec = o.measuredSec + num(z.measuredSec)
     local best = tonumber(z.best)
     if best and (not o.best or best < o.best) then o.best, o.bestAt = best, tonumber(z.bestAt) end
+    ns.MergeKinds(o, z)
     for _, sample in ipairs(type(z.samples) == "table" and z.samples or {}) do
         if type(sample) == "table" then o.samples[#o.samples + 1] = sample end
     end
@@ -882,6 +893,7 @@ function ns.Places(opts, t)
             end
             table.sort(z.samples, function(a, b) return num(a.at) > num(b.at) end)
             for i = #z.samples, ns.SAMPLE + 1, -1 do z.samples[i] = nil end
+            ns.FinishKinds(z)
             local row = ns.Typical(z.samples)
             if row and row.typical then z.typical, z.typicalSafe, z.typicalSec = row.typical, row.confirmed, row.sec end
             zoneList[#zoneList + 1] = z

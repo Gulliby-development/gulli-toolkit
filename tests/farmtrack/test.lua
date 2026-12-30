@@ -1472,4 +1472,239 @@ test("what waits is booked at logout, and hidden values are left alone", functio
     eq(ns.GoldView("session").income, 44, "a reload keeps the session's book")
 end)
 
+-- Runs, mobs and ways -----------------------------------------------------------------------------
+
+local ZF2 = { name = "Zul'Farrak", id = 209, kind = "party" }
+local tick, auras, group, spot, loot -- what the game shows while Live() is on
+
+-- The game's answers the looks need; Dark() takes them away again.
+local function Live()
+    tick, auras, group, spot, loot = nil, {}, false, nil, nil
+    local After = C_Timer.After
+    C_Timer = { After = After, NewTimer = C_Timer.NewTimer,
+                NewTicker = function(_, fn) local t = {}; t.Cancel = function() if tick == t then tick = nil end end; t.fn = fn; tick = t; return t end }
+    IsInGroup = function() return group end
+    C_UnitAuras = { GetBuffDataByIndex = function(_, i) return auras[i] end }
+    C_Map = { GetBestMapForUnit = function() return 81 end,
+              GetMapInfo = function(id) if id == 81 then return { mapType = 5, parentMapID = 80 } end return { mapType = 3, parentMapID = 12 } end,
+              GetPlayerMapPosition = function(map) eq(map, 80, "the zone's own map"); return spot and { x = spot[1], y = spot[2] } end }
+    GetNumLootItems = function() return loot and #loot or 0 end
+    GetLootSlotType = function(i) return loot[i].gold and 2 or 1 end
+    GetLootSlotLink = function(i) return loot[i].id and ("|Hitem:%d:|h[x]|h"):format(loot[i].id) end
+    GetLootSourceInfo = function(i) return unpack(loot[i].from) end
+    IsFishingLoot = function() return loot.fishing end
+end
+local function Dark()
+    IsInGroup, C_UnitAuras, C_Map, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSourceInfo, IsFishingLoot, issecretvalue =
+        nil, nil, nil, nil, nil, nil, nil, nil, nil
+end
+-- Time goes by with the looks going.
+local function Pass(sec)
+    local to = W.now + sec
+    while W.now < to do
+        W.now = math.min(to, W.now + 3)
+        if tick then tick.fn(tick) end
+    end
+end
+local function place(ns) return ns.Places({ filter = "inst" }).zones[1] end
+local function Run(ns, sec, copper)
+    W.Enter(ZF2)
+    Pass(sec / 2); W.Money(copper); Pass(sec / 2)
+    W.Enter(nil, "Tanaris")
+end
+
+test("runs alone and in a group are kept apart, and a run is set beside the usual one", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local told = {}
+    ns.OnResult = function(r) told[#told + 1] = r end
+    Run(ns, 600, 1000)
+    eq(#told, 0, "no card unless it is switched on")
+    ns.SetPref("runCard", true)
+    Run(ns, 660, 1200); Run(ns, 630, 1100)
+    eq(#told, 2); eq(told[2].usual, nil, "two runs before it say nothing yet"); eq(told[2].runs, 3)
+    Run(ns, 480, 1100)
+    local r = told[3]
+    eq(r.group, false); eq(r.record, true); eq(r.usual.sec, 630); near(r.dSec, (480 - 630) / 630); eq(r.dCopper, 0); eq(r.dHour > 0, true)
+    group = true
+    Run(ns, 300, 9000); Run(ns, 300, 9000); Run(ns, 300, 9000)
+    eq(told[4].group, true); eq(told[4].runs, 1)
+    local z = place(ns)
+    eq(z.kinds.s.runs, 4); eq(z.kinds.g.runs, 3); eq(z.kinds.s.best, 480); eq(z.kinds.g.best, 300)
+    eq(z.kinds.g.usual.sec, 300)
+    eq(ns.BetterKind(z.kinds), "g")
+    W.Enter(ZF2); Pass(120); W.Money(5)
+    ns.CommitSession(W.now)
+    eq(#told, 6, "a run the end of the session cuts has no card")
+    Dark()
+end)
+
+test("do buffs help: by the time they were on, a hidden list says nothing", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local function food() auras = { { spellId = 5005, duration = 1800, expirationTime = W.now + 1800 },
+                                    { spellId = 5006, duration = 20, expirationTime = W.now + 20 } } end
+    for _ = 1, 3 do food(); Run(ns, 600, 1000) end
+    auras = {}
+    for _ = 1, 3 do Run(ns, 900, 1000) end
+    issecretvalue = function(v) return v == "S" end
+    auras = { { spellId = "S" } }
+    Run(ns, 60, 1000)
+    local log = place(ns).kinds.s.log
+    eq(#log, 7); eq(log[1].b, nil, "hidden all the way")
+    local list, wait = ns.BuffEffect(log)
+    eq(#list, 1, "the short one is no help of a run"); eq(list[1].id, 5005); eq(list[1].with, 600); eq(list[1].without, 900); eq(list[1].d, -300)
+    eq(wait, 0)
+    Dark()
+end)
+
+test("a buff that ran out early in the run was not on", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    auras = { { spellId = 5005, duration = 1800, expirationTime = W.now + 100 } }
+    W.Enter(ZF2); Pass(60); W.Money(500)
+    Pass(39); auras = {}; Pass(501)
+    W.Enter(nil, "Tanaris")
+    eq(place(ns).kinds.s.log[1].b, "")
+    Dark()
+end)
+
+test("nothing ticks without a run or a way", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    eq(tick, nil)
+    W.Enter(ZF2); eq(tick ~= nil, true)
+    W.Enter(nil, "Tanaris"); Pass(6)
+    eq(tick, nil, "the looks ended with the run")
+    ns.db.ways = false
+    W.Loot(CLOTH, 1); eq(tick, nil, "ways are off")
+    Dark()
+end)
+
+local function corpse(npc, n) return ("Creature-0-1-2-3-%d-%010d"):format(npc, n) end
+
+test("gold per mob: a corpse counts once, coins are shared, an average waits for ten", function()
+    Fake({ now = 1000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    local a, b = corpse(100, 1), corpse(200, 2)
+    loot = { { gold = true, from = { a, 30, b, 10 } }, { id = CLOTH, from = { a, 2, b, 1 } } }
+    W.Fire("LOOT_READY"); W.Fire("LOOT_READY")
+    W.Money(40); W.Loot(CLOTH, 3)
+    local rows, all = ns.Mobs({})
+    eq(#rows, 2); eq(all.corpses, 2)
+    local by = {}
+    for _, r in ipairs(rows) do by[r.npc] = r end
+    eq(by[100].coins, 30); eq(by[200].coins, 10); eq(by[100].items[CLOTH], 2); eq(by[200].items[CLOTH], 1)
+    eq(by[100].each, nil); eq(by[100].left, 9)
+    for i = 10, 18 do
+        loot = { { gold = true, from = { corpse(100, i), 10 } } }
+        W.Fire("LOOT_READY"); W.Money(10); W.now = W.now + 5
+    end
+    rows = ns.Mobs({})
+    eq(rows[1].npc, 100, "the one with an average leads"); eq(rows[1].corpses, 10)
+    eq(rows[1].each, math.floor(rows[1].total / 10 + .5))
+    eq(ns.MobDrops(rows[1])[1].share, 0.1)
+    -- what waits in the letterbox, is fished or stands in a chest is no mob's
+    loot = { fishing = true, { id = CLOTH, from = { corpse(300, 1), 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1)
+    loot = { { id = CLOTH, from = { "GameObject-0-1-2-3-55-0000000001", 1 } } }
+    W.Fire("LOOT_READY"); W.Loot(CLOTH, 1)
+    eq(#ns.Mobs({}), 2)
+    issecretvalue = function(v) return v == "S" end
+    loot = { { id = CLOTH, from = { "S", "S" } }, { gold = true, from = { corpse(400, 1), "S" } } }
+    W.Fire("LOOT_READY")
+    eq(ns.Mobs({ find = "" })[1] ~= nil, true)
+    local was = ns.ClearMobs()
+    eq(#ns.Mobs({}), 0)
+    ns.RestoreMobs(was)
+    eq(#ns.Mobs({}), 3)
+    Dark()
+end)
+
+test("a way in an open zone is kept with its finds, a short one is not", function()
+    Fake({ now = 1000, zone = "Tanaris", items = { [CLOTH] = { quality = 1, sell = 50, class = 7 } } }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }
+    W.Loot(CLOTH, 1); Pass(30)
+    W.Enter(nil, "Durotar")
+    eq(ns.db.routes, nil, "half a minute is no way")
+    W.Enter(nil, "Tanaris")
+    W.Money(500)
+    for i = 1, 40 do
+        spot = { .3 + i * .005, .4 }; Pass(12)
+        if i == 20 then W.Loot(CLOTH, 4) end
+    end
+    spot = { .9, .9 }; Pass(3) -- a flight
+    spot = { .905, .9 }; Pass(3)
+    W.Enter(nil, "Durotar")
+    eq(#ns.db.routes, 1)
+    local zones, all = ns.WayZones(true)
+    eq(zones[1].name, "Tanaris"); eq(all.n, 1); eq(zones[1].sec >= 480, true)
+    local w = ns.Ways(zones[1].zone, true)[1]
+    eq(w.ref.pts:find(";") ~= nil, true, "the flight is no line")
+    local lines, start = ns.WayLines(w.ref)
+    eq(#lines > 10, true); near(start[2], .5) -- where the first find was
+    for _, l in ipairs(lines) do eq(math.abs(l[1] - l[3]) < .1, true) end
+    local drops, best = ns.WayDrops(w.ref)
+    eq(#drops, 2); eq(best[1].id, CLOTH); eq(best[1].best, true)
+    local was = ns.RemoveWay(w.ref)
+    eq(#ns.WayZones(), 0); ns.RestoreWay(was); eq(#ns.WayZones(), 1)
+    Dark()
+end)
+
+test("a long way stays small, and a zone keeps its last ways", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    for lap = 1, 7 do
+        W.Enter(nil, "Tanaris")
+        spot = { .1, .1 }
+        for i = 1, lap == 1 and 1500 or 110 do
+            spot = { .5 + .4 * math.cos(i / 20), .5 + .4 * math.sin(i / 20) }
+            if i % 10 == 1 then W.Loot(CLOTH, 1); W.Money(5) end
+            Pass(3)
+        end
+        if lap == 1 then eq(#ns.s.way.pts <= 802, true); eq(#ns.s.way.drops <= 60, true) end
+        W.Enter(nil, "Durotar")
+    end
+    eq(#ns.db.routes, ns.WAYS_ZONE)
+    Dark()
+end)
+
+test("a way outlives a reload, and broken saves are mended", function()
+    Fake({ now = 1000, zone = "Tanaris" }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    W.Enter(nil, "Tanaris")
+    spot = { .5, .5 }; W.Loot(CLOTH, 2); W.Money(5); Pass(200)
+    local db, cdb = GulliFarmTrackDB, GulliFarmTrackCharDB
+    Fake({ now = W.now, db = db, cdb = cdb, zone = "Tanaris", bags = { [CLOTH] = 2 } }); Live()
+    ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", false, true)
+    W.Enter(nil, "Tanaris")
+    spot = { .52, .5 }; W.Loot(CLOTH, 1); Pass(200)
+    ns.SetPref("ways", false)
+    eq(#ns.db.routes, 1, "the switch ends the way"); eq(ns.db.routes[1].sec >= 390, true)
+    local key = ns.CharKey()
+    for _, bad in ipairs({ 5, "x", { 1, "y", { pts = 3 } }, { [key] = 7 }, { [key] = { [5] = "x", x = 1, [6] = { c = "a", i = 3, k = 2 }, [7] = { c = 1, n = 5, w = {}, i = { x = 1, [CLOTH] = "q" } } } } }) do
+        Fake({ now = 1000, db = { ways = true, routes = bad, mobs = bad, life = { [key] = { zones = { ["inst:209"] = { by = bad, runs = 1 }, ["world:X"] = { by = { s = { runs = 2, log = { 1, "x", { sec = "a" } } }, g = 4 } } } } } },
+               cdb = { s = { way = bad, run = { key = "inst:209", look = bad, resumedAt = 1 }, items = {}, money = 0 } } }); Live()
+        ns = Load()
+        W.Fire("PLAYER_ENTERING_WORLD", false, true)
+        W.Enter(ZF2); Pass(60); W.Money(50); W.Enter(nil, "Tanaris")
+        spot = { .5, .5 }; loot = { { id = CLOTH, from = { corpse(6, 1), 1 } } }
+        W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); Pass(9)
+        ns.Mobs({}); ns.WayZones(); ns.Ways("world:Tanaris")
+        for _, z in ipairs(ns.Places({}).zones or {}) do ns.BuffEffect(z.kinds and z.kinds.s and z.kinds.s.log) end
+    end
+    Dark()
+end)
+
 W.finish()
