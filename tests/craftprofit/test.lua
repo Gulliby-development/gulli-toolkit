@@ -810,6 +810,23 @@ test("every price addon is read: auxForever, Naowh Forever, TSM, Hammerprice; a 
     NaowhForever, Hammerprice = nil, nil
 end)
 
+test("Auctioneer and Forever Profiteer are read too", function()
+    local n = game({ auctionator = false })
+    local today = 90
+    AucAdvanced = { GetModule = function(name) if name == "Simple" then return { GetPrice = function(link) eq(link, "item:1"); return 1, 2, 3, 4, today, 120 end } end end }
+    eq(n.AuctionPrice(1), 90, "the lowest of today")
+    today = 0
+    eq(n.AuctionPrice(1), 120, "else the average of the days before")
+    AucAdvanced = { GetModule = function() error("off") end }
+    eq(n.HasPrices(), false, "Auctioneer without its Simple module gives nothing")
+    AucAdvanced = nil
+    ForeverProfiteer = { Market = { Current = function(id) if id == 1 then return 75, 12, 2 * 86400 end end } }
+    local p, age = n.AuctionPrice(1)
+    eq(p, 75); eq(age, 2); eq(n.AuctionPrice(2), nil)
+    eq(table.concat(n.PriceAddons(), ","), "Forever Profiteer")
+    ForeverProfiteer = nil
+end)
+
 test("Gulli's own scans are a price source, the first one, once they hold a price", function()
     local n = game({ auctionator = false })
     local ready = false

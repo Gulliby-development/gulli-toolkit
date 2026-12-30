@@ -75,7 +75,7 @@ Atlas Treasury works on its own. With the Gulli Toolkit hub it also shows in `/g
 <details>
 <summary><b>Why do I see no prices?</b></summary>
 
-Atlas Treasury takes prices from a price addon: Auctionator, auxForever, Naowh Forever, TradeSkillMaster, Hammerprice or Gulli Vendor Flip. Without one it shows no prices at all. When the sum starts with "from", one of the reagents has no price yet, so the real cost is higher.
+Atlas Treasury takes prices from a price addon: Auctionator, auxForever, Naowh Forever, TradeSkillMaster, Hammerprice, Auctioneer, Forever Profiteer or Gulli Vendor Flip. Without one it shows no prices at all. When the sum starts with "from", one of the reagents has no price yet, so the real cost is higher.
 </details>
 
 <details>

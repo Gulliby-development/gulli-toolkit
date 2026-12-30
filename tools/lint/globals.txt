@@ -331,6 +331,8 @@ GroupLootContainer
 GuildInviteFrame
 GuildRoster
 Hammerprice
+AucAdvanced
+ForeverProfiteer
 HandleModifiedItemClick
 HasNewMail
 HasResurrectRequest

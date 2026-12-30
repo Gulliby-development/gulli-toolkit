@@ -12,7 +12,7 @@
 ## Author: Gulliby
 ## Version: 1.21.0
 ## IconTexture: Interface\AddOns\Gulli-FarmTrack\icon
-## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice
+## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice, Auc-Advanced, ForeverProfiteer
 ## X-Gulli-Module: FarmTrack
 ## SavedVariables: GulliFarmTrackDB
 ## SavedVariablesPerCharacter: GulliFarmTrackCharDB

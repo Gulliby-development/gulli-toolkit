@@ -214,7 +214,7 @@ function Fake(spec)
     GulliHUD = nil
     -- a price addon only when the test asks for one: spec.prices (item -> copper) through
     -- Auctionator's public call, spec.sell (item -> what a vendor pays) through the item info
-    Auctionator, GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice = nil, nil, nil, nil, nil, nil
+    Auctionator, GulliAuction, AuxForeverAPI, NaowhForever, TSM_API, Hammerprice, AucAdvanced, ForeverProfiteer = nil, nil, nil, nil, nil, nil, nil, nil
     W.prices, W.sell, W.levels = spec.prices, spec.sell or {}, spec.levels or {}
     if spec.prices then
         Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id)
