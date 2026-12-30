@@ -271,5 +271,26 @@ test("every module with tooltip lines has its place in the block", function()
     assert(not next(missing), "not in S.TIP_ORDER: " .. sorted(missing))
 end)
 
+test("the side of a PvP item: Atlas Treasury and My BiS List", function()
+    local P, items = module("treasury").Data.pvp, module("mybislist").Data.item
+    local side = {}
+    local function add(id, s)
+        if id and id ~= 0 then side[id] = (side[id] and side[id] ~= s) and "AH" or s end
+    end
+    for _, s in ipairs(P.sets) do
+        for _, piece in ipairs(s[5]) do add(piece[2], s[1]); add(piece[3], s[1]) end
+    end
+    for _, w in ipairs(P.weapons) do add(w[1], w[2]) end
+    for _, r in ipairs(P.rewards) do add(r[3], r[2]) end
+    local seen = 0
+    for id, s in pairs(side) do
+        if items[id] and s ~= "AH" then
+            seen = seen + 1
+            assert(items[id][6] == s, "item " .. id .. " is " .. s .. " in Atlas Treasury, " .. tostring(items[id][6]) .. " here")
+        end
+    end
+    assert(seen > 100, "only " .. seen .. " items compared")
+end)
+
 realPrint(("shared: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
