@@ -41,6 +41,7 @@ ns.DEFAULTS = {
     groundLoop = true, groundRings = true, groundPath = true, groundPrice = true,
     live = false,                        -- look which places have something standing now (Live.lua moves the minimap)
     near = true,                         -- light up the herb or vein in front of the player, with its key (Near.lua)
+    ping = false,                        -- a blue flash and a sound when one of what is gathered comes into reach (Ping.lua)
     circle = true,                       -- directions round the feet where the ground cannot be drawn (Circle.lua)
     swap = false, swapEvery = 5,         -- Find Herbs and Find Minerals in turn
     tellTrack = true, tellTrainer = true,
@@ -620,6 +621,7 @@ function ns.SetPref(key, value)
     if key:sub(1, 6) == "ground" and ns.GroundApply then ns.GroundApply() end
     if key == "live" and ns.LiveApply then ns.LiveApply() end
     if key == "near" and ns.NearApply then ns.NearApply() end
+    if (key == "ping" or key == "near") and ns.PingApply then ns.PingApply() end
     if key == "circle" and ns.CircleApply then ns.CircleApply() end
     if key == "swap" or key == "swapEvery" then ns.ApplySwap() end
     if key:sub(1, 4) == "farm" and ns.FarmChanged then ns.FarmChanged(key) end
@@ -646,6 +648,7 @@ function ns.Reset()
     if ns.GroundApply then ns.GroundApply() end
     if ns.LiveApply then ns.LiveApply() end
     if ns.NearApply then ns.NearApply() end
+    if ns.PingApply then ns.PingApply() end
     if ns.CircleApply then ns.CircleApply() end
     ns.Changed(true)
 end
@@ -744,6 +747,7 @@ function ns.Pause(on)
     if on and ns.GroundApply then ns.GroundApply() end
     if on and ns.LiveApply then ns.LiveApply() end
     if on and ns.NearApply then ns.NearApply() end
+    if on and ns.PingApply then ns.PingApply() end
     if on and ns.CircleApply then ns.CircleApply() end
     if not on and ns.db then
         ns.ForgetSkills()
@@ -800,6 +804,7 @@ function ns.Enter()
         ns.NoteRide()
         if ns.LiveApply then ns.LiveApply() end
         if ns.NearApply then ns.NearApply() end
+        if ns.PingApply then ns.PingApply() end
         if ns.CircleApply then ns.CircleApply() end
         ns.CheckTrainer()
     end)
@@ -820,6 +825,7 @@ local function later()
         -- a profession learned or dropped
         if ns.GroundApply then ns.GroundApply() end
         if ns.NearApply then ns.NearApply() end
+        if ns.PingApply then ns.PingApply() end
         if ns.CircleApply then ns.CircleApply() end
     end)
 end
@@ -853,6 +859,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         if event == "PLAYER_ENTERING_WORLD" then
             if ns.LiveMap then ns.LiveMap.Leftover() end
             if ns.NearApply then ns.NearApply() end
+            if ns.PingApply then ns.PingApply() end
         end
         return
     end
@@ -909,7 +916,7 @@ ns.OPT_ICON = {
     groundPath = "Interface\\Icons\\Ability_Rogue_Sprint", groundPrice = "Interface\\Icons\\INV_Misc_Coin_02",
     groundData = "Interface\\Icons\\INV_Misc_Map_01", circle = "Interface\\Icons\\INV_Misc_Spyglass_02",
     live = "Interface\\Icons\\INV_Misc_Eye_01", liveState = "Interface\\Icons\\INV_Misc_Eye_01",
-    near = "Interface\\Icons\\Spell_Holy_HolyBolt",
+    near = "Interface\\Icons\\Spell_Holy_HolyBolt", ping = "Interface\\Icons\\INV_Misc_Bell_01",
     farmKey = "Interface\\Icons\\INV_Misc_Key_04", farmMount = "Interface\\Icons\\Ability_Mount_RidingHorse",
     farmSize = "Interface\\Icons\\INV_Misc_Map_01", farmAlpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
     farmShape = "Interface\\Icons\\INV_Misc_Gem_Pearl_04", farmCombat = "Interface\\Icons\\Ability_DualWield",

@@ -506,6 +506,12 @@ local function smoothed(key, sx, sy, now)
 	return at.x, at.y
 end
 
+-- Where a place lies on the screen right now, or nil while its ring is not drawn.
+function Dots.At(place)
+	local at = ringAt[ns.PlaceKey(place)]
+	if at and GetTime() - at.t < 0.1 then return at.x, at.y end
+end
+
 -- Each place near the player gets a ring on the ground at its spot and a column of light standing on it, in the
 -- colour of what it gives the skill; with the camera set (setCamera) and the player's ground at pz.
 local function drawRings(instance, px, py, pz, yaw, pitch)
@@ -517,7 +523,8 @@ local function drawRings(instance, px, py, pz, yaw, pitch)
 		local e = entries[index]
 		local x, y = -e.east, e.north
 		local d = sqrt((x - px) ^ 2 + (y - py) ^ 2)
-		if d >= RING_NEAR then
+		-- (the place under the blue mark of Ping.lua is worked out also right beside the player)
+		if d >= RING_NEAR or K.lit == e.place then
 			local key = e.key
 			local z = ringZ[key]
 			if not z or z.x ~= x or z.y ~= y then
@@ -540,7 +547,7 @@ local function drawRings(instance, px, py, pz, yaw, pitch)
 				t:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
 				local c = K.ColorOf(e) or RING_COLOR
 				t:SetVertexColor(c[1], c[2], c[3])
-				local alpha = min(1, (d - RING_NEAR) / RING_FADE)
+				local alpha = min(1, max(0, (d - RING_NEAR) / RING_FADE))
 				t:SetAlpha(alpha)
 				t:Show()
 				local h = halo(ringsUsed)

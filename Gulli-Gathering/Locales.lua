@@ -216,6 +216,8 @@ T.en = {
     LIVE_PLACE = "Waits: no position here",
     OPT_NEAR = "Light on the target",
     TIP_NEAR = "The herb or vein in front of you gets sparks, and beside it the key that gathers it. For this the addon changes the game's settings for interacting and gives yours back when it is off.",
+    OPT_PING = "Sound for what you gather",
+    TIP_PING = "A blue flash and a sound when a herb or vein you gather now comes within 15 yards. Each one rings once, and what you left out of the loop stays quiet. Works together with Light on the target.",
     OPT_CIRCLE = "Directions in caves",
     TIP_CIRCLE = "Where nothing can be drawn on the ground, a thin circle round your feet points to the nearest places.",
 }
@@ -427,6 +429,8 @@ T.de = {
     LIVE_PLACE = "Wartet: hier keine Position",
     OPT_NEAR = "Licht am Ziel",
     TIP_NEAR = "Das Kraut oder die Ader vor dir bekommt Funken und daneben die Taste zum Sammeln. Dafür ändert das Addon die Interaktions-Einstellungen des Spiels und gibt dir deine zurück, wenn es aus ist.",
+    OPT_PING = "Ton für deine Beute",
+    TIP_PING = "Ein blauer Blitz und ein Ton, sobald ein Kraut oder eine Ader, die du gerade sammelst, näher als 15 Meter ist. Jede klingt nur einmal, und was du aus der Runde genommen hast, bleibt still. Braucht Licht am Ziel.",
     OPT_CIRCLE = "Richtung in Höhlen",
     TIP_CIRCLE = "Wo auf dem Boden nichts gezeichnet werden kann, zeigt ein dünner Kreis um deine Füße zu den nächsten Orten.",
 }
@@ -638,6 +642,8 @@ T.es = {
     LIVE_PLACE = "Espera: aquí no hay posición",
     OPT_NEAR = "Luz en el objetivo",
     TIP_NEAR = "La hierba o veta que tienes delante recibe destellos y, al lado, la tecla que la recoge. Para eso el addon cambia los ajustes de interacción del juego y te devuelve los tuyos al desactivarlo.",
+    OPT_PING = "Sonido para lo que recoges",
+    TIP_PING = "Un destello azul y un sonido cuando una hierba o veta que recoges ahora está a menos de 15 m. Cada una suena una vez, y lo que quitaste de la ruta queda en silencio. Funciona junto con Luz en el objetivo.",
     OPT_CIRCLE = "Dirección en cuevas",
     TIP_CIRCLE = "Donde no se puede dibujar en el suelo, un círculo fino alrededor de tus pies señala los lugares más cercanos.",
 }
@@ -849,6 +855,8 @@ T.fr = {
     LIVE_PLACE = "Attend : pas de position ici",
     OPT_NEAR = "Lumière sur la cible",
     TIP_NEAR = "L'herbe ou le filon devant vous reçoit des étincelles et, à côté, la touche qui le récolte. Pour cela, l'addon change les réglages d'interaction du jeu et vous rend les vôtres quand c'est désactivé.",
+    OPT_PING = "Son pour votre récolte",
+    TIP_PING = "Un éclair bleu et un son quand une herbe ou un filon que vous récoltez passe à moins de 15 m. Chacun sonne une seule fois, et ce que vous avez retiré du circuit reste muet. Fonctionne avec Lumière sur la cible.",
     OPT_CIRCLE = "Direction en grotte",
     TIP_CIRCLE = "Là où rien ne peut être dessiné au sol, un cercle fin autour de vos pieds montre les lieux les plus proches.",
 }
@@ -1060,6 +1068,8 @@ T.pl = {
     LIVE_PLACE = "Czeka: brak pozycji tutaj",
     OPT_NEAR = "Światło na celu",
     TIP_NEAR = "Zioło lub żyła przed tobą dostaje iskry, a obok klawisz, który je zbiera. W tym celu addon zmienia ustawienia interakcji gry i oddaje twoje po wyłączeniu.",
+    OPT_PING = "Dźwięk przy zbiorach",
+    TIP_PING = "Niebieski błysk i dźwięk, gdy zioło lub żyła, którą teraz zbierasz, jest bliżej niż 15 m. Każda dzwoni raz, a to, co wyłączysz z trasy, milczy. Działa razem ze Światłem na celu.",
     OPT_CIRCLE = "Kierunek w jaskiniach",
     TIP_CIRCLE = "Tam, gdzie nie da się rysować na ziemi, cienki okrąg wokół stóp wskazuje najbliższe miejsca.",
 }
@@ -1271,6 +1281,8 @@ T.pt = {
     LIVE_PLACE = "Espera: sem posição aqui",
     OPT_NEAR = "Luz no alvo",
     TIP_NEAR = "A erva ou o veio à sua frente ganha faíscas e, ao lado, a tecla que coleta. Para isso o addon muda as opções de interação do jogo e devolve as suas quando é desligado.",
+    OPT_PING = "Som para o que você coleta",
+    TIP_PING = "Um clarão azul e um som quando uma erva ou veio que você coleta agora está a menos de 15 m. Cada um toca uma vez, e o que você tirou da rota fica em silêncio. Funciona junto com Luz no alvo.",
     OPT_CIRCLE = "Direção em cavernas",
     TIP_CIRCLE = "Onde nada pode ser desenhado no chão, um círculo fino em volta dos seus pés aponta para os lugares mais próximos.",
 }
@@ -1482,6 +1494,8 @@ T.ru = {
     LIVE_PLACE = "Ждёт: здесь нет координат",
     OPT_NEAR = "Свет на цели",
     TIP_NEAR = "Трава или жила перед вами искрится, а рядом видна клавиша сбора. Для этого аддон меняет настройки взаимодействия игры и возвращает ваши, когда выключен.",
+    OPT_PING = "Звук рядом с добычей",
+    TIP_PING = "Голубая вспышка и звук, когда трава или жила, которую вы сейчас собираете, ближе 15 м. Каждая звучит один раз, а убранное из круга молчит. Работает вместе со «Светом на цели».",
     OPT_CIRCLE = "Направление в пещерах",
     TIP_CIRCLE = "Там, где на земле рисовать нельзя, тонкий круг у ног показывает ближайшие места.",
 }
@@ -1693,6 +1707,8 @@ T.zh = {
     LIVE_PLACE = "等待：这里没有坐标",
     OPT_NEAR = "目标上的光",
     TIP_NEAR = "你面前的草药或矿脉会闪光，旁边显示采集按键。为此插件会更改游戏的互动设置，关闭时会恢复你的设置。",
+    OPT_PING = "采集物提示音",
+    TIP_PING = "你正在采集的草药或矿脉进入15码内时，会有蓝色闪光和提示音。每个只响一次，你从路线中去掉的不会提示。需要开启“目标上的光”。",
     OPT_CIRCLE = "洞穴中的方向",
     TIP_CIRCLE = "无法在地面绘制的地方，脚边的细圆圈会指向最近的地点。",
 }

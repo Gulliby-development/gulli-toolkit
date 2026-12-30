@@ -903,7 +903,7 @@ local function buildSettings(p, h)
         { L.SET_FIND, {
             row("swap"),
             values("swapEvery", { 3, 5, 8, 10, 15, 20, 30 }, fmt(L.SECONDS), { when = function() return ns.db.swap end }),
-            row("near"), row("live"),
+            row("near"), row("ping", { when = function() return ns.db.near end }), row("live"),
             { L.OPT_LIVESTATE, L.TIP_LIVESTATE, control = p.live, icon = ns.OPT_ICON.liveState, wide = true },
         } },
         { L.SET_TELL, { row("tellTrack"), row("tellSkin"), row("tellTrainer") } },

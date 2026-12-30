@@ -461,6 +461,75 @@ test("a lap: every stop comes once and falls behind", function()
     eq(ns.Loop().laps, 1, "one lap, after " .. last .. " of " .. all)
 end)
 
+-- The player at a spot off the loop.
+local function at(east, north) W.east, W.north = east, north end
+local function yardsTo(p) return math.sqrt((p.east - W.east) ^ 2 + (p.north - W.north) ^ 2) end
+
+test("near the next stop its nearest place is led to, and it is done once the player stood there and left", function()
+    local ns, route = follow()
+    -- a stop ahead with two places well apart
+    local run, stop, far = ns.Loop(), nil, nil
+    for _ = 1, #run.stops do
+        local s = run.next
+        for _, p in ipairs(s.places) do
+            if math.sqrt((p.east - s.main.east) ^ 2 + (p.north - s.main.north) ^ 2) > 40 then stop, far = s, p end
+        end
+        if stop then break end
+        ns.PassStop()
+    end
+    ok(stop, "a wide stop")
+    at(far.east + 10, far.north); ns.LoopStep()
+    eq(run.next, stop, "still it")
+    local nearest = math.huge
+    for _, p in ipairs(stop.places) do nearest = math.min(nearest, yardsTo(p)) end
+    ok(run.next.place ~= stop.main and yardsTo(run.next.place) <= nearest + 15, "a place beside the player, not the one worth most")
+    far = run.next.place
+    at(far.east + 10, far.north); ns.LoopStep()
+    local pin = ns.Pinned()
+    if pin then eq(pin[2], far.x, "the waypoint too") end
+    -- a yard here and there changes nothing
+    for i = 1, 10 do at(far.east + 10 + i % 2, far.north); ns.LoopStep(); eq(run.next.place, far, "stays") end
+    at(far.east + 3, far.north); ns.LoopStep(); eq(run.next, stop, "there: still it")
+    at(far.east + 25, far.north); ns.LoopStep()
+    ok(run.next ~= stop and run.seen[stop], "looked at and left: the next one")
+    eq(stop.place, stop.main, "the map shows it by its best place again")
+end)
+
+test("a stop right beside the player that comes later on the loop is taken first", function()
+    local ns, route = follow()
+    local run = ns.Loop()
+    -- one that comes much later, met while the next one is far
+    local late
+    for _, s in ipairs(run.stops) do
+        local d = (s.along - run.along) * ns.cdb.loop.dir % route.len
+        if d > route.len * 0.4 and d < route.len * 0.7 and s ~= run.next then late = s break end
+    end
+    ok(late, "a late stop")
+    local before = run.next
+    at(late.main.east + 12, late.main.north); ns.LoopStep()
+    local near = run.next
+    ok(near ~= before and yardsTo(near.place) <= 40, "the one beside the player: " .. math.floor(yardsTo(near.place)))
+    for i = 1, 20 do at(late.main.east + 12 + i % 3, late.main.north); ns.LoopStep(); eq(run.next, near, "no jumping about") end
+    local seen = 0
+    for _ in pairs(run.seen) do seen = seen + 1 end
+    ok(seen <= 3, "the ones before it are not lost: " .. seen)
+end)
+
+test("a gathered node beside the loop's stops leads on, and a lap changes its target only a few times", function()
+    local ns, route = follow()
+    local run, turns, last, away = ns.Loop(), 0, nil, 0
+    for d = 0, route.len, 3 do
+        stand(ns, route, d); ns.LoopStep()
+        if run.next ~= last then turns, last = turns + 1, run.next end
+        -- never led off while an open one lies much nearer
+        for _, s in ipairs(run.stops) do
+            if not run.seen[s] and s ~= run.next and yardsTo(s.place) < 40 and yardsTo(run.next.place) > 100 then away = away + 1 end
+        end
+    end
+    ok(turns <= #run.stops * 1.5 + 2, "targets: " .. turns .. " for " .. #run.stops .. " stops")
+    eq(away, 0, "led away from a near one")
+end)
+
 test("the loop turns with the player, by the button and skips a stop", function()
     local ns, route = follow()
     local dir = GulliGatheringCharDB.loop.dir
@@ -1629,6 +1698,20 @@ test("rings stand on the known places near the player, without a loop too", func
     eq(W.errors[1], nil, "no error")
     ok(ns.Kit.nearCount > 0, "places near")
     ok(ns.Kit.GroundDots.rings > 0, "rings")
+    -- where the blue mark goes without a nameplate, also right beside the player
+    local found
+    for i = 1, ns.Kit.nearCount do
+        local p = ns.Kit.near[i].place
+        local x, y = ns.Kit.GroundDots.At(p)
+        local wx, wy = W.Project(p.east, p.north, W.height)
+        if x and wx and wx > 0 and wx < 1024 and wy > 0 and wy < 768 then found = found or p; ok(math.abs(x - wx) < 12 and math.abs(y - wy) < 12, "a place on the screen") end
+    end
+    ok(found, "one in front")
+    W.east, W.north, ns.Kit.lit = found.east + 3 * math.sin(W.camera.yaw), found.north - 3 * math.cos(W.camera.yaw), found
+    ns.Kit.NearStale()
+    play(ns, 1)
+    ok(ns.Kit.GroundDots.At(found), "three yards off")
+    ns.Kit.lit = nil
     -- a place just gathered has no ring
     local p, key = ns.Kit.near[1].place, ns.Kit.near[1].key
     ns.NoteGathered(p.node, 1, W.map, p.east, p.north)
@@ -1878,6 +1961,60 @@ test("the light does nothing without the profession or the game's settings", fun
     W.Front(copy(HERB))
     W.Frames(10)
     eq(lit(ns), nil, "a client without them")
+end)
+
+-- The flash and the sound beside what is gathered ----------------------------------------------------------------------
+
+local function pinging(spec)
+    spec = spec or {}
+    spec.db = spec.db or { ping = true }
+    local ns = soft(spec)
+    W.rang = 0
+    PlaySound = function() W.rang = W.rang + 1 end
+    SOUNDKIT = { MAP_PING = 7 }
+    return ns
+end
+local function marked(ns)
+    local now, frame = ns.PingState()
+    return frame ~= nil and frame:IsShown() and not now.fade and now.node ~= nil
+end
+
+test("the flash: off at first, and a herb that is gathered rings once and stays marked", function()
+    local ns = soft()
+    eq(ns.db.ping, false, "off at first"); eq(ns.PingWanted(), false, "does nothing")
+    ns = pinging()
+    eq(W.rang, 0, "nothing there")
+    W.Front(copy(HERB)); W.Frames(20)
+    ok(marked(ns), "marked"); eq(W.rang, 1, "one sound")
+    local _, frame = ns.PingState()
+    ok(frame.dot:IsShown(), "the dot")
+    W.Frames(100); eq(W.rang, 1, "no more")
+    W.Front(nil); W.Frames(100); ok(not frame:IsShown(), "gone with it")
+    W.Front(copy(HERB)); W.Frames(20); ok(marked(ns), "back"); eq(W.rang, 1, "the same one is quiet")
+    local other = copy(HERB); other.guid = "GameObject-0-1-1-1-1618-2"
+    W.Front(other); W.Frames(20); eq(W.rang, 2, "another one rings")
+    ns.SetPref("ping", false); ok(not frame:IsShown(), "switched off"); W.Front(copy(HERB)); W.Frames(20); eq(W.rang, 2, "quiet")
+end)
+
+test("the flash: nothing for what is no node, too high for the character or without the light", function()
+    local ns = pinging()
+    W.Front({ name = "Old Chest", guid = "GameObject-0-1-1-1-2843-1", near = true }); W.Frames(20)
+    W.Front({ name = "Innkeeper", guid = "Creature-0-1-1-1-295-1", near = true, creature = true }); W.Frames(20)
+    W.Front({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", near = true }); W.Frames(20)
+    eq(W.rang, 0, "quiet"); ok(not marked(ns), "dark")
+    ns.SetPref("near", false); W.Front(copy(HERB)); W.Frames(20); eq(W.rang, 0, "the light is off")
+    ns.PING_ALONE = true; ns.PingApply(); W.Front(copy(HERB)); W.Frames(20); eq(W.rang, 1, "alone where the game has the settings on")
+end)
+
+test("the flash: with a loop only its own herbs, and none left out of it", function()
+    local ns, route = follow()
+    local node = ns.Loop().next.place.node
+    ok(ns.Listed(node, route.map), "on the loop")
+    ns.LoopNode(node, false); eq(ns.Listed(node, route.map), false, "left out")
+    ns.LoopNode(node, true); ok(ns.Listed(node, route.map), "and back")
+    local foreign
+    for i, n in ipairs(ns.NODES) do if n[2] == "herb" and not ns.Loop().route.nodes[i] and ns.Shows(i) and ns.CanGather(i) then foreign = i end end
+    if foreign then eq(ns.Listed(foreign, route.map), false, "not of this loop"); ns.StopLoop(); ok(ns.Listed(foreign, route.map), "without a loop all that show") end
 end)
 
 -- The circle where the ground cannot be drawn ------------------------------------------------------------------------
