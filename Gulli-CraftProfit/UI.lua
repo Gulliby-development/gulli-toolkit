@@ -1000,7 +1000,12 @@ function ns.StopAction(i, aside)
             -- a number just chosen shows at once, also while its result is still calculated
             local c = ns.EarnCount(v.state)
             if not (c and c.rid == rid and c.mode == v.mode) then c = nil end
-            a.count = { rid = rid, n = c and c.n or k, own = v.plan.want ~= nil, note = note, setting = set }
+            a.count = { rid = rid, mode = v.mode, n = c and c.n or k, own = (c or v.plan.want) and true or false, note = note, setting = set }
+            -- the plan on show is still for another number: its crafts and purchases wait for the new one
+            if c and c.n ~= k or not c and v.plan.want then
+                a.primary = { L.RECALC, not ns.Busy() and function() ns.Rebuild(true) end or nil }
+                a.second, a.count.note, a.count.setting = nil, nil, nil
+            end
         end
         a.hint = done and L.HINT_MADE or (closed and L.HINT_CRAFT_OPEN or L.HINT_CRAFT)
         -- the batch the Make button started: a bar of the crafts made, the cast that runs moving in it
@@ -1099,7 +1104,7 @@ local function detailRows(n, i, a)
         -- who sells or teaches it, and where: a click on the line pins the map there
         local spot = l.npc and ns.PickNpc(l.npc)
         if spot then note = spot.label end
-        if l.id and (st.items[l.id] or {}).ladder and l.src == "ah" then note = L.SRC_LADDER end
+        if l.id and ((ns.view.plan and ns.view.plan.state or st).items[l.id] or {}).ladder and l.src == "ah" then note = L.SRC_LADDER end
         if l.guess then note = L.SRC_GUESS end
         -- made in another profession of the character (bars by Smelting): name it
         local made = l.src == "prep" and l.recipe and st.recipes[l.recipe]
@@ -1337,6 +1342,11 @@ local function makePanel(card, width)
         if p.count then p.count:SetShown(c ~= nil) end
         if c then
             local f = p.count
+            -- a number being typed belongs to the run its box was opened on
+            local key = tostring(c.mode) .. "|" .. tostring(c.rid)
+            local e = f.stepper.edit
+            if f.key and f.key ~= key and e:IsShown() then rawset(e, "cancel", true); e:ClearFocus() end
+            f.key = key
             f.stepper:Refresh()
             f.note:SetWidth(math.max(120, (tonumber((card:GetWidth())) or 0) - 2 * pad)) -- its height needs a width
             f.note:SetText(c.note or "")

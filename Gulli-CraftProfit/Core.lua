@@ -1003,18 +1003,43 @@ function ns.Plan(state, P)
     return best
 end
 
--- The first reagent there is too little of for `n` more crafts: the stock is short of it, nobody
+-- The reagents of a recipe in the order a profit run takes them: first what no known recipe
+-- makes, so an intermediate made of the same thing never takes it away from the craft itself.
+local function reagentOrder(state, known, r)
+    local ids, made = {}, {}
+    for id in pairs(r.r) do ids[#ids + 1] = id; made[id] = maker(state, known, id) and 1 or 0 end
+    table.sort(ids, function(a, b)
+        if made[a] ~= made[b] then return made[a] < made[b] end
+        return tostring(a) < tostring(b)
+    end)
+    return ids
+end
+
+-- The first reagent there is too little of for one more craft: the stock is short of it, nobody
 -- sells it (with these settings) and no known recipe makes it. Nil when everything can be had.
-local function lacking(state, P, st, known, rid, n, depth)
-    local ids = {}
-    for id in pairs(state.recipes[rid].r) do ids[#ids + 1] = id end
-    table.sort(ids)
-    for _, id in ipairs(ids) do
-        local need = state.recipes[rid].r[id] * n - left(st, id)
-        if need > 1e-9 and not ns.BuyOption(state, P, id) then
-            local m = (depth or 0) < 2 and maker(state, known, id)
-            if not m or lacking(state, P, st, known, m, need, (depth or 0) + 1) then return id end
+-- The craft is taken on trial, on copies, so a unit two reagents need is counted once.
+local function copyOn(from)
+    return setmetatable({}, { __index = function(t, id)
+        local v = from[id]
+        if type(v) == "table" then
+            local c = {}
+            for k, x in pairs(v) do c[k] = x end
+            v = c
+            rawset(t, id, v)
         end
+        return v
+    end })
+end
+local function lacking(state, P, st, known, made, rid)
+    local r = state.recipes[rid]
+    local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = copyOn(made), fromMade = {},
+                  spend = 0, own = 0 }
+    if P.ahBought then acc.ahBuy = copyOn(P.ahBought); P = setmetatable({ ahBought = acc.ahBuy }, { __index = P }) end
+    local trial = copyOn(st)
+    for _, id in ipairs(reagentOrder(state, known, r)) do
+        take(state, P, trial, known, acc, id, r.r[id])
+        local gone = next(acc.missing)
+        if gone then return gone end
     end
 end
 
@@ -1032,7 +1057,7 @@ local function stopReason(state, P, st, known, acc, rid, cost, least, f)
     local Q = {}
     for k, v in pairs(P) do Q[k] = v end
     Q.ahBought = nil
-    local free = not lacking(state, Q, st, known, rid, 1) and reagentCost(state, Q, st, known, rid) or math.huge
+    local free = not lacking(state, Q, st, known, acc.made, rid) and reagentCost(state, Q, st, known, rid) or math.huge
     local value, fresh = ns.SellValue(state, P, r.out, sold) * count, ns.SellValue(state, P, r.out, 0) * count
     local full
     for id, n in pairs(acc.ahBuy) do
@@ -1073,7 +1098,7 @@ local function earnWith(state, P, known, rid, want)
     while rid and not (want and acc.crafts >= want) do
         ns.Tick()
         local r = state.recipes[rid]
-        local f = { cd = (acc.cdUsed[rid] or 0) >= ns.CdLeft(state, r), lack = lacking(state, P, st, known, rid, 1),
+        local f = { cd = (acc.cdUsed[rid] or 0) >= ns.CdLeft(state, r), lack = lacking(state, P, st, known, acc.made, rid),
                     -- the tool it needs is got once, with the first craft (the run's spend); none to get, no run
                     tool = not toolsToGet(state, P, st, known, acc, r) }
         local cost = (f.cd or f.tool or f.lack) and math.huge or reagentCost(state, P, st, known, rid)
@@ -1091,7 +1116,7 @@ local function earnWith(state, P, known, rid, want)
         -- the reasons of the run, from the stock before its first craft takes from it
         local why = not bySeg[best.rid] and ns.Why(state, P, st, known, { rid = best.rid, earn = true, cost = -best.gain, value = best.value, how = best.how }, {}, 0)
         getTools(state, P, st, known, acc, r)
-        for id, k in pairs(r.r) do take(state, P, st, known, acc, id, k) end
+        for _, id in ipairs(reagentOrder(state, known, r)) do take(state, P, st, known, acc, id, r.r[id]) end
         add(acc.made, r.out, r.count or 1)
         acc.crafts = acc.crafts + 1
         if r.cd then acc.cdUsed[best.rid] = (acc.cdUsed[best.rid] or 0) + 1; acc.cd = r.cd end
@@ -1816,6 +1841,30 @@ function ns.ApplyLadder(state, plan, now)
     return changed
 end
 
+-- The player's own number of crafts has no limit of the auction buys, so its dear lots may only
+-- raise its own prices, never those of the other routes: its plan gets a state of its own
+-- (`plan.state`, read by ns.LegRoute) with the prices it pays.
+function ns.PriceOwnCount(state, P, own, variants, now)
+    for _, x in ipairs(variants) do
+        if x.plan and x.plan.want then
+            local s = {}
+            for k, v in pairs(state) do s[k] = v end
+            s.items = {}
+            for id, it in pairs(state.items) do s.items[id] = it end
+            for id in pairs(x.plan.ahBuy) do
+                if state.items[id] then s.items[id] = setmetatable({}, { __index = state.items[id] }) end
+            end
+            if ns.ApplyLadder(s, x.plan, now) then
+                local plan
+                if x.mode == "way" then
+                    for _, y in ipairs(variants) do if y.best then plan = ns.EarnOnWay(s, P, y.plan, own) end end
+                else plan = ns.Earn(s, P, x.mode == "own", nil, own) end
+                if plan and plan.want then plan.state = s; x.plan = plan end
+            end
+        end
+    end
+end
+
 -- What the run buys at the auction, for an Auctionator shopping list: { { id, name, n } }.
 -- A pattern line has no item id but its name.
 function ns.Shopping(route)
@@ -2297,13 +2346,16 @@ function ns.SetEarnCount(rid, n)
     if n then
         n = math.max(1, math.min(ns.COUNT_MAX, math.floor(n + 0.5)))
         ns.earnCount = { prof = v.state.name, mode = v.mode, rid = rid, n = n }
-    else ns.earnCount = nil end
+    else
+        local c = ns.EarnCount(v.state) -- never the number of another profession or route
+        if c and c.mode == v.mode then ns.earnCount = nil end
+    end
     ns.Rebuild(true)
 end
--- A craft of it was made.
+-- A craft of it was made, whatever route shows meanwhile.
 function ns.CountMade(rid)
     local c, v = ns.earnCount, ns.view
-    if not c or c.rid ~= rid or not v.state or ns.EarnCount(v.state) ~= c or v.mode ~= c.mode then return end
+    if not c or c.rid ~= rid or not v.state or ns.EarnCount(v.state) ~= c then return end
     c.n = c.n - 1
     if c.n < 1 then ns.earnCount = nil end
 end
@@ -2340,9 +2392,12 @@ local function build(flash, nopin)
     -- dearer lots: price what the routes buy by the lots they take, then plan once more
     local now = time and time() or 0
     local raised = false
-    for _, x in ipairs(out.variants) do if x.plan and ns.ApplyLadder(state, x.plan, now) then raised = true end end
+    for _, x in ipairs(out.variants) do
+        if x.plan and not x.plan.want and ns.ApplyLadder(state, x.plan, now) then raised = true end
+    end
     ns.Phase(0.45, 0.6)
     if raised then out.variants = ns.Variants(state, P, own) end
+    if own then ns.PriceOwnCount(state, P, own, out.variants, now) end
     -- nothing left to level: show the profit route, without changing the saved choice
     local want = ns.OLD_MODES[P.mode] or P.mode
     if not P.level and not ns.EARN[want] then want = "earn" end
@@ -2530,7 +2585,7 @@ function ns.LegRoute(v)
     local route
     if l and v.leg > 1 then route = ns.Route(l.state, l.plan)
     else
-        route = ns.Route(v.state, v.plan)
+        route = ns.Route(v.plan and v.plan.state or v.state, v.plan)
         -- the first run buys for the whole way at once (`ahead`), at the place the player stands at;
         -- elsewhere each run shows only its own purchases. A simulated run shows only its own.
         if ahead then route = ns.BuyAhead(route, v.legs, { ah = ns.atAH and true, vendor = ns.atVendor and true }) end

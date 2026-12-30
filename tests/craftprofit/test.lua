@@ -6561,4 +6561,89 @@ test("the own number of crafts: a reset drops it, the simulation never has it", 
     n.SimStop()
 end)
 
+test("a reagent needed as it is and in an intermediate is counted once", function()
+    local c = core()
+    local st = { skill = 100, cap = 150, level = 30, name = "Tailoring", items = {
+        cloth = { name = "Linen Cloth", bags = 30, vend = 1 },
+        bolt = { name = "Bolt", vend = 1 },
+        good = { name = "Good Bag", ah = 5000, age = 0, vend = 100 },
+    }, recipes = {
+        bolt = { name = "Bolt", skill = { 1, 2, 3 }, r = { cloth = 2 }, out = "bolt", learned = true },
+        good = { name = "Good Bag", skill = { 45, 70, 95 }, r = { cloth = 4, bolt = 2 }, out = "good", learned = true },
+    } }
+    local e = c.Earn(st, prefs({}), true, nil, { rid = "good", n = 20 })
+    eq(e.level, 3, "8 cloth a bag")
+    eq(next(e.missing or {}), nil, "nothing left to find")
+    eq(e.stopBy[1], "stock")
+end)
+
+test("the own number's dear lots raise its own prices only", function()
+    local n = earnGame()
+    local _, s = earnStop(n)
+    local rid = s.segs[1].rid
+    local ids = {}
+    for id in pairs(n.view.plan.ahBuy) do ids[#ids + 1] = id end
+    for id in pairs(n.view.state.recipes[rid].r) do ids[#ids + 1] = id end
+    assert(#ids > 0)
+    local function mode(k) for _, v in ipairs(n.view.variants) do if v.mode == k then return v end end end
+    n.db.lots = n.db.lots or {}
+    for _, id in ipairs(ids) do
+        local each = n.view.state.items[id].ah or 100
+        -- as many cheap ones as any of the routes buys: only the own number goes past them
+        local most = 60
+        for _, v in ipairs(n.view.variants) do most = math.max(most, math.ceil(v.plan and v.plan.ahBuy[id] or 0)) end
+        n.db.lots[id] = { t = time(), l = { { each, most }, { each * 500, 5000 } } }
+    end
+    n.Calculate(); n.ChooseMode("earn")
+    local before, prices = {}, {}
+    for _, v in ipairs(n.view.variants) do before[v.mode] = v.plan and v.plan.net end
+    for id, it in pairs(n.view.state.items) do prices[id] = it.ah end
+    n.SetEarnCount(rid, 200)
+    eq(n.view.plan.want, 200)
+    assert(n.view.plan.state, "prices of its own")
+    local dearer = false
+    for _, id in ipairs(ids) do
+        if (n.view.plan.state.items[id].ah or 0) > (prices[id] or 0) then dearer = true end
+    end
+    assert(dearer, "the dear lots count for it")
+    for id, it in pairs(n.view.state.items) do eq(it.ah, prices[id], "price of " .. tostring(id)) end
+    for k, net in pairs(before) do if k ~= "earn" then eq(mode(k).plan.net, net, k) end end
+end)
+
+test("the own number of crafts belongs to its route, and its plan waits for a new one", function()
+    local n = earnGame()
+    n.db.prefs.autoPin = false -- the craft below is part of a levelling route too
+    local i, s = earnStop(n)
+    local rid = s.segs[1].rid
+    n.Select(i)
+    n.SetEarnCount(rid, 3)
+    -- a craft made while another route shows counts too
+    n.ChooseMode("l1")
+    n.OnCast(rid)
+    eq(n.earnCount.n, 2)
+    -- Automatic of another route leaves it alone
+    n.SetEarnCount(rid, nil)
+    eq(n.earnCount and n.earnCount.n, 2)
+    n.ChooseMode("earn")
+    i = earnStop(n); n.Select(i)
+    -- the plan on show is for another number: no crafting by it, only a new calculation
+    n.earnCount.n = n.StopAction(i).count.n + 5
+    local a = n.StopAction(i)
+    eq(a.primary[1], n.L.RECALC)
+    eq(a.second, nil); eq(a.count.note, nil); eq(a.count.own, true)
+    n.Refresh()
+    assert(n.ui.panel.count.btn:IsShown(), "Automatic stays at hand")
+    a.primary[2]()
+    i = earnStop(n)
+    assert(n.StopAction(i).primary[1] ~= n.L.RECALC, "calculated")
+    -- a number typed on one route never lands on another
+    n.Select(i)
+    local f, was = n.ui.panel.count, n.earnCount.n
+    f.stepper.typeHit:GetScript("OnClick")(f.stepper.typeHit)
+    f.stepper.edit:SetText("77")
+    f.key = "own|" .. tostring(rid)
+    n.Refresh()
+    eq(n.earnCount.n, was)
+end)
+
 W.finish()
