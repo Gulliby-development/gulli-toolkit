@@ -38,9 +38,9 @@ local function nameOf(npc, guid)
     local name
     for _, unit in ipairs({ "target", "mouseover" }) do
         local g = guid and UnitGUID and UnitGUID(unit)
-        if plainStr(g) and g == guid then
+        if not secret(g) and plainStr(g) and g == guid then
             local n = UnitName(unit)
-            if plainStr(n) then name = n end
+            if not secret(n) and plainStr(n) then name = n end
         end
     end
     if not name and C_TooltipInfo and C_TooltipInfo.GetHyperlink then
