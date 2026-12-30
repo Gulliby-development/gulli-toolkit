@@ -129,6 +129,50 @@ function R.Get(map, which, loop)
     return route
 end
 
+-- A loop without the ways it goes only for places nobody asks for: where it leaves a spot and comes back to within SPUR
+-- yards of it with no place `keep(place)` allows on the way, it goes straight on. What is left are stretches of the loop
+-- itself, joined over a few yards, so it leads nowhere the loop was not. The route itself when nothing falls away.
+local SPUR, SPUR_LEAST, AT_SPOT = 25, 40, 45
+function R.Trim(route, reach, keep)
+    local kept, path, n = R.Stops(route, reach, keep), route.path, #route.path
+    if #kept == 0 then return route end
+    -- from the leg of the first place kept on, once round
+    local first = 1
+    for k = 1, n do if route.along[k] <= kept[1].along then first = k end end
+    local start = route.along[first]
+    local function spot(k) return path[(first + k - 2) % n + 1] end
+    local function at(k) return k > n and route.len or (route.along[(first + k - 2) % n + 1] - start) % route.len end
+    local list = {}
+    for i, s in ipairs(kept) do list[i] = { (s.along - start) % route.len, s.place } end
+    table.sort(list, function(a, b) return a[1] < b[1] end)
+    local out, k, from = {}, 1, 1
+    while k <= n do
+        local a, on = spot(k), k + 1
+        out[#out + 1] = a
+        while list[from] and list[from][1] <= at(k) do from = from + 1 end
+        local i = from
+        for m = k + 1, n + 1 do
+            local far = false
+            while list[i] and list[i][1] < at(m) do
+                local p = list[i][2]
+                if (p.east - a[1]) ^ 2 + (p.north - a[2]) ^ 2 > AT_SPOT * AT_SPOT then far = true; break end
+                i = i + 1
+            end
+            if far then break end
+            local b = spot(m)
+            local d = math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2)
+            if d <= SPUR and at(m) - at(k) >= d + SPUR_LEAST then on = m end
+        end
+        k = on
+    end
+    if #out == n or #out < 3 then return route end
+    local short = {}
+    for key, v in pairs(route) do short[key] = v end
+    short.path, short.along, short.len = out, nil, nil
+    measure(short)
+    return short
+end
+
 -- Where the loop passes closest to east, north: yards along it, and how far off that is. A loop
 -- runs some ways out and back on the same track; where it passes about as close more than once,
 -- the place nearest `last` along it (the player's last) wins, so the player does not jump

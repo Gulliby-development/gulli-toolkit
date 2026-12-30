@@ -453,7 +453,7 @@ local function watchesWorld(f)
         and samePixels(w, scale, ww, worldScale) and samePixels(h, scale, wh, worldScale)
 end
 local function cursorBusy()
-    if IsMouselooking() or IsMouseButtonDown() or SpellIsTargeting() or GetCursorInfo() then return true end
+    if IsMouselooking() and not M.Pad() or IsMouseButtonDown() or SpellIsTargeting() or GetCursorInfo() then return true end
     local over = UnitExists("mouseover")
     if isSecret(over) or over then return true end
     local tip = GameTooltip:IsShown()
@@ -539,7 +539,7 @@ function ns.LiveWaits()
     if not ns.tracking then return "FINDER" end
     if C_CVar and C_CVar.GetCVar("rotateMinimap") == "1" then return "ROTATE" end
     if ns.FarmOpen and ns.FarmOpen() then return "FARM" end
-    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return "GAMEPAD" end
+    if M.Pad() and not ns.LIVE_PAD then return "GAMEPAD" end
     if IsResting() then return "CITY" end
     if UnitIsDeadOrGhost("player") then return "MOMENT" end
     if G.InCombat() or UnitAffectingCombat("player") or UnitOnTaxi("player") == true or npcWindow()
@@ -612,7 +612,8 @@ function ns.LiveApply()
         end)
         hookTooltip()
     end
-    ns.liveBroken = nil
+    -- (a gamepad's cursor that did not reach the map will not reach it after the next fight either)
+    if not M.Pad() then ns.liveBroken = nil end
     frame:Show()
 end
 

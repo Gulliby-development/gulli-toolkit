@@ -364,6 +364,87 @@ local function follow(spec)
     return ns, route, best
 end
 
+test("a node left out of the loop shows nowhere, and comes back", function()
+    local ns, route = follow()
+    local node
+    for _, p in ipairs(ns.Loop().next.places) do node = node or p.node end
+    local map, east, north = ns.Here()
+    local function count()
+        ns.PinsChanged(); ns.PaintMinimap(); ns.Kit.NearStale(); ns.Kit.ReadNear(GetTime())
+        local n = 0
+        for i = 1, ns.Kit.nearCount do if ns.Kit.near[i].node == node then n = n + 1 end end
+        local _, mini = ns.MapMarks()
+        return n, mini.stops + mini.dots
+    end
+    local ground, marks = count()
+    ok(ground > 0 and marks > 0, "there at first")
+    ns.LoopNode(node, false)
+    eq(ns.LeftOut(node, map), true, "left out"); eq(ns.LeftOut(node, map + 1), false, "only on the loop's map")
+    local g2, m2 = count()
+    eq(g2, 0, "no ring on the ground"); ok(m2 < marks, "fewer rings at the minimap")
+    ns.LoopNode(node, true)
+    eq(count(), ground, "back")
+end)
+
+test("the blue way back to a loop does not blink at the edge of it", function()
+    local ns = follow()
+    local run = ns.Loop()
+    local function way(off) run.off = off; return ns.Kit.WayTo() ~= nil end
+    eq(way(35), false, "near the loop: none"); eq(way(41), true, "strayed off: back to it")
+    eq(way(38), true, "stays"); eq(way(41), true, "stays"); eq(way(25), true, "until near the loop")
+    eq(way(19), false, "back on it"); eq(way(35), false, "none again before the far limit")
+end)
+
+test("the place the player is led to is blue", function()
+    local ns, route = follow()
+    for at = 0, 400, 8 do stand(ns, route, at); ns.LoopStep() end
+    ns.PinsChanged(); ns.PaintMinimap()
+    local aim, others = ns.Kit.AIM, 0
+    local e = { place = ns.Loop().next.place, node = ns.Loop().next.place.node }
+    eq(ns.Kit.ColorOf(e), aim, "its ring on the ground")
+    ok(ns.Kit.ColorOf({ place = {}, node = e.node }) ~= aim, "no other one")
+    local _, mini = ns.MapMarks()
+    for i = 1, mini.stops do
+        local m = mini.stop[i]
+        if m.aim:IsShown() then
+            others = others + 1
+            local r, g, b = m.aim:GetVertexColor()
+            ok(r == aim[1] and g == aim[2] and b == aim[3], "blue at the minimap")
+        end
+    end
+    ok(others <= 1, "one at most")
+end)
+
+test("a loop without its water herb drops the ways made only for it, and stays on its own track", function()
+    Fake({ herb = 120 })
+    local ns = Enter()
+    local R, kelp = ns.Routes, nil
+    for i, n in ipairs(ns.NODES) do if n[1] == "stranglekelp" then kelp = i end end
+    local all = ns.LoopRoute({ map = 1421, which = "herb", loop = 1, off = {} })
+    local cut = ns.LoopRoute({ map = 1421, which = "herb", loop = 1, off = { [kelp] = true } })
+    eq(all.len, R.Get(1421, "herb", 1).len, "whole with everything on")
+    ok(cut.len < all.len - 500, "shorter: " .. cut.len .. " of " .. all.len)
+    for _, p in ipairs(cut.path) do
+        local _, off = R.Locate(all, p[1], p[2])
+        ok(off < 1, "a point of the loop")
+    end
+    -- every other place stays in reach
+    local keep = function(p) return p.node ~= kelp and ns.Shows(p.node) end
+    local left = {}
+    for _, s in ipairs(R.Stops(cut, ns.LOOP_REACH, keep)) do left[s.place] = true end
+    local lost = 0
+    for _, s in ipairs(R.Stops(all, ns.LOOP_REACH, keep)) do if not left[s.place] then lost = lost + 1 end end
+    ok(lost == 0, "places lost: " .. lost)
+    -- switched while it is followed: the player's spot is found on the new loop
+    W.map, W.world = 1421, all.continent
+    stand(ns, all, 100)
+    ok(ns.StartLoop(1421, "herb", 1), "started")
+    ns.LoopNode(kelp, false)
+    eq(ns.Loop().route.len, cut.len, "the shorter one"); ok(ns.Loop().along <= cut.len and ns.Loop().next, "leads on")
+    ns.LoopNode(kelp, true)
+    eq(ns.Loop().route.len, all.len, "and back")
+end)
+
 test("a lap: every stop comes once and falls behind", function()
     local ns, route = follow()
     ok(ns.Following(), "follows")
@@ -1528,6 +1609,20 @@ test("the ground is never loaded in a fight", function()
     eq(#W.loaded, 1, "after it")
 end)
 
+test("only the place the player is led to has its price over it", function()
+    for _, path in ipairs({ true, false }) do
+        local ns = onGround({ db = { groundPath = path } })
+        local asked, count = {}, 0
+        function ns.Kit.PriceText(e)
+            if not asked[e.key] then asked[e.key], count = true, count + 1 end
+            return "1"
+        end
+        play(ns, 1)
+        ok(ns.Kit.GroundDots.rings > 1, "several rings")
+        eq(count, 1, "one price, the way drawn: " .. tostring(path))
+    end
+end)
+
 test("rings stand on the known places near the player, without a loop too", function()
     local ns = onGround()
     play(ns, 2)
@@ -1809,6 +1904,18 @@ test("the circle comes in a cave and goes outside", function()
     W.indoors = false
     W.Frames(30)
     eq(circle(ns), false, "outside again")
+end)
+
+test("short misses of the ground one after another do not bring the circle", function()
+    local ns, _, best = onGround({ ground = false })
+    ns.StartLoop(best.map, best.which, best.loop)
+    for _ = 1, 12 do
+        W.indoors = true
+        W.Frames(12)
+        W.indoors = false
+        W.Frames(6)
+        eq(circle(ns), false, "no circle")
+    end
 end)
 
 test("the circle turns with the character", function()
@@ -2102,6 +2209,33 @@ test("the scanner: an error on the way to a look gives the minimap back and ends
     ns.SetPref("live", false)
     ns.SetPref("live", true)
     ok(away(ns), "starts anew by the switch")
+end)
+
+test("the scanner in gamepad mode: reads with the hidden cursor where it may, and gives up where that reaches nothing", function()
+    local ns, _, _, places = scanning()
+    local dot, look = alone(ns, places)[1], W.MapLook()
+    W.dots[1] = dot
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    W.looking = true -- the camera stick counts as looking round
+    run(6)
+    eq(ns.LiveWaits(), "GAMEPAD", "waits there by itself")
+    eq(W.readings, 0, "no reading")
+    ns.LIVE_PAD = true
+    -- the map lies under the cursor while it is away
+    local foci = GetMouseFoci
+    GetMouseFoci = function() return { ns.LiveMap.IsAway() and Minimap or WorldFrame } end
+    run(10)
+    ok(ns.Grows(dot), "stands")
+    -- the cursor does not reach it: no answer, not an empty spot
+    GetMouseFoci = foci
+    run(30)
+    ok(ns.liveBroken, "gives up")
+    eq(ns.LiveWaits(), "BROKEN", "says so")
+    eq(W.MapLook(), look, "the minimap is at home")
+    ns.LiveApply()
+    eq(ns.LiveWaits(), "BROKEN", "and does not try again after every fight")
+    InputUtil = nil
+    eq(#W.errors, 0, tostring(W.errors[1]))
 end)
 
 test("the scanner says so when the game hides every answer", function()

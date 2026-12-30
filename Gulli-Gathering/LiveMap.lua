@@ -25,6 +25,12 @@ function M.Available()
         and rawget(_G, "Minimap") ~= nil and type(Minimap.UpdateBlips) == "function"
 end
 
+-- The gamepad interface keeps the cursor hidden in the middle of the screen (its GamepadReticle stands there), which
+-- may count as looking round with the mouse all the time. Read there only where ns.LIVE_PAD says so (Pocket Neats).
+function M.Pad()
+    return InputUtil ~= nil and InputUtil.IsGamepadUIEnabled ~= nil and InputUtil.IsGamepadUIEnabled() == true
+end
+
 -- far enough off every screen that nothing of the map is drawn
 local PARK = -10000
 -- a second refresh of the blips after the map came home, once the client has settled
@@ -618,12 +624,15 @@ end
 -- what counts is that the cursor stayed put and lies on the map. The second value: the game hid the whole answer.
 function M.Read()
     -- a press since the map was placed: while the camera turns most frames resolve nothing
-    if IsMouselooking() or IsMouseButtonDown() then return nil end
+    local pad = M.Pad()
+    if IsMouselooking() and not pad or IsMouseButtonDown() then return nil end
     local cursorX, cursorY = GetCursorPosition()
     if abs(cursorX - held.cursorX) > CURSOR_DRIFT_PX or abs(cursorY - held.cursorY) > CURSOR_DRIFT_PX then return nil end
     local ox, oy = M.CursorOffset()
     local half = Minimap:GetWidth() / 2
     if abs(ox) > half or abs(oy) > half then return nil end
+    -- a hidden cursor may not reach the map at all: that is no empty spot but no answer
+    if pad and GetMouseFoci()[1] ~= Minimap then return nil, true end
     local data = C_TooltipInfo.GetMinimapMouseover()
     if isSecret(data) then return nil, true end
     if data == nil then return {} end
