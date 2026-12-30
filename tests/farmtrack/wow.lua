@@ -5,6 +5,7 @@ local function stub()
     return setmetatable({}, { __index = function(t, k)
         if k == "GetWidth" then return function() return 400 end end
         if k == "GetHeight" then return function() return 300 end end
+        if k == "GetFrameLevel" then return function() return 1 end end
         if k == "GetStringWidth" or k == "GetValue" then return function() return 0 end end
         if k == "IsShown" then return function() return rawget(t, "_shown") == true end end
         if k == "Show" then return function() rawset(t, "_shown", true) end end
@@ -242,7 +243,8 @@ function W.Money(n)
 end
 
 function Load()
-    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Ledger.lua", "Runs.lua", "Mobs.lua", "Routes.lua", "Skin.lua", "UI.lua" })
+    return W.Load("Gulli-FarmTrack", { "Locales.lua", "Core.lua", "Farm.lua", "Ledger.lua", "Runs.lua", "Mobs.lua", "Routes.lua", "Skin.lua",
+        "Kit.lua", "GoldUI.lua", "PlacesUI.lua", "MobsUI.lua", "RoutesUI.lua", "ResultUI.lua", "UI.lua" })
 end
 
 dofile("tests/protected.lua")(W)

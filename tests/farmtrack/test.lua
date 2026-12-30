@@ -418,8 +418,9 @@ test("the Session tab shows how the estimate is made, item by item", function()
     eq(#ns.WorthItems(), 3, "items that add nothing are left off the list")
     ns.Toggle()
     local _, _, tabs, pages = ns.Parts()
-    eq(#pages, 4, "Session, Farm, Places, Settings")
-    tabs:Select(2); tabs:Select(3); tabs:Select(4); tabs:Select(1)
+    eq(#pages, 5, "Session, Farm, Gold, Places, Settings")
+    for i = 2, 5 do tabs:Select(i); ns.Refresh() end
+    tabs:Select(1)
     ns.Refresh()
 end)
 
@@ -1157,7 +1158,7 @@ test("the Places tab: built when first shown, filtered, sorted, a place removed 
     ns.Toggle()
     local _, _, tabs, pages = ns.Parts()
     local before = #W.frames
-    tabs:Select(3)
+    tabs:Select(4)
     assert(#W.frames > before, "the page is built when its tab first shows")
     local view = ns.PlaceView(0)
     eq(#view.zones, 2); eq(view.zones[1].name, "Zul'Farrak")
@@ -1190,7 +1191,9 @@ test("the Places tab: built when first shown, filtered, sorted, a place removed 
     eq(GulliFarmTrackDB.life, nil)
     W.toasts[#W.toasts].buttons[1].onClick()
     eq(#ns.PlaceView(0).zones, 2)
-    tabs:Select(4); tabs:Select(3)
+    ns.SortPlaces("time"); eq(ns.PlaceView(0).zones[2].name, "Zul'Farrak", "the longer time first")
+    ns.SortPlaces("name"); eq(ns.PlaceView(0).zones[1].name, "Tanaris")
+    tabs:Select(5); tabs:Select(4)
     ns.Refresh()
 end)
 
@@ -1704,6 +1707,111 @@ test("a way outlives a reload, and broken saves are mended", function()
         ns.Mobs({}); ns.WayZones(); ns.Ways("world:Tanaris")
         for _, z in ipairs(ns.Places({}).zones or {}) do ns.BuffEffect(z.kinds and z.kinds.s and z.kinds.s.log) end
     end
+    Dark()
+end)
+
+-- The pages ---------------------------------------------------------------------------------------
+
+test("the Gold page: ledger and sales, a price now against the usual one", function()
+    Fake({ now = 30 * DAY, money = 100000 }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Toggle()
+    local _, _, tabs = ns.Parts()
+    local before = #W.frames
+    tabs:Select(3)
+    assert(#W.frames > before, "built when it first shows")
+    local g = ns.GoldState()
+    for i = 1, 3 do ns.NoteSale({ name = "Wool", n = 10, price = 1000 * i, cut = 50 * i }, W.now - i * 100) end
+    for part = 1, 2 do g.part = part; ns.Refresh() end
+    local rows = ns.SaleView()
+    eq(#rows, 1); eq(rows[1].n, 30)
+    local card = ns.SaleCard(rows[1])
+    eq(card.word, nil, "no price addon: no word about the price"); eq(card.now[2].note, ns.L.SL_NOPRICE)
+    ns.SortSales("n"); eq(ns.GoldState().sort, "n"); ns.SortSales("n"); eq(#ns.SaleView(), 1)
+    eq((ns.SaleWord(1.02)), ns.L.SL_SAME)
+    eq((ns.SaleWord(1.08)), ns.L.SL_UP:format(8)); eq((ns.SaleWord(0.9)), ns.L.SL_DOWN:format(10))
+    g.find = "nothing like it"; ns.Refresh(); eq(#ns.SaleView(), 0)
+    eq(ns.PriceSource():find(ns.L.PRICES_NONE, 1, true) ~= nil, true)
+    Dark()
+end)
+
+test("the Mobs and Routes parts draw what is kept, and a route comes back with Undo", function()
+    Fake({ now = 1000, zone = "Tanaris", items = { [CLOTH] = { quality = 1, sell = 50, class = 7 } } }); Live()
+    local ns = Load()
+    local toast
+    ns.Skin.Toast = function(t) toast = t end
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.Toggle()
+    local _, _, tabs = ns.Parts()
+    tabs:Select(4)
+    for part = 1, 3 do ns.PlaceState().part = part; ns.Refresh() end -- empty
+    ns.SetPref("ways", true)
+    W.Enter(nil, "Tanaris")
+    for i = 1, 30 do
+        spot = { .3 + i / 100, .5 }
+        loot = { { id = CLOTH, from = { corpse(100, i), 1 } } }
+        W.Fire("LOOT_READY"); W.Loot(CLOTH, 1); Pass(15)
+    end
+    ns.SetPref("ways", false)
+    for part = 1, 3 do ns.PlaceState().part = part; ns.Refresh() end
+    local rows = ns.MobView()
+    eq(#rows, 1); eq(#ns.MobLines(rows[1]), 1)
+    ns.SortMobs("corpses"); ns.SortMobs("corpses"); ns.SortMobs("name")
+    local v = ns.WayView()
+    eq(#v.list, 1); assert(v.way and v.zone)
+    ns.RemoveWayRow(v.list[1]); eq(#ns.WayView().list, 0)
+    toast.buttons[1].onClick(); eq(#ns.WayView().list, 1)
+    Dark()
+end)
+
+test("the map fits the way: never farther than whole, never past its edges", function()
+    Fake({}); local ns = Load()
+    local s, x, y = ns.MapFit(500, 300, 1000, 600, 0, 0, 1, 1)
+    near(s, 0.5); near(x, 0); near(y, 0)
+    s, x, y = ns.MapFit(500, 300, 1000, 600, .9, .9, .95, .95)
+    near(s, 1.5, "three times the whole map at most")
+    eq(x >= 500 - 1500 and x <= 0, true); eq(y >= 300 - 900 and y <= 0, true)
+    near(x, -1000); near(y, -600)
+    s, x, y = ns.MapFit(500, 500, 1000, 600, 0, 0, 1, 1)
+    near(y, 100, "a low map stands in the middle")
+end)
+
+test("the run's card: off at first, its words, a broken place, a sample while frames are unlocked", function()
+    Fake({ now = 1000, db = { resultPoint = { 5, "x" } } })
+    local ns = Load()
+    eq(ns.db.runCard, false, "off at first")
+    local r = { name = "Zul'Farrak", group = false, runs = 4, sec = 480, copper = 5000, hour = 37500, record = true,
+                usual = { sec = 600, copper = 4000 }, dSec = -0.2, dCopper = 0.25, dHour = 0.56 }
+    local before = #W.frames
+    ns.OnResult(r); eq(#W.frames, before, "nothing is built while it is off")
+    local t = ns.ResultTexts(r)
+    assert(t.timeSub:find(ns.L.RS_FASTER:format(20), 1, true), t.timeSub)
+    assert(t.goldSub:find(ns.L.RS_MORE:format(25), 1, true)); assert(t.hourSub:find("+56%", 1, true))
+    eq(t.badge, ns.L.RS_RECORD); assert(t.foot:find("10:00", 1, true))
+    r.usual, r.dSec, r.dCopper, r.dHour, r.record = nil, nil, nil, nil, nil
+    t = ns.ResultTexts(r)
+    eq(t.badge, nil); eq(t.timeSub, ns.L.RS_TIME); eq(t.foot, ns.L.RS_LATER:format(4))
+    ns.SetPref("runCard", true)
+    ns.OnResult(r)
+    local f = ns.ResultFrame()
+    assert(f:IsShown())
+    W.now = W.now + 61; W.RunTimers(); ns.RefreshResult()
+    assert(not f:IsShown(), "it goes by itself")
+    ns.OnResult(r); assert(f:IsShown())
+    ns.SetPref("runCard", false); assert(not f:IsShown(), "the switch takes it away")
+end)
+
+test("what is kept can be cleared from the settings, with Undo", function()
+    Fake({ now = 30 * DAY }); Live()
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD", true, false)
+    ns.NoteSale({ name = "Wool", n = 10, price = 1000, cut = 50 }, W.now)
+    local toast
+    ns.Skin.Toast = function(t) toast = t end
+    ns.Kit.Undo(ns.ClearGold(), ns.L.CLEARED, ns.RestoreGold)
+    eq(#ns.SaleView(), 0)
+    toast.buttons[1].onClick(); eq(#ns.SaleView(), 1)
     Dark()
 end)
 

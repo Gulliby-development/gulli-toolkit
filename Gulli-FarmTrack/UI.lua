@@ -10,6 +10,7 @@ local S = ns.Skin
 
 local panel, frame, tabs, tiles, targetCard, lootList, lootEmpty, targetEmpty
 local pages, targetRows, steppers = {}, {}, {}
+local built = {} -- the Gold and Places pages, by their tab, once they showed
 local worthRows, worthNote, worthList, worthEmpty = {}
 local PANEL_W, HEAD_H, ROW_H = 300, 26, 46
 ns.PANEL_POINT = { "RIGHT", "RIGHT", -40, 120 }
@@ -164,7 +165,7 @@ local function buildPanel()
     panel.gear.tex = panel.gear:CreateTexture(nil, "ARTWORK")
     panel.gear.tex:SetAllPoints()
     panel.gear.tex:SetTexture(S.TAB.settings)
-    panel.gear:SetScript("OnClick", function() ns.ShowTab(4) end)
+    panel.gear:SetScript("OnClick", function() ns.ShowTab(5) end)
     tipOn(panel.gear, L.TAB_SETTINGS)
     panel.time = S.Text(panel, 12, S.TIME)
     panel.time:SetPoint("RIGHT", panel.gear, "LEFT", -6, 0)
@@ -364,7 +365,7 @@ function ns.PanelTexts(v)
         out.run = { name = L.RUN_N:format(r.name or "", r.n), time = ns.Clock(r.elapsed),
                     gold = S.MoneyText(r.copper or 0, true) }
         if r.pb then
-            out.run.best = L.RUN_BEST:format(ns.Clock(r.pb)) .. ", " .. (ns.DeltaText(r) or "")
+            out.run.best = (r.group and L.RS_GROUP or L.RS_SOLO) .. ", " .. L.RUN_BEST:format(ns.Clock(r.pb)) .. ", " .. (ns.DeltaText(r) or "")
         else
             out.run.best = L.RUN_FIRST
         end
@@ -825,6 +826,13 @@ local function paintSession()
     worthEmpty:SetShown(#rows == 0)
 end
 
+-- Where the auction prices come from: the price addons that are loaded, the first one wins.
+function ns.PriceSource()
+    local list = S.PriceAddons and S.PriceAddons() or {}
+    if #list == 0 then return S.Hex(S.WARN) .. L.PRICES_NONE .. "|r" end
+    return table.concat(list, ", ")
+end
+
 local function settingsPage(body, width)
     local page = S.ScrollPage(body, width)
     local p = page.inner
@@ -832,6 +840,22 @@ local function settingsPage(body, width)
     local alpha = S.Stepper(p, function() return ns.db.alpha end, function(v) ns.SetPref("alpha", v) end, 10, 30, 100, pct)
     local scale = S.Stepper(p, function() return ns.db.scale end, function(v) ns.SetPref("scale", v) end, 10, 60, 200, pct)
     steppers = { alpha, scale }
+    -- a button that clears one kind of what is saved, with Undo on its notice
+    local function wipe(run)
+        local b = S.FitButton(p, L.CLEAR_ALL, 24, 90)
+        b:SetScript("OnClick", run)
+        return b
+    end
+    local source = CreateFrame("Frame", nil, p)
+    source:SetSize(190, 20)
+    source.text = S.Text(source, 12, S.MUTED)
+    source.text:SetPoint("RIGHT")
+    source.text:SetWidth(190)
+    source.text:SetJustifyH("RIGHT")
+    source.text:SetWordWrap(false)
+    function source:Refresh() self.text:SetText(ns.PriceSource()) end
+    source:Refresh()
+    steppers[3] = source
     local function sw(key, label, tip, when)
         return { label, tip, function() return ns.db[key] end, function(v) ns.SetPref(key, v) end,
                  icon = ns.OPT_ICON[key], when = when }
@@ -852,8 +876,10 @@ local function settingsPage(body, width)
             sw("disenchant", L.OPT_DE, L.OPT_DE_TIP, function() return not ns.db.vendorOnly end),
             sw("deductRepairs", L.OPT_REPAIRS, L.OPT_REPAIRS_TIP),
             sw("deductConsumables", L.OPT_CONSUM, L.OPT_CONSUM_TIP),
+            { L.OPT_PRICES, L.OPT_PRICES_TIP, control = source, icon = ns.GOLD_ICON },
         } },
         { L.SEC_NOTICE, {
+            sw("runCard", L.OPT_RUNCARD, L.OPT_RUNCARD_TIP),
             sw("autoPause", L.OPT_AUTOPAUSE, L.OPT_AUTOPAUSE_TIP),
             sw("alert", L.OPT_ALERT, L.OPT_ALERT_TIP),
             sw("drop", L.OPT_DROP, L.OPT_DROP_TIP),
@@ -862,280 +888,20 @@ local function settingsPage(body, width)
               text = function(v) return S.MoneyText((tonumber(v) or 0) * 10000, true) end,
               icon = ns.OPT_ICON.drop, when = function() return ns.db.drop end },
         } },
+        { L.SEC_SAVED, {
+            sw("ways", L.OPT_WAYS, L.OPT_WAYS_TIP),
+            { L.PT_PLACES, L.WIPE_PLACES_TIP, control = wipe(function() ns.ClearPlaceRows() end), icon = "Interface\\Icons\\INV_Misc_Key_03" },
+            { L.PT_MOBS, L.WIPE_MOBS_TIP, control = wipe(function() ns.Kit.Undo(ns.ClearMobs(), L.CLEARED, ns.RestoreMobs) end),
+              icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+            { L.TAB_GOLD, L.WIPE_GOLD_TIP, control = wipe(function() ns.Kit.Undo(ns.ClearGold(), L.CLEARED, ns.RestoreGold) end),
+              icon = ns.GOLD_ICON },
+        } },
     })
     card:SetPoint("TOPLEFT")
     card:SetWidth(width)
     steppers[#steppers + 1] = grid
     page:SetContent(h)
     return page
-end
-
--- The Places tab ------------------------------------------------------------------------------
--- Every place farmed, kept for good: what it brought, how fast, and for a dungeon its runs with
--- the typical one. Built when the tab first shows.
-
-local place = { filter = 1, mine = false, sort = "total", asc = false }
-local placeUI
-local COLS = { { "runs", "COL_RUNS", 62 }, { "typical", "COL_TYPICAL", 88 }, { "gph", "COL_GPH", 80 },
-               { "total", "COL_TOTAL", 80 } }
-local X_W = 26
-
-function ns.PlaceState() return place end
-
--- The list as the tab shows it.
-function ns.PlaceView(t)
-    return ns.Places({ filter = ns.PLACE_FILTERS[place.filter], mine = place.mine, sort = place.sort,
-                       asc = place.asc }, t)
-end
-
-function ns.SortPlaces(key)
-    if place.sort == key then place.asc = not place.asc else place.sort, place.asc = key, false end
-    ns.Refresh()
-end
-
--- Removes with a notice that can take it back.
-local function removed(saved, text)
-    if not (saved and S.Toast) then return end
-    S.Toast({ key = "FarmTrack:places", icon = "Interface\\AddOns\\Gulli-FarmTrack\\icon", title = text, text = "",
-              seconds = 10, buttons = { { text = L.UNDO, onClick = function() ns.RestorePlaces(saved) end } } })
-end
-
-function ns.RemovePlaceRow(z)
-    if place.pick == z.key then place.pick = nil end
-    removed(ns.RemovePlace(z.key, place.mine), L.REMOVED:format(z.name or ""))
-end
-
-function ns.ClearPlaceRows()
-    place.pick = nil
-    removed(ns.ClearPlaces(place.mine), L.CLEARED)
-end
-
--- What a row says: { runs, typical, typicalSub, gph, total, share }.
-function ns.PlaceRow(z)
-    local out = { share = z.total > 0 and math.max(0, math.min(1, z.confirmed / z.total)) or 1,
-                  gph = S.MoneyText(z.gph, true), total = S.MoneyText(z.total, true) }
-    if z.isInstance then
-        out.runs = tostring(z.runs or 0)
-        if z.typical then
-            out.typical, out.typicalSub = S.MoneyText(z.typical, true), ns.Clock(z.typicalSec)
-        elseif z.avgPerRun then
-            out.typical, out.typicalSub = S.MoneyText(z.avgPerRun, true), ns.Clock(z.avgRunSec)
-        end
-    else
-        out.runs = ns.Clock(z.elapsed or 0)
-    end
-    return out
-end
-
--- The card beside the list: the chosen place's lines { label, value, tag }.
-function ns.PlaceCard(z)
-    local lines = {}
-    local function add(label, value, tag) lines[#lines + 1] = { label, value, tag } end
-    add(L.COL_TOTAL, S.MoneyText(z.total, true))
-    add(L.LEG_SAFE, S.MoneyText(z.confirmed, true))
-    add(L.LEG_EST, S.MoneyText(z.ahEstCopper, true))
-    add(L.COL_GPH, S.MoneyText(z.gph, true))
-    add(L.PL_SAFE_GPH, S.MoneyText(z.safeGph, true))
-    add(L.PL_TIME, ns.Span(z.elapsed or 0))
-    if z.isInstance then
-        if z.best then add(L.PL_BEST, ns.Clock(z.best)) end
-        if z.typical then
-            add(L.PL_TYPICAL, S.MoneyText(z.typical, true) .. S.DOT .. ns.Clock(z.typicalSec))
-        else
-            add(L.PL_TYPICAL, S.Hex(S.FAINT) .. L.PL_TYPICAL_FEW:format(3) .. "|r")
-        end
-        if #z.samples > 0 then lines[#lines + 1] = { head = L.PL_LAST } end
-        for _, sample in ipairs(z.samples) do
-            local tag = z.best and sample.sec == z.best and L.PL_BEST_TAG or nil
-            add((date and date("%d.%m %H:%M", sample.at) or "") .. S.DOT .. ns.Clock(sample.sec),
-                S.MoneyText(sample.copper or 0, true), tag)
-        end
-    end
-    return lines
-end
-
-local function placesPage(body, width)
-    local p = CreateFrame("Frame", nil, body)
-    local ui = { rows = {}, lines = {} }
-    placeUI = ui
-    local labels = {}
-    for i, k in ipairs(ns.PLACE_FILTERS) do labels[i] = L["F_" .. k:upper()] end
-    ui.filter = S.Tabs(p, labels, nil, function(i) place.filter = i; ns.Refresh() end, 28)
-    ui.filter.frame:ClearAllPoints()
-    ui.filter.frame:SetPoint("TOPLEFT", 0, 0)
-    ui.mine = S.SwitchLabel(p, L.F_MINE, function() return place.mine end,
-        function(v) place.mine = v; ns.Refresh() end, 180)
-    ui.mine:SetPoint("LEFT", ui.filter.frame, "RIGHT", 14, 0)
-    ui.clear = S.Ghost(S.FitButton(p, L.CLEAR_ALL, 28, 90))
-    ui.clear:SetPoint("TOPRIGHT", 0, 0)
-    ui.clear:SetScript("OnClick", function() ns.ClearPlaceRows() end)
-    ui.tiles = S.StatRow(p, { L.COL_TOTAL, L.COL_GPH, L.LEG_SAFE, L.PL_COUNT }, 54,
-        { ns.GOLD_ICON, "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Coin_02",
-          "Interface\\Icons\\INV_Misc_Map_01" })
-    ui.tiles:SetPoint("TOPLEFT", 0, -36)
-    ui.tiles:SetPoint("TOPRIGHT", 0, -36)
-    ui.tiles:Layout(width)
-
-    local lw = leftWidth(width, 0.68)
-    local card = S.Card(p, L.SEC_PLACES)
-    card:SetPoint("TOPLEFT", 0, -36 - 54 - S.GAP)
-    card:SetPoint("BOTTOMLEFT")
-    card:SetWidth(lw)
-    -- the column heads: a click sorts, a second one turns the order
-    local head = CreateFrame("Frame", nil, card.body)
-    head:SetHeight(22)
-    head:SetPoint("TOPLEFT")
-    head:SetPoint("TOPRIGHT")
-    ui.heads = {}
-    local x = X_W + 4
-    for i = #COLS, 1, -1 do
-        local c = COLS[i]
-        local b = CreateFrame("Button", nil, head)
-        b:SetSize(c[3], 22)
-        b:SetPoint("RIGHT", -x, 0)
-        b.text = S.Text(b, 12, S.GOLD_DIM)
-        b.text:SetPoint("RIGHT")
-        b.text:SetJustifyH("RIGHT")
-        b:SetScript("OnClick", function() ns.SortPlaces(c[1]) end)
-        tipOn(b, L.TIP_SORT)
-        ui.heads[i] = b
-        x = x + c[3]
-    end
-    ui.headName = S.Text(head, 12, S.GOLD_DIM)
-    ui.headName:SetPoint("LEFT", 2, 0)
-    ui.headName:SetText(L.COL_PLACE)
-    ui.list = S.List(card.body, 42, function(r)
-        r.hit = CreateFrame("Button", nil, r)
-        r.hit:SetAllPoints()
-        r.remove = S.Close(r, function() if r.z then ns.RemovePlaceRow(r.z) end end)
-        r.remove:SetPoint("RIGHT", -2, 0)
-        r.cells = {}
-        local cx = X_W + 4
-        for i = #COLS, 1, -1 do
-            local t = S.Text(r, 12)
-            t:SetWidth(COLS[i][3])
-            t:SetJustifyH("RIGHT")
-            t:SetWordWrap(false)
-            t:SetPoint("RIGHT", -cx, i == 2 and 7 or 0)
-            r.cells[i] = t
-            cx = cx + COLS[i][3]
-        end
-        r.sub = S.Text(r, 12, S.MUTED)
-        r.sub:SetPoint("TOPRIGHT", r.cells[2], "BOTTOMRIGHT", 0, -1)
-        r.sub:SetJustifyH("RIGHT")
-        r.icon = S.IconBox(r, 22)
-        r.icon:SetPoint("LEFT", 2, 0)
-        r.name = S.Text(r, 12)
-        r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 4)
-        r.name:SetPoint("RIGHT", r.cells[1], "LEFT", -6, 0)
-        r.name:SetWordWrap(false)
-        -- how much of it is safe: a bar under the name
-        r.mixBack = r:CreateTexture(nil, "BACKGROUND")
-        r.mixBack:SetTexture("Interface\\Buttons\\WHITE8x8")
-        r.mixBack:SetVertexColor(EST_COLOR[1], EST_COLOR[2], EST_COLOR[3], 0.85)
-        r.mixBack:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -5)
-        r.mixBack:SetSize(110, 4)
-        r.mix = r:CreateTexture(nil, "ARTWORK")
-        r.mix:SetTexture("Interface\\Buttons\\WHITE8x8")
-        r.mix:SetVertexColor(S.GOOD[1], S.GOOD[2], S.GOOD[3], 1)
-        r.mix:SetPoint("TOPLEFT", r.mixBack, "TOPLEFT")
-        r.mix:SetHeight(4)
-        r.pick = r:CreateTexture(nil, "BACKGROUND")
-        r.pick:SetTexture("Interface\\Buttons\\WHITE8x8")
-        r.pick:SetVertexColor(S.FILL[1], S.FILL[2], S.FILL[3], 0.34)
-        r.pick:SetAllPoints()
-    end, function(r, z)
-        local d = ns.PlaceRow(z)
-        r.z = z
-        r.icon:SetIcon(z.isInstance and "Interface\\Icons\\INV_Misc_Key_03" or "Interface\\Icons\\INV_Misc_Map_01")
-        r.name:SetText(z.name or "")
-        r.cells[1]:SetText(d.runs)
-        r.cells[2]:SetText(d.typical or (S.Hex(S.FAINT) .. "-|r"))
-        r.sub:SetText(d.typicalSub or "")
-        r.cells[2]:ClearAllPoints()
-        r.cells[2]:SetPoint("RIGHT", -(X_W + 4 + COLS[4][3] + COLS[3][3]), d.typicalSub and 7 or 0)
-        r.cells[3]:SetText(d.gph)
-        r.cells[4]:SetText(d.total)
-        r.mix:SetWidth(math.max(1, 110 * d.share))
-        r.pick:SetShown(place.pick == z.key)
-        r.hit:SetScript("OnClick", function()
-            place.pick = z.key
-            ns.Refresh()
-        end)
-    end)
-    ui.list:SetPoint("TOPLEFT", 0, -24)
-    ui.list:SetPoint("BOTTOMRIGHT")
-    ui.empty = S.Empty(card.body)
-    ui.empty:Set(L.PL_EMPTY, L.PL_EMPTY_SUB)
-    -- the legend of the bar: a state never shows by colour alone
-    ui.legend = S.Text(card, 12, S.MUTED)
-    ui.legend:SetPoint("TOPRIGHT", -S.INSET, -S.INSET + 2)
-    ui.legend:SetJustifyH("RIGHT")
-    ui.legend:SetText(("|T%s:8:8:0:0:16:16:0:16:0:16:%d:%d:%d|t %s  |T%s:8:8:0:0:16:16:0:16:0:16:%d:%d:%d|t %s"):format(
-        ROUND, S.GOOD[1] * 255, S.GOOD[2] * 255, S.GOOD[3] * 255, L.LEG_SAFE,
-        ROUND, EST_COLOR[1] * 255, EST_COLOR[2] * 255, EST_COLOR[3] * 255, L.LEG_EST))
-
-    local side = S.Card(p, L.SEC_PLACE)
-    side:SetPoint("TOPLEFT", lw + S.GAP, -36 - 54 - S.GAP)
-    side:SetPoint("BOTTOMRIGHT")
-    ui.side = side
-    ui.sideName = S.Text(side.body, 14, S.GOLD, nil, "title")
-    ui.sideName:SetPoint("TOPLEFT")
-    ui.sideName:SetPoint("RIGHT")
-    ui.sideName:SetWordWrap(false)
-    ui.sideEmpty = S.Note(side.body, 12)
-    ui.sideEmpty:SetPoint("TOPLEFT", 0, -4)
-    ui.sideEmpty:SetPoint("RIGHT")
-    ui.sideEmpty:SetText(L.PL_PICK)
-    for i = 1, 9 + ns.SAMPLE do
-        local r = panelLine(side.body)
-        r:SetPoint("TOPLEFT", 0, -24 - (i - 1) * 20)
-        r:SetPoint("TOPRIGHT", 0, -24 - (i - 1) * 20)
-        ui.lines[i] = r
-    end
-    return p
-end
-
-local function paintPlaces()
-    local ui = placeUI
-    if not ui then return end
-    local v = ns.PlaceView()
-    local t = ui.tiles.tiles
-    t[1]:Set(S.MoneyText(v.total, true), v.total > 0 and S.TEXT or S.MUTED)
-    t[2]:Set(S.MoneyText(v.avgGph, true), v.avgGph > 0 and S.TEXT or S.MUTED)
-    t[3]:Set(S.MoneyText(v.confirmed, true), v.confirmed > 0 and S.GOOD or S.MUTED)
-    t[4]:Set(tostring(v.places), v.places > 0 and S.TEXT or S.MUTED)
-    for i, b in ipairs(ui.heads) do
-        local on = place.sort == COLS[i][1]
-        b.text:SetText(L[COLS[i][2]] .. (on and (place.asc and " ^" or " v") or ""))
-        local c = on and S.TEXT or S.GOLD_DIM
-        b.text:SetTextColor(c[1], c[2], c[3], 1)
-    end
-    local picked
-    for _, z in ipairs(v.zones) do if z.key == place.pick then picked = z end end
-    if not picked and v.zones[1] then picked = v.zones[1]; place.pick = picked.key end
-    ui.list:SetData(v.zones)
-    ui.empty:SetShown(#v.zones == 0)
-    ui.clear:SetEnabled(#v.zones > 0)
-    local lines = picked and ns.PlaceCard(picked) or {}
-    ui.sideName:SetText(picked and picked.name or "")
-    ui.sideEmpty:SetShown(not picked)
-    -- only the lines the card has room for (the oldest runs go first)
-    local h = ui.side.body:GetHeight() or 0
-    local room = h > 0 and math.floor((h - 24) / 20) or #ui.lines
-    for i, r in ipairs(ui.lines) do
-        local d = i <= room and lines[i] or nil
-        r:SetShown(d ~= nil)
-        if d then
-            if d.head then
-                r.label:SetText(S.Hex(S.GOLD_DIM) .. d.head .. "|r")
-                r.value:SetText("")
-            else
-                r.label:SetText(d[1])
-                r.value:SetText((d[3] and (S.Hex(S.GOOD) .. d[3] .. "|r  ") or "") .. d[2])
-            end
-        end
-    end
 end
 
 -- The rows of the loot list: gold first, then the items, the most first.
@@ -1152,6 +918,8 @@ function ns.LootRows()
 end
 
 local function paintWindow()
+    if built[3] and pages[3]:IsShown() then return ns.PaintGold(pages[3]) end
+    if built[4] and pages[4]:IsShown() then return ns.PaintPlaces(pages[4]) end
     local items = 0
     for _, n in pairs(ns.s.items) do items = items + n end
     local t = tiles.tiles
@@ -1180,7 +948,6 @@ local function paintWindow()
     lootList:SetData(rows)
     lootEmpty:SetShown(#rows == 0)
     paintSession()
-    if placeUI and pages[3]:IsShown() then paintPlaces() end
     if frame.pause then frame.pause:SetText(ns.Paused() and L.CONTINUE or L.PAUSE) end
 end
 
@@ -1193,6 +960,7 @@ function ns.Refresh()
         if show then paintPanel() end
         panel:SetMoving(ns.Unlocked() and not (InCombatLockdown and InCombatLockdown()))
     end
+    if ns.RefreshResult then ns.RefreshResult() end
     if frame and frame:IsShown() then paintWindow() end
 end
 
@@ -1207,42 +975,38 @@ local function build()
     frame.pause:SetScript("OnClick", function() ns.TogglePause() end)
     ft:Add(frame.pause)
     ft:SetStatus(L.STATUS)
-    local st = S.Stack(body)
     tiles = S.StatRow(body, { L.ST_TIME, L.ST_GOLD, L.ST_ITEMS }, 62,
         { "Interface\\Icons\\INV_Misc_PocketWatch_01", ns.GOLD_ICON, "Interface\\Icons\\INV_Misc_Bag_10" })
-    st:Add(tiles, 62)
+    local top = 30 + S.GAP
+    tiles:SetPoint("TOPLEFT", 0, -top)
+    tiles:SetPoint("TOPRIGHT", 0, -top)
     tiles:Layout(width)
-    local top
-    tabs = S.PageTabs(body, { L.TAB_SESSION, L.TAB_FARM, L.TAB_PLACES, L.TAB_SETTINGS }, nil, function(i)
-        -- the Places page is built when it first shows
-        if i == 3 and not placeUI then
-            local old = pages[3]
-            pages[3] = placesPage(body, width)
-            pages[3]:SetPoint("TOPLEFT", 0, -top)
-            pages[3]:SetPoint("BOTTOMRIGHT")
-            if old then old:Hide() end
-        end
+    -- the Session and Farm pages share the tiles; the others begin right under the tabs
+    local function put(page, i)
+        page:SetPoint("TOPLEFT", 0, -(i <= 2 and top + 62 + S.GAP or top))
+        page:SetPoint("BOTTOMRIGHT")
+        page:Hide()
+        pages[i] = page
+        return page
+    end
+    tabs = S.PageTabs(body, { L.TAB_SESSION, L.TAB_FARM, L.TAB_GOLD, L.TAB_PLACES, L.TAB_SETTINGS }, nil, function(i)
+        -- Gold and Places are built when they first show
+        if i == 3 and not built[3] then built[3] = put(ns.BuildGold(body, width), 3) end
+        if i == 4 and not built[4] then built[4] = put(ns.BuildPlaces(body, width), 4) end
         for j, p in ipairs(pages) do p:SetShown(j == i) end
-        -- Places and Settings have no actions: the footer gives its room to them. The body's
+        tiles:SetShown(i <= 2)
+        -- the other pages have no actions: the footer gives its room to them. The body's
         -- bottom is set here too, since the footer's own hooks do not run while it is hidden.
         frame.footer:SetShown(i <= 2)
         body:SetPoint("BOTTOMRIGHT", -S.PAD, (i <= 2 and S.FOOTER_H or 0) + S.PAD)
         for _, x in ipairs(steppers) do x:Refresh() end
         ns.Refresh()
-    end, nil, { S.TAB.recent, S.TAB.list, "Interface\\Icons\\INV_Misc_Map_01", S.TAB.settings })
-    tabs.frame:ClearAllPoints()
-    tabs.frame:SetPoint("TOPLEFT", 0, -st.y)
-    st:Space(30 + S.GAP)
-    pages[1] = sessionPage(body, width)
-    pages[2] = farmPage(body, width)
-    pages[3] = CreateFrame("Frame", nil, body)
-    pages[4] = settingsPage(body, width)
-    top = st.y
-    for i, p in ipairs(pages) do
-        p:SetPoint("TOPLEFT", 0, -st.y)
-        p:SetPoint("BOTTOMRIGHT")
-        p:SetShown(i == 1)
-    end
+    end, nil, { S.TAB.recent, S.TAB.list, ns.GOLD_ICON, "Interface\\Icons\\INV_Misc_Map_01", S.TAB.settings })
+    put(sessionPage(body, width), 1):Show()
+    put(farmPage(body, width), 2)
+    put(CreateFrame("Frame", nil, body), 3)
+    put(CreateFrame("Frame", nil, body), 4)
+    put(settingsPage(body, width), 5)
     frame:HookScript("OnShow", function() ns.Refresh() end)
 end
 

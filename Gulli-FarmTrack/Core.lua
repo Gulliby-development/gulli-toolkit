@@ -908,7 +908,7 @@ ns.OPT_ICON = {
     compact = "Interface\\Icons\\INV_Misc_Note_01",
     runLine = "Interface\\Icons\\Spell_Nature_TimeStop",
     limitLine = "Interface\\Icons\\INV_Misc_Key_03",
-    runCard = "Interface\\Icons\\INV_Misc_Trophy_Argent",
+    runCard = "Interface\\Icons\\INV_Misc_Key_03",
     ways = "Interface\\Icons\\INV_Misc_Map_01",
 }
 
@@ -934,6 +934,7 @@ function ns.Reset()
     if ns.Dirty then ns.Dirty() end
     if ns.s and ns.CheckIdle then ns.CheckIdle() end -- the pause by itself may be back on
     if ns.Place then ns.Place() end
+    if ns.PlaceResult then ns.PlaceResult() end
     if ns.Refresh then ns.Refresh() end
 end
 
@@ -1059,6 +1060,9 @@ local function mendSaves(db, cdb)
     local p = db.point
     if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
         and number(p[3]) and number(p[4])) then db.point = nil end
+    p = db.resultPoint
+    if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+        and number(p[3]) and number(p[4])) then db.resultPoint = nil end
     for _, lt in pairs(db.life or {}) do
         for _, z in pairs(type(lt) == "table" and type(lt.zones) == "table" and lt.zones or {}) do
             if type(z) == "table" and z.samples ~= nil then
@@ -1258,10 +1262,14 @@ do
         session = function() return ns.Session() end,
         sessionPage = function() return ns.ShowSessionTab and ns.ShowSessionTab() end,
         move = function(on) ns.Move(on) end,
-        frames = { { key = "panel", icon = ns.OPT_ICON.panel,
+        frames = { { key = "panel", label = L.TITLE, icon = ns.OPT_ICON.panel,
                      get = function() return ns.db ~= nil and ns.db.panel == true end,
                      set = function(v) ns.SetPref("panel", v) end,
-                     frame = function() return ns.PanelFrame and ns.PanelFrame() end } },
+                     frame = function() return ns.PanelFrame and ns.PanelFrame() end },
+                   { key = "runCard", label = L.OPT_RUNCARD, icon = ns.OPT_ICON.runCard,
+                     get = function() return ns.db ~= nil and ns.db.runCard == true end,
+                     set = function(v) ns.SetPref("runCard", v) end,
+                     frame = function() return ns.ResultFrame and ns.ResultFrame() end } },
         reset = function() ns.Reset() end,
         options = {
             { label = L.OPT_SALES, icon = ns.OPT_ICON.sales, tip = L.OPT_SALES_TIP,

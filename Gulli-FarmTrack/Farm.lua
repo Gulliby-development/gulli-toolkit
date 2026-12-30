@@ -799,8 +799,20 @@ local function sortZonesTypical(a, b)
     return sortZonesTotal(a, b)
 end
 
+local function sortZonesTime(a, b)
+    local av, bv = a.elapsed or 0, b.elapsed or 0
+    if av ~= bv then return av > bv end
+    return sortZonesTotal(a, b)
+end
+
+local function sortZonesName(a, b)
+    local av, bv = ns.Game.Fold(a.name or ""), ns.Game.Fold(b.name or "")
+    if av ~= bv then return av > bv end
+    return a.key > b.key
+end
+
 ns.PLACE_SORTS = { total = sortZonesTotal, gph = sortZonesGph, safeGph = sortZonesSafeGph,
-                   runs = sortZonesRuns, typical = sortZonesTypical }
+                   runs = sortZonesRuns, typical = sortZonesTypical, time = sortZonesTime, name = sortZonesName }
 ns.PLACE_FILTERS = { "all", "inst", "zone" }
 
 local function mergeZone(zones, zk, z, add)

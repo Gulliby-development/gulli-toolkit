@@ -219,7 +219,18 @@ function K.Lines(parent, n, top)
         r.label = S.Text(r, 12, S.MUTED)
         r.label:SetWordWrap(false)
         r.label:SetJustifyH("LEFT")
+        r.mid = S.Text(r, 12)
+        r.mid:SetJustifyH("RIGHT")
+        r.mid:SetPoint("RIGHT", -84, 0)
         K.ItemTip(r, function() return r.id end)
+        local enter = r:GetScript("OnEnter")
+        r:SetScript("OnEnter", function(self, ...)
+            if not self.tip then if enter then enter(self, ...) end return end
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
         f.rows[i] = r
     end
     function f:Set(lines)
@@ -229,14 +240,15 @@ function K.Lines(parent, n, top)
             local d = i <= room and lines[i] or nil
             r:SetShown(d ~= nil)
             if d then
-                r.id = d.id
+                r.id, r.tip = d.id, d.tip
+                r.mid:SetText(d.mid or "")
                 r.icon:SetShown(d.icon ~= nil)
                 if d.icon then r.icon:SetIcon(d.icon) end
                 r.label:ClearAllPoints()
                 r.label:SetPoint("LEFT", d.icon and 22 or 0, 0)
-                r.label:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+                r.label:SetPoint("RIGHT", d.mid and r.mid or r.value, "LEFT", -6, 0)
                 r.label:SetText(d.head and (S.Hex(S.GOLD_DIM) .. d.head .. "|r")
-                    or d.note and (S.Hex(S.FAINT) .. d.note .. "|r") or d[1] or "")
+                    or d.note and (S.Hex(d.color or S.FAINT) .. d.note .. "|r") or d[1] or "")
                 r.value:SetText((d[3] and (S.Hex(S.GOOD) .. d[3] .. "|r  ") or "") .. (d[2] or ""))
             end
         end
