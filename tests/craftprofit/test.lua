@@ -160,11 +160,6 @@ test("crafting materials always sell; the share that sells is for finished goods
     near(n.SellValue(st, P, 4339, 0), 1000 * 0.95, "a bolt sells every time")
     near(n.SellValue(st, P, robe, 0), 0.5 * 950 + 0.5 * (100 - n.Deposit(st.items[robe])), "a robe by the share")
     eq(n.SellChance(P, 4339), 1); eq(n.SellChance(P, robe), 0.5)
-    -- the value tooltip says so
-    local tip = {}
-    n.ValueTip(tip, st, P, { out = 4339, count = 1 }, { how = "ah", value = 950 })
-    eq(tip[#tip][1], n.L.TIP_SURE)
-    assert(tip[1][1]:find("100%%"), "sold 100% of the time")
 end)
 
 test("skill-up chance and colours", function()
@@ -3858,18 +3853,6 @@ test("a craft with a cooldown is taken once, only while ready; runs after it wai
     assert(total <= 1, "the runs after the first wait for the cooldown: " .. total)
     -- the Crafts now list: at most one, none while it waits
     for _, row in ipairs(c.Crafts(st, prefs())) do if row.recipe == "moon" then assert(row.can <= 1); eq(row.cd, 4 * c.DAY) end end
-    -- the value tooltip names the auction price, the cut and the share that sells
-    do
-        local tip = {}
-        local it = { ah = 10000 }
-        local fst = { items = { cloth = it } }
-        c.ValueTip(tip, fst, { chance = 80 }, { out = "cloth", count = 1 }, { how = "ah", value = 7600 })
-        eq(#tip, 1)
-        assert(tip[1][1]:find("80") and tip[1][1]:find("5"), tip[1][1])
-        local none = {}
-        c.ValueTip(none, fst, { chance = 80 }, { out = "cloth" }, { how = "vendor", value = 1 })
-        eq(#none, 0, "a vendor price has no auction line")
-    end
     -- the lists name the time left in red beside the recipe
     eq(c.CdLeftText({ cd = 4 * c.DAY, cdReady = 1000 + 3 * c.DAY + 4 * 3600 }, 1000), c.L.CD_DH:format(3, 4))
     eq(c.CdLeftText({ cd = 4 * c.DAY, cdReady = 1000 + 5 * 3600 }, 1000), c.L.CD_HOURS:format(5))
@@ -5022,11 +5005,85 @@ test("the game's window: each recipe's profit in the list, cost, profit and ROI 
     local left, right = n.WindowFacts(101)
     eq(left[1][1], n.L.WIN_COST); eq(left[2][2], n.Money(f.profit, true)); eq(left[2][3], "good")
     eq(left[3][2], "+" .. math.floor(f.profit / f.cost * 100 + 0.5) .. "%")
-    eq(right[1][2], n.L.HOW_ah); eq(right[2][1], n.L.WIN_SKILL)
+    eq(right[1][1], n.L.HOW_ah); eq(right[1][2], n.Money(f.price), "the price itself, before the cut"); eq(right[2][1], n.L.WIN_SKILL)
     eq(right[3][1], n.L.WIN_CAN); eq(right[3][2], "50", "200 cloths make 50 bolts")
     assert(w.block(), "the block shows under the reagents")
     local bad = n.WindowFacts(104)
     eq(bad[2][3], "bad"); assert(bad[3][2]:find("-", 1, true), "a loss has a negative ROI")
+    closeProfWindow()
+end)
+
+test("a craft's profit is that of a sold one, worked out line by line, and the share that sells stands apart", function()
+    local n = core()
+    local robe, bolt, thread = 14152, 4339, 2320 -- the robe is no reagent, the bolt is one
+    local function world(it)
+        return { skill = 100, recipes = {
+            robe = { name = "Robe", out = robe, count = 1, learned = true, skill = { 1, 2, 3 }, r = { [thread] = 1 } },
+            bolt = { name = "Bolt", out = bolt, count = 5, learned = true, skill = { 1, 2, 3 }, r = { [thread] = 1 } },
+        }, items = { [robe] = it, [bolt] = { ah = 1000, vend = 10, age = 0 }, [thread] = { vend = 200, buy = 800, vendor = 800, age = 0 } } }
+    end
+    local function row(it, over, key)
+        local P, st = n.Prefs(over or {}), world(it)
+        return n.CraftRow(st, P, n.Stock(st, P), n.LearnedSet(st), key or "robe"), st, P
+    end
+    -- the owner's case: 11 silver at the auction, 8 silver of reagents, 80% sell
+    local f, st, P = row({ ah = 1100, vend = 100, age = 0 }, { chance = 80 })
+    eq(f.cost, 800); near(f.value, 1045); near(f.profit, 245, "price less 5% less reagents"); eq(f.share, 80)
+    near(f.risk, 0.8 * 1045 + 0.2 * (100 - 30) - 800, "the share that sells stands apart")
+    near(n.SellValue(st, P, robe, 0), 0.8 * 1045 + 0.2 * 70, "the routes still count the share")
+    f = row({ ah = 1100, vend = 100, age = 0 }, { chance = 100 })
+    eq(f.risk, nil, "nothing apart when everything sells")
+    f = row({ ah = 1100, vend = 100, age = 0 }, { neutral = true, chance = 80 })
+    near(f.profit, 1100 * 0.85 - 800, "a goblin auction house takes 15%")
+    f = row({ ah = 1100, vend = 100, age = 0 }, { chance = 80 }, "bolt")
+    eq(f.price, 5000); eq(f.count, 5); near(f.profit, 4750 - 800); eq(f.risk, nil, "a crafting material always sells")
+    f = row({ ah = 1000, vend = 960, age = 0 }, { chance = 80 })
+    eq(f.how, "vendor", "a vendor pays more than the auction less its cut"); eq(f.price, 960); eq(f.cut, nil); eq(f.risk, nil)
+end)
+
+test("the game's window: the sum behind a profit, in the block's and the item's tooltip", function()
+    local n = game()
+    local function amounts(f)
+        local was, got = n.Money, {}
+        n.Money = function(v) got[#got + 1] = v; return "m" end
+        local lines = n.CalcLines(f)
+        n.Money = was
+        return got, lines
+    end
+    local f = { sold = true, how = "ah", count = 1, price = 1100, cut = 0.05, cost = 799.6, profit = 245.4, share = 80, risk = 49.6 }
+    local v, lines = amounts(f)
+    eq(#lines, 5)
+    eq(v[1] + v[2] + v[3], v[4], "the lines add up although each is rounded")
+    eq(lines[1][1], n.L.CALC_ah); eq(lines[2][1], n.L.CALC_CUT:format(5)); eq(lines[4][3], "good")
+    eq(lines[5][1], n.L.CALC_RISK:format(80)); eq(lines[5][3], "good")
+    f.risk = -20; eq(n.CalcLines(f)[5][3], "bad")
+    f.count, f.stale, f.age = 5, true, 6.4
+    eq(n.CalcLines(f)[1][1], n.L.WIN_OLD:format(n.L.CALC_ah .. " x5", 6), "how many and how old")
+    eq(#n.CalcLines({ sold = true, how = "vendor", count = 1, price = 960, cost = 800, profit = 160 }), 3)
+    eq(n.CalcLines({ sold = true, how = "de", count = 1, price = 960, cost = 800, profit = 160 })[1][1], n.L.CALC_de)
+    eq(#n.CalcLines(nil), 0); eq(#n.CalcLines({ noprice = true }), 0); eq(#n.CalcLines({ sold = false, cost = 5 }), 0)
+    -- the item's tooltip has the same lines under the colour levels
+    local w = profWindow(n, { 101 }, 101)
+    local out = n.char.profs.Tailoring.recipes[101].out
+    local calc = n.CalcLines(n.WindowFigure(101))
+    assert(#calc >= 3)
+    lines = n.RecipeTipLines(out)
+    eq(#lines, 2 + #calc)
+    for i, l in ipairs(calc) do eq(lines[2 + i].left, l[1]); eq(lines[2 + i].right, l[2]) end
+    eq(#n.RecipeTipLines(out, true), 2, "not twice where the row has the sum itself")
+    -- the block's tooltip too
+    local double = 0
+    GameTooltip.AddDoubleLine = function() double = double + 1 end
+    w.block():GetScript("OnEnter")(w.block())
+    eq(double, #calc)
+    -- with another addon's block there, ours is away and the item still tells it
+    loadedAddons("Auctionator")
+    n.WindowDirty(); W.RunTimers()
+    eq(#n.RecipeTipLines(out), 2 + #calc)
+    -- Crafts now has the same profit
+    local st, P = n.WindowState("Tailoring", function() end), n.Prefs(n.db.prefs)
+    for _, x in ipairs(n.Crafts(st, P)) do near(x.profit, n.WindowFigure(x.recipe).profit) end
+    C_AddOns = nil
     closeProfWindow()
 end)
 
@@ -5173,10 +5230,10 @@ test("the game's window: an item the client loads late gets its figures when it 
     local n2 = game()
     for _, it in pairs(W.items) do it.pending = true end
     w = profWindow(n2, { 101 }, 101)
-    local cold = n2.WindowFigure(101).value
+    local cold = n2.WindowFigure(101).risk
     for _, it in pairs(W.items) do it.pending = nil end
     W.Fire("GET_ITEM_INFO_RECEIVED", 2, true); W.RunTimers(); W.RunTimers()
-    assert(n2.WindowFigure(101).value ~= cold, "what it sells for came with the item")
+    assert(n2.WindowFigure(101).risk ~= cold, "what a vendor pays for it came with the item")
     eq(w.text(1), right)
     closeProfWindow()
 end)

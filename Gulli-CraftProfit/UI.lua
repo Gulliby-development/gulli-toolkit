@@ -1478,18 +1478,13 @@ local function cdTip(tip, r)
     if r.cdReady and r.cdReady > now then tip[#tip + 1] = { L.TIP_CD_WAIT:format(ns.CdText(r.cdReady - now)), nil, nil, nil, true } end
 end
 
--- How the item's value is worked out from the auction price: the cut and the share that sells.
-local function valueTip(tip, st, P, r, x)
-    local it = r.out and st.items[r.out]
-    if x.how ~= "ah" or not (it and it.ah) then return end
-    local cut = P.neutral and ns.NEUTRAL_CUT or ns.CUT
-    local sure = ns.IsReagent(r.out)
-    tip[#tip + 1] = { L.TIP_VALUE:format(S.MoneyText(it.ah), math.floor(cut * 100 + 0.5), sure and 100 or P.chance,
-                                         S.MoneyText(math.floor(x.value / (r.count or 1) + 0.5))), nil, nil, nil, true }
-    -- a reagent always sells: the share set in the settings is for finished goods
-    if sure then tip[#tip + 1] = { L.TIP_SURE, nil, nil, nil, true } end
+-- How a craft's profit is worked out, line by line (ns.CalcLines).
+local function calcTip(tip, x)
+    for _, l in ipairs(ns.CalcLines(x)) do
+        tip.calc = true
+        tip[#tip + 1] = { l[1], l[3] and color(l[3] == "good" and GOOD or BAD) .. l[2] .. "|r" or l[2] }
+    end
 end
-ns.ValueTip = valueTip
 
 local function listRows(which)
     local st, P = ns.view.state, ns.view.prefs
@@ -1509,7 +1504,7 @@ local function listRows(which)
                          x.can > 0 and ("x" .. x.can) or "-" },
                 keys = { x.name, x.cost, x.value, x.how, x.profit, x.can }, tip = recipeTip(r) }
             cdTip(rows[#rows].tip, r)
-            valueTip(rows[#rows].tip, st, P, r, x)
+            calcTip(rows[#rows].tip, x)
         end
     elseif which == 3 then
         for _, x in ipairs(ns.Items(st, P)) do
@@ -1574,8 +1569,10 @@ local function itemTip(item)
 end
 ns.ItemTip = itemTip
 
+local calcRow -- the row whose tooltip tells the sum itself
 local function showTip(r)
     if not GameTooltip or not r.tip then return end
+    calcRow = r.tip.calc and r or nil
     GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
     local asItem = itemTip(r.item)
     for i, l in ipairs(r.tip) do
@@ -2624,24 +2621,31 @@ function ns.TipLines(id)
                left = S.Emph(L.TOOLTIP_NEED:format(n)), color = S.MUTED } }
 end
 -- The item tooltip in the game's profession window: the chance of a skill-up now and where the
--- recipe that makes it turns yellow, green and grey (the game shows only the colour).
-function ns.RecipeTipLines(id)
+-- recipe that makes it turns yellow, green and grey (the game shows only the colour), then how its
+-- profit is worked out (not with `plain`).
+function ns.RecipeTipLines(id, plain)
     local rid, sk, guess, skill = ns.RecipeOfItem(id)
     if not rid then return {} end
     local y, g, gy = ns.Levels(sk)
     local pct = math.floor(ns.Chance({ skill = sk }, skill) * 100 + 0.5)
     local levels = color(ns.COLORS.ye) .. y .. "|r  " .. color(ns.COLORS.gr) .. g .. "|r  " .. color(ns.COLORS.gy) .. gy .. "|r"
     if guess then levels = levels .. "  (" .. L.TIP_GUESS .. ")" end
-    return {
+    local lines = {
         { group = "craft", icon = "Interface\\AddOns\\Gulli-CraftProfit\\icon",
           left = S.Emph(L.TIP_SKILLUP:format(pct)), color = S.MUTED },
         { group = "craft", sub = true, left = L.TIP_LEVELS:format(levels), color = S.MUTED },
     }
+    for _, l in ipairs(plain and {} or ns.CalcLines(ns.WindowFigure(rid))) do
+        lines[#lines + 1] = { group = "craft", sub = true, left = l[1], right = l[2], color = S.MUTED,
+                              rcolor = l[3] == "good" and S.GOOD or l[3] == "bad" and S.BAD or S.TEXT }
+    end
+    return lines
 end
 
 S.TipProvider("item", "CraftProfit", function(id, tip)
     if tip == GameTooltip or tip == ItemRefTooltip then
-        local lines = ns.RecipeTipLines(id)
+        -- a row of Crafts now has the sum already
+        local lines = ns.RecipeTipLines(id, calcRow ~= nil and tip.GetOwner ~= nil and tip:GetOwner() == calcRow)
         for _, l in ipairs(ns.TipLines(id)) do lines[#lines + 1] = l end
         return lines
     end

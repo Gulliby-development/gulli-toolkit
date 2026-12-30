@@ -137,9 +137,6 @@ local function figure(state, P, st, known, rid)
     local chance = r.learned and r.skill and ns.Chance(r, state.skill) or nil
     if not f then return { noprice = true, chance = chance, can = 0 } end
     f.chance = chance
-    f.age = r.out and (state.items[r.out] or {}).age or nil
-    -- nothing to sell (an enchant), or nobody has a price for it: only the cost is known
-    f.sold = r.out ~= nil and f.value > 0
     return f
 end
 
@@ -213,6 +210,29 @@ function ns.Roi(f)
     return math.floor(f.profit / f.cost * 100 + 0.5)
 end
 
+-- What an auction price older than a few days says of itself: the profit may be another one by now.
+local function withAge(f, text, key)
+    return f.how == "ah" and f.stale and L[key]:format(text, math.floor(f.age)) or text
+end
+local function withCount(f, text) return f.count > 1 and text .. " x" .. f.count or text end
+
+-- How a craft's profit is worked out, line by line as { label, amount, tone }, the same in every
+-- tooltip: the price, the auction's cut, the reagents, the profit, and apart from the sum the
+-- profit when only a share of the crafts sells. Empty for a craft nobody buys.
+function ns.CalcLines(f)
+    if not f or not f.sold then return {} end
+    local function round(v) return math.floor(v + 0.5) end
+    local function tone(v) return v >= 0 and "good" or "bad" end
+    local price, cost, profit = round(f.price), round(f.cost), round(f.profit)
+    local lines = { { withAge(f, withCount(f, ns.Text("CALC_" .. f.how)), "WIN_OLD"), ns.Money(price) } }
+    -- what is left between the rounded amounts, so the lines add up
+    if f.cut then lines[2] = { L.CALC_CUT:format(round(f.cut * 100)), ns.Money(profit + cost - price) } end
+    lines[#lines + 1] = { L.CALC_COST, ns.Money(-cost) }
+    lines[#lines + 1] = { L.WIN_PROFIT, ns.Money(profit, true), tone(profit) }
+    if f.risk then lines[#lines + 1] = { L.CALC_RISK:format(f.share), ns.Money(f.risk, true), tone(round(f.risk)) } end
+    return lines
+end
+
 -- The block of the chosen recipe: two columns of { label, value, tone } (tone "good", "bad" or
 -- nil), the money on the left, the rest on the right; nil when nothing is known about it.
 function ns.WindowFacts(rid)
@@ -225,10 +245,9 @@ function ns.WindowFacts(rid)
         left[2] = { L.WIN_PROFIT, ns.Money(f.profit, true), tone }
         local roi = ns.Roi(f)
         if roi then left[3] = { L.WIN_ROI, (roi > 0 and "+" or "") .. roi .. "%", tone } end
+        -- the block has room for the count or the age; the tooltip says both
         local where = ns.Text("HOW_" .. f.how)
-        -- an old price says so: the profit may be another one by now
-        if f.how == "ah" and f.stale then where = L.WIN_OLD:format(where, math.floor(f.age)) end
-        right[#right + 1] = { L.WIN_SELL, where }
+        right[#right + 1] = { f.how == "ah" and f.stale and withAge(f, where, "WIN_AGE") or withCount(f, where), ns.Money(f.price) }
     elseif not f.noprice then
         right[#right + 1] = { L.WIN_SELL, L.WIN_NOT_SOLD }
     end

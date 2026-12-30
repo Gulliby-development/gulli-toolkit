@@ -954,6 +954,41 @@ local function cpWindow(restyled)
 end
 S.craftprofit.window = cpWindow()
 S.craftprofit.windowellesmere = cpWindow(true)
+-- The block's tooltip drawn beside it: the sum behind the profit; a craft of five at an old price.
+S.craftprofit.windowtip = (function()
+    local scene = cpWindow()
+    local open = scene.open
+    scene.open = function(ns, W)
+        local figure = ns.WindowFigure
+        ns.WindowFigure = function(rid)
+            local f = figure(rid)
+            if rid ~= 101 or not f then return f end
+            return { sold = true, how = "ah", count = 5, price = 110000, cut = 0.05, value = 104500, cost = 80000, profit = 24500,
+                     share = 80, risk = 5000, stale = true, age = 12, chance = f.chance, can = f.can }
+        end
+        open(ns, W)
+        local K = ns.Skin
+        local _, block = ns.WindowParts({})
+        local box = CreateFrame("Frame", nil, ProfessionsFrame)
+        box:SetSize(270, 230); box:SetPoint("BOTTOMLEFT", 14, 20)
+        K.Box(box, { 0.05, 0.05, 0.08, 1 }, K.EDGE)
+        local y = -10
+        local function line(l, r, lr, lg, lb, rr, rg, rb)
+            local t = K.Text(box, 12, { lr or 1, lg or 1, lb or 1 })
+            t:SetPoint("TOPLEFT", 10, y); t:SetText(l)
+            if r then
+                local v = K.Text(box, 12, { rr, rg, rb })
+                v:SetPoint("TOPRIGHT", -10, y); v:SetText(r); t:SetWordWrap(false)
+            else t:SetWidth(250); t:SetJustifyH("LEFT") end
+            y = y - math.max(16, t:GetStringHeight() + 3)
+        end
+        GameTooltip.SetText = function(_, l, r, g, b) line(l, nil, r, g, b) end
+        GameTooltip.AddLine = GameTooltip.SetText
+        GameTooltip.AddDoubleLine = function(_, ...) line(...) end
+        block:GetScript("OnEnter")(block)
+    end
+    return scene
+end)()
 
 S.craftprofit.prompt = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
     open = function(ns, W) W.Fire("MERCHANT_SHOW"); W.Fire("TRADE_SKILL_SHOW"); W.RunTimers(); ns.Toggle() end }

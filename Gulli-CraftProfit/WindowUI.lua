@@ -96,6 +96,12 @@ local function newLine(parent)
     return line
 end
 
+local shown -- the recipe the block shows
+
+local function toneOf(fact)
+    return fact[3] == "good" and S.GOOD or fact[3] == "bad" and S.BAD or S.TEXT
+end
+
 local function build(form)
     block = CreateFrame("Button", nil, form)
     S.Box(block, { 0.07, 0.05, 0.04, 0.72 }, S.EDGE, S.R_LG)
@@ -110,16 +116,18 @@ local function build(form)
     block:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L.TITLE, S.GOLD[1], S.GOLD[2], S.GOLD[3])
+        local calc = ns.CalcLines(ns.WindowFigure(shown))
+        for _, l in ipairs(calc) do
+            local c = toneOf(l)
+            GameTooltip:AddDoubleLine(l[1], l[2], S.MUTED[1], S.MUTED[2], S.MUTED[3], c[1], c[2], c[3])
+        end
+        if #calc > 0 then GameTooltip:AddLine(" ") end
         GameTooltip:AddLine(L.WIN_TIP, S.TEXT[1], S.TEXT[2], S.TEXT[3], true)
         GameTooltip:AddLine(L.WIN_CLICK, S.MUTED[1], S.MUTED[2], S.MUTED[3], true)
         GameTooltip:Show()
     end)
     block:SetScript("OnLeave", function() GameTooltip:Hide() end)
     block:SetScript("OnClick", function() if ns.Toggle then ns.Toggle() end end)
-end
-
-local function toneOf(fact)
-    return fact[3] == "good" and S.GOOD or fact[3] == "bad" and S.BAD or S.TEXT
 end
 
 local function fillColumn(lines, facts, x, w)
@@ -176,6 +184,7 @@ local function paintBlock(form)
         return
     end
     if not block then build(form) end
+    shown = info.recipeID
     local w = form:GetWidth() - 2 * SIDE
     block:ClearAllPoints()
     block:SetPoint("TOPLEFT", form, "TOPLEFT", SIDE, -y)
