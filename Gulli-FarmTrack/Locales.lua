@@ -244,7 +244,7 @@ T.en = {
     COL_ONE = "From one",
     MB_CORPSES = "Corpses looted",
     MB_KINDS = "Kinds of mobs",
-    MB_BEST = "Best mob, a corpse",
+    MB_BEST = "Best mob, per corpse",
     MB_FIND = "Find a mob",
     SEC_MOBS = "What one mob gives",
     SEC_MOB = "The mob",
@@ -298,6 +298,7 @@ T.en = {
     WIPE_PLACES_TIP = "Clears the places and their runs of every character.",
     WIPE_MOBS_TIP = "Clears the corpses and drops counted for every mob.",
     WIPE_GOLD_TIP = "Clears the ledger and the sales.",
+    PL_BOTH = "Solo and group together",
 }
 
 T.de = {
@@ -589,6 +590,7 @@ T.de = {
     WIPE_PLACES_TIP = "Löscht Orte und Läufe aller Charaktere.",
     WIPE_MOBS_TIP = "Löscht die gezählten Leichen und Beute aller Gegner.",
     WIPE_GOLD_TIP = "Löscht das Kassenbuch und die Verkäufe.",
+    PL_BOTH = "Allein und Gruppe zusammen",
 }
 
 T.es = {
@@ -880,6 +882,7 @@ T.es = {
     WIPE_PLACES_TIP = "Borra los lugares y recorridos de todos los personajes.",
     WIPE_MOBS_TIP = "Borra los cadáveres y el botín contados de cada enemigo.",
     WIPE_GOLD_TIP = "Borra las cuentas y las ventas.",
+    PL_BOTH = "Solo y grupo juntos",
 }
 
 T.fr = {
@@ -1171,6 +1174,7 @@ T.fr = {
     WIPE_PLACES_TIP = "Efface les lieux et passages de tous les personnages.",
     WIPE_MOBS_TIP = "Efface les cadavres et le butin comptés de chaque monstre.",
     WIPE_GOLD_TIP = "Efface les comptes et les ventes.",
+    PL_BOTH = "Seul et en groupe, au total",
 }
 
 T.pl = {
@@ -1462,6 +1466,7 @@ T.pl = {
     WIPE_PLACES_TIP = "Czyści miejsca i przejścia wszystkich postaci.",
     WIPE_MOBS_TIP = "Czyści policzone zwłoki i łupy każdego potwora.",
     WIPE_GOLD_TIP = "Czyści księgę i sprzedaż.",
+    PL_BOTH = "Solo i grupa razem",
 }
 
 T.pt = {
@@ -1753,6 +1758,7 @@ T.pt = {
     WIPE_PLACES_TIP = "Limpa os lugares e corridas de todos os personagens.",
     WIPE_MOBS_TIP = "Limpa os corpos e saques contados de cada monstro.",
     WIPE_GOLD_TIP = "Limpa as contas e as vendas.",
+    PL_BOTH = "Solo e grupo juntos",
 }
 
 T.ru = {
@@ -2044,6 +2050,7 @@ T.ru = {
     WIPE_PLACES_TIP = "Очистит места и забеги всех персонажей.",
     WIPE_MOBS_TIP = "Очистит счёт трупов и добычи по каждому мобу.",
     WIPE_GOLD_TIP = "Очистит учёт и продажи.",
+    PL_BOTH = "Соло и группа вместе",
 }
 
 T.zh = {
@@ -2335,6 +2342,7 @@ T.zh = {
     WIPE_PLACES_TIP = "清除所有角色的地点和副本记录。",
     WIPE_MOBS_TIP = "清除每种怪物的尸体和掉落统计。",
     WIPE_GOLD_TIP = "清除账本和销售记录。",
+    PL_BOTH = "单人与组队合计",
 }
 
 ns.T = T

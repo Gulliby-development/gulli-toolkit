@@ -34,7 +34,7 @@ function ns.MobLines(row)
     return lines
 end
 
-local COLS = { { "name", "COL_MOB" }, { "place", "COL_WHERE", 130 }, { "corpses", "COL_CORPSES", 76 }, { "each", "COL_ONE", 92 } }
+local COLS = { { "name", "COL_MOB" }, { "place", "COL_WHERE", 130 }, { "corpses", "COL_CORPSES", 76 }, { "each", "COL_ONE", 84 } }
 
 local function build(p, width, top, mine)
     local page = CreateFrame("Frame", nil, p)
@@ -60,8 +60,8 @@ local function build(p, width, top, mine)
             r.icon:SetIcon(MOB_ICON)
             r.name:SetText((few and S.Hex(S.MUTED) or "") .. (m.name or "?") .. (few and "|r" or ""))
             r.cells[2]:SetText(S.Hex(S.MUTED) .. (m.place or "") .. "|r")
-            r.cells[3]:SetText((few and S.Hex(S.MUTED) or "") .. ns.Short(m.corpses) .. (few and "|r" or ""))
-            r.cells[4]:SetText(few and S.Hex(S.FAINT) .. L.MB_MORE:format(m.left) .. "|r" or S.MoneyText(m.each or 0, true))
+            r.cells[3]:SetText((few and S.Hex(S.MUTED) or "") .. (few and ("%d / %d"):format(m.corpses, m.corpses + m.left) or ns.Short(m.corpses)) .. (few and "|r" or ""))
+            r.cells[4]:SetText(few and S.Hex(S.FAINT) .. "-|r" or S.MoneyText(m.each or 0, true))
         end,
     })
     ui.side = K.SideHead(side, L.MB_PICK)

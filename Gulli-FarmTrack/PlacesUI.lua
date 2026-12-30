@@ -116,7 +116,7 @@ function ns.PlaceCard(z)
             end
             if #list == 0 then lines[#lines + 1] = { note = L.BUFF_WAIT } end
         end
-        lines[#lines + 1] = { head = L.COL_TOTAL }
+        lines[#lines + 1] = { head = L.PL_BOTH }
     end
     add(L.COL_TOTAL, S.MoneyText(z.total, true))
     add(L.LEG_SAFE, S.MoneyText(z.confirmed, true))
@@ -139,8 +139,8 @@ end
 
 -- ---- the page ----
 
-local COLS = { { "name", "COL_PLACE" }, { "runs", "COL_RUNS", 62 }, { "typical", "COL_TYPICAL", 76 },
-               { "time", "COL_TIME", 62 }, { "gph", "COL_GPH", 76 }, { "total", "COL_TOTAL", 82 } }
+local COLS = { { "name", "COL_PLACE" }, { "runs", "COL_RUNS", 58 }, { "typical", "COL_TYPICAL", 94 },
+               { "time", "COL_TIME", 56 }, { "gph", "COL_GPH", 72 }, { "total", "COL_TOTAL", 66 } }
 
 local function listPage(p, width)
     local page = CreateFrame("Frame", nil, p)
@@ -162,7 +162,7 @@ local function listPage(p, width)
             r.mix:SetHeight(4)
             r.name:ClearAllPoints()
             r.name:SetPoint("BOTTOMLEFT", r.icon, "RIGHT", 8, -3)
-            r.name:SetPoint("RIGHT", -384, 0)
+            r.name:SetPoint("RIGHT", -374, 0)
             r.remove = S.Close(r, function() if r.item then ns.RemovePlaceRow(r.item) end end)
             r.remove:ClearAllPoints()
             r.remove:SetPoint("RIGHT", 2, 0)
@@ -214,9 +214,7 @@ function ns.BuildPlaces(body, width)
     ui.part = S.Tabs(p, { L.PT_PLACES, L.PT_MOBS, L.PT_WAYS }, nil, function(i) place.part = i; ns.Refresh() end, 28)
     ui.part.frame:ClearAllPoints()
     ui.part.frame:SetPoint("TOPLEFT", 0, -TOP)
-    ui.mine = S.SwitchLabel(p, L.F_MINE, function() return place.mine end,
-        function(v) place.mine = v; ns.Refresh() end, 170)
-    ui.mine:SetPoint("TOPRIGHT", 0, -TOP - 2)
+    ui.mine = K.Mine(p, -TOP - 2, function() return place.mine end, function(v) place.mine = v; ns.Refresh() end)
     local labels = {}
     for i, k in ipairs(ns.PLACE_FILTERS) do labels[i] = L["F_" .. k:upper()] end
     ui.filter = S.Tabs(p, labels, nil, function(i) place.filter = i; ns.Refresh() end, 28)
@@ -224,6 +222,9 @@ function ns.BuildPlaces(body, width)
     ui.filter.frame:SetPoint("RIGHT", ui.mine, "LEFT", -12, 0)
     return p
 end
+
+-- Shows a part, as a click on its tab does.
+function ns.PickPlacePart(i) place.part = i; if ui then ui.part:Select(i, true) end; ns.Refresh() end
 
 -- The parts beside the places: { build(p, width, top), paint(page) }, by their number.
 ns.PlaceParts = {}

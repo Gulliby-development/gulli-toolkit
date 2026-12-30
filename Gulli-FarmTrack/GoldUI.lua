@@ -258,6 +258,9 @@ local function paintSales()
     return sum
 end
 
+-- Shows a part, as a click on its tab does.
+function ns.PickGoldPart(i) gold.part = i; if ui then ui.part:Select(i, true) end; ns.Refresh() end
+
 function ns.BuildGold(body, width)
     local p = CreateFrame("Frame", nil, body)
     ui = { pages = {} }
@@ -273,8 +276,7 @@ function ns.BuildGold(body, width)
     ui.part = S.Tabs(p, { L.GT_LEDGER, L.GT_SALES }, nil, function(i) gold.part = i; ns.Refresh() end, 28)
     ui.part.frame:ClearAllPoints()
     ui.part.frame:SetPoint("TOPLEFT", 0, -TOP)
-    ui.mine = S.SwitchLabel(p, L.F_MINE, function() return gold.mine end, function(v) gold.mine = v; ns.Refresh() end, 170)
-    ui.mine:SetPoint("TOPRIGHT", 0, -TOP - 2)
+    ui.mine = K.Mine(p, -TOP - 2, function() return gold.mine end, function(v) gold.mine = v; ns.Refresh() end)
     local labels = {}
     for i, k in ipairs(ns.GOLD_PERIODS) do labels[i] = L["GP_" .. k:upper()] end
     ui.period = S.Tabs(p, labels, nil, function(i) gold.period = i; ns.Refresh() end, 28)

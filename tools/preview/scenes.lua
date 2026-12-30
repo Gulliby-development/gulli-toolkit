@@ -2591,9 +2591,9 @@ local function ftTab(i)
 end
 S.farmtrack = { default = { spec = ftSpec, open = ftTab(1) },
     farm = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.AddTarget("gold", nil, 500000); ns.Toggle(); select(3, ns.Parts()):Select(2); ns.Refresh() end },
-    places = { spec = ftSpec, open = function(ns, W) ftTab(3)(ns, W); ns.SetPref("panel", false) end },
-    placesempty = { spec = { now = 0 }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(3) end },
-    settings = { spec = ftSpec, open = ftTab(4) },
+    places = { spec = ftSpec, open = function(ns, W) ftTab(4)(ns, W); ns.SetPref("panel", false) end },
+    placesempty = { spec = { now = 0 }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(4) end },
+    settings = { spec = ftSpec, open = ftTab(5) },
     panel = { spec = ftSpec, open = function(ns, W) ftFarm(ns, W); ns.AddTarget("item", 4338, 200); ns.Refresh() end,
               crop = "GulliFarmTrackPanel" },
     -- no target, no dungeon: the money alone
@@ -2611,6 +2611,103 @@ S.farmtrack = { default = { spec = ftSpec, open = ftTab(1) },
                     ns.Toggle()
                 end },
     empty = { spec = { now = 0 }, open = function(ns) ns.Toggle() end } }
+-- Farm Tracker's Gold page, the mobs, a route and the card of a finished run, at a real date.
+local ftNow = 1767000000
+local FT_TILES = { [1448] = "Felwood" }
+local ftBook = { now = ftNow, zone = "Felwood", gold = 4821300, ah = { [4338] = 1100, [8846] = 4200, [12803] = 98000, [14047] = 900, [13468] = 610000 },
+    items = { [4338] = { class = 7, sell = 25, quality = 1 }, [8846] = { class = 7, sell = 60, quality = 1 }, [12803] = { class = 7, sell = 400, quality = 2 },
+              [14047] = { class = 7, sell = 40, quality = 1 }, [13468] = { class = 7, sell = 1000, quality = 1 }, [2589] = { class = 7, sell = 13, quality = 1 } } }
+local FT_ITEMS = { [4338] = { "Mageweave Cloth", "INV_Fabric_Mageweave_01" }, [8846] = { "Gromsblood", "INV_Misc_Herb_16" },
+    [12803] = { "Living Essence", "Spell_Nature_AbolishMagic" }, [14047] = { "Runecloth", "INV_Fabric_PurpleFire_01" },
+    [13468] = { "Black Lotus", "INV_Misc_Herb_BlackLotus" } }
+local function ftBooks(ns, W)
+    ftItems()
+    for id, x in pairs(FT_ITEMS) do W.names = W.names or {}; W.names[id] = x end
+    local name, icon = C_Item.GetItemNameByID, C_Item.GetItemIconByID
+    C_Item.GetItemNameByID = function(id) return FT_ITEMS[id] and FT_ITEMS[id][1] or name and name(id) end
+    C_Item.GetItemIconByID = function(id) return FT_ITEMS[id] and "Interface\\Icons\\" .. FT_ITEMS[id][2] or icon and icon(id) end
+    local db, me = ns.db, ns.CharKey()
+    local days = {}
+    for i = 0, 13 do
+        local k = (i * 7) % 5 + 1
+        days[ns.DayKey(ftNow - i * 86400)] = { i = { ah = 41000 * k, loot = 23000 + 5100 * ((i * 3) % 4), vendor = 11800, quest = i % 3 == 0 and 9000 or 0, mail = i == 2 and 25000 or 0 },
+            o = { ah = i % 4 == 1 and 76000 or 8000, repair = 6400, flight = 900 * (i % 3), trainer = i == 5 and 52000 or 0, fees = 2100 }, own = i == 1 and 150000 or 0 }
+    end
+    db.gold = { [me] = { name = "Tester", class = "ROGUE", days = days } }
+    ns.s.gold = { i = { loot = 41200, vendor = 18400, ah = 96300, quest = 7500 }, o = { repair = 6400, flight = 1250, fees = 900, ah = 12000 }, own = 0 }
+    db.sold = {}
+    for i = 1, 26 do
+        local x = ({ { 14047, 20, 800 }, { 4338, 20, 1000 }, { 8846, 5, 4600 }, { 12803, 1, 91000 }, { 13468, 1, 560000 } })[i % 9 == 0 and 5 or i % 4 + 1]
+        local price = x[2] * (x[3] + x[3] * ((i * 7) % 11 - 5) / 60)
+        price = math.floor(price)
+        db.sold[i] = { t = ftNow - i * 19000, name = FT_ITEMS[x[1]][1], id = x[1], n = x[2], price = price, cut = math.floor(price * .05), who = me }
+    end
+    ftLife()
+    db.life = { [me] = GulliFarmTrackDB.life["Player-1-0001"] }
+    local zf = db.life[me].zones["inst:209"]
+    local function log(list)
+        local out = {}
+        for i, r in ipairs(list) do out[i] = { at = ftNow - i * 5000, sec = r[1], copper = r[2], safe = math.floor(r[2] * .64), b = r[3] } end
+        return out
+    end
+    zf.by = { s = { runs = 9, sec = 10460, copper = 2360000, best = 1012, bestAt = ftNow - 90000,
+                    log = log({ { 1040, 262000, "24799" }, { 1087, 248000, "24799" }, { 1012, 301000, "24799,11406" }, { 1204, 239000, "" }, { 1230, 255000, "11406" }, { 1188, 243000, "" } }) },
+              g = { runs = 5, sec = 5340, copper = 1300000, best = 905, bestAt = ftNow - 190000,
+                    log = log({ { 980, 171000, "" }, { 905, 182000, "24799" }, { 1010, 169000, "" }, { 995, 176000, "" } }) } }
+    C_Spell = { GetSpellInfo = function(id)
+        if id == 24799 then return { name = "Well Fed", iconID = "Interface\\Icons\\Spell_Misc_Food" } end
+        if id == 11406 then return { name = "Elixir of Demonslaying", iconID = "Interface\\Icons\\INV_Potion_27" } end
+    end }
+    local function mob(n, w, c, m, i) return { n = n, w = w, c = c, m = m, i = i, k = { [14047] = math.floor(c * .4), [12803] = 7, [4338] = math.floor(c * .2), [8846] = 13 }, at = ftNow } end
+    db.mobs = { [me] = { [7086] = mob("Cursed Ooze", "Felwood", 64, 9100, { [14047] = 12 }), [7149] = mob("Withered Protector", "Felwood", 128, 51000, { [12803] = 9, [8846] = 14 }),
+        [7156] = mob("Deadwood Den Watcher", "Felwood", 212, 168000, { [14047] = 171, [4338] = 60 }), [7271] = mob("Witch Doctor Zum'rah", "Zul'Farrak", 9, 21000, { [4338] = 4 }),
+        [7246] = mob("Sandfury Shadowhunter", "Zul'Farrak", 88, 71000, { [4338] = 74 }), [7440] = mob("Winterfall Den Watcher", "Winterspring", 143, 131000, { [14047] = 128 }) } }
+    local pts, drops = {}, {}
+    for i = 0, 60 do
+        local a = i / 60 * 5.6
+        pts[#pts + 1] = math.floor((.47 + .10 * math.cos(a) + .012 * math.sin(a * 5)) * 10000)
+        pts[#pts + 1] = math.floor((.42 + .27 * math.sin(a) + .010 * math.cos(a * 7)) * 10000)
+        if i % 5 == 2 then drops[#drops + 1] = { pts[#pts - 1], pts[#pts], i % 3 == 0 and 14047 or 8846, i % 4 + 1 } end
+    end
+    drops[#drops + 1] = { pts[61], pts[62], 12803, 1 }
+    drops[#drops + 1] = { pts[91], pts[92], 13468, 1 }
+    drops[#drops + 1] = { pts[31], pts[32], "gold", 1400 }
+    db.routes = { { who = me, zone = "world:Felwood", name = "Felwood", map = 1448, at = ftNow - 4000, sec = 2520, copper = 846000, pts = table.concat(pts, ","), drops = drops },
+                  { who = me, zone = "world:Felwood", name = "Felwood", map = 1448, at = ftNow - 94000, sec = 1980, copper = 163000, pts = table.concat(pts, ",", 1, 60), drops = {} },
+                  { who = me, zone = "world:Tanaris", name = "Tanaris", map = 1446, at = ftNow - 194000, sec = 1500, copper = 98000, pts = "3000,4000,3500,4200", drops = {} } }
+    C_Map = C_Map or {}
+    C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
+    C_Map.GetMapArtLayerTextures = function(id)
+        local z, files = FT_TILES[id], {}
+        for i = 1, z and 12 or 0 do files[i] = "Interface\\WorldMap\\" .. z .. "\\" .. z .. i end
+        return files
+    end
+    ns.SetPref("panel", false)
+end
+local function ftPage(tab, part, more)
+    return { spec = ftBook, open = function(ns, W)
+        ftBooks(ns, W)
+        ns.Toggle(); select(3, ns.Parts()):Select(tab)
+        if tab == 3 then ns.PickGoldPart(part) else ns.PickPlacePart(part) end
+        if more then more(ns, W) end
+        ns.Refresh()
+    end }
+end
+S.farmtrack.gold = ftPage(3, 1, function(ns) ns.PickGoldPart(1); ns.GoldState().period = 3 end)
+S.farmtrack.sales = ftPage(3, 2)
+S.farmtrack.goldempty = { spec = { now = ftNow }, open = function(ns) ns.Toggle(); select(3, ns.Parts()):Select(3); ns.Refresh() end }
+S.farmtrack.kinds = ftPage(4, 1, function(ns) ns.PlaceState().pick = "inst:209" end)
+S.farmtrack.mobs = ftPage(4, 2)
+S.farmtrack.routes = ftPage(4, 3)
+S.farmtrack.routesempty = { spec = { now = ftNow }, open = function(ns) ns.PlaceState().part = 3; ns.Toggle(); select(3, ns.Parts()):Select(4); ns.Refresh() end }
+S.farmtrack.result = { spec = ftBook, crop = "GulliFarmTrackResult", open = function(ns, W)
+    ftBooks(ns, W)
+    ns.SetPref("runCard", true)
+    C_Timer.After = function() end -- the card stays for the picture
+    ns.OnResult({ key = "inst:209", name = "Zul'Farrak", group = false, runs = 10, sec = 1004, copper = 291000, hour = 1043000, record = true,
+                  usual = { sec = 1137, copper = 251000 }, dSec = -0.12, dCopper = 0.16, dHour = 0.31 })
+end }
+
 
 -- Fishing: half an hour at a pool, a lure on the pole.
 local function fiPlay(ns, W)

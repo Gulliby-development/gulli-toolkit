@@ -47,6 +47,15 @@ function K.Plain(parent, layer, c, alpha)
     return t
 end
 
+-- The switch "This character" at the right end of a row, its words inside the page.
+function K.Mine(parent, y, get, set)
+    local s = S.SwitchLabel(parent, L.F_MINE, get, set)
+    local w = math.min(170, math.ceil(s.label:GetStringWidth() or 0) + 4)
+    s.label:SetWidth(w)
+    s:SetPoint("TOPRIGHT", -w - 4, y)
+    return s
+end
+
 -- "o Safe  o Auction": coloured dots with their words, so no colour stands alone.
 function K.Legend(list)
     local out = {}
@@ -221,7 +230,7 @@ function K.Lines(parent, n, top)
         r.label:SetJustifyH("LEFT")
         r.mid = S.Text(r, 12)
         r.mid:SetJustifyH("RIGHT")
-        r.mid:SetPoint("RIGHT", -84, 0)
+        r.mid:SetPoint("RIGHT", -78, 0)
         K.ItemTip(r, function() return r.id end)
         local enter = r:GetScript("OnEnter")
         r:SetScript("OnEnter", function(self, ...)
