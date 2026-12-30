@@ -6388,4 +6388,177 @@ test("broken saves: every wrong entry is dropped, the good ones stay and the win
     n.Refresh()
 end)
 
+-- ---------- why a profit run ends, and the player's own number of crafts (#1520) ----------
+
+local function bagState()
+    return { skill = 100, cap = 150, level = 30, name = "Tailoring", items = {
+        cloth = { name = "Linen Cloth", ah = 10, age = 0, vend = 1 },
+        good = { name = "Good Bag", ah = 5000, age = 0, vend = 100 },
+    }, recipes = {
+        good = { name = "Good Bag", skill = { 45, 70, 95 }, r = { cloth = 4 }, out = "good", learned = true },
+    } }
+end
+
+test("a profit run says which limit ended it, each with its text", function()
+    local c = core()
+    local function ends(key, st, P, own)
+        local e = c.Earn(st, prefs(P), own)
+        assert(e.stopBy, key .. ": a reason")
+        eq(e.stopBy[1], key)
+        local note, set = c.EarnNote(e, st)
+        assert(note and note ~= "", key .. ": a text")
+        assert(not note:find("%%"), key .. ": filled in")
+        eq(set, key == "buy" or key == "sell" or key == "gain", key .. ": a setting moves it")
+        return e, note
+    end
+    local e = ends("max", bagState(), { maxSell = 0, maxBuy = 0 })
+    eq(e.crafts, c.EARN_MAX)
+    e = ends("sell", bagState(), { maxSell = 3, maxBuy = 0 })
+    eq(e.crafts, 3); eq(e.stopBy[2], 3)
+    local _, note = ends("buy", bagState(), { maxSell = 0, maxBuy = 20 })
+    assert(note:find("Linen Cloth", 1, true) and note:find(c.L.P_maxBuy, 1, true) and note:find("20", 1, true), note)
+    -- both would end it: the one that did
+    e = ends("buy", bagState(), { maxSell = 30, maxBuy = 20 })
+    eq(e.crafts, 5)
+    -- fewer on sale than the setting
+    local st = bagState()
+    st.items.good.lots = { t = 1000, l = { { 5000, 4 } } }
+    st.now = 1060
+    e = ends("market", st, { maxSell = 10, maxBuy = 0 })
+    eq(e.stopBy[2], 4)
+    -- own cloth only, and it ends
+    st = bagState()
+    st.items.cloth.bags = 12
+    e, note = ends("stock", st, { maxSell = 0, maxBuy = 0 }, true)
+    eq(e.crafts, 3)
+    assert(note:find("Linen Cloth", 1, true), note)
+    -- the bags end and the auction's cloth is dear: too little is left, or nothing
+    st = bagState()
+    st.items.cloth.bags = 8
+    st.items.cloth.ah = 1000
+    ends("gain", st, { maxSell = 0, maxBuy = 0, minGain = 850, chance = 100 })
+    st = bagState()
+    st.items.cloth.bags = 8
+    st.items.cloth.ah = 1200
+    ends("nogain", st, { maxSell = 0, maxBuy = 0, minGain = 0, chance = 100 })
+    -- a run without a craft gives its own warning, no reason
+    st = bagState()
+    st.items.good.ah = 30; st.items.good.vend = 1
+    e = c.Earn(st, prefs({ maxSell = 0 }))
+    eq(e.stopBy, nil)
+    eq((c.EarnNote(e, st)), nil)
+end)
+
+test("the player's own number of crafts goes past the limits and is paid in full", function()
+    local c = core()
+    local st = bagState()
+    local P = prefs({ maxSell = 3, maxBuy = 20 })
+    local auto = c.Earn(st, P)
+    local e = c.Earn(st, P, nil, nil, { rid = "good", n = 60 })
+    eq(e.crafts, 60, "past the auction limits and EARN_MAX")
+    eq(e.want, 60); eq(e.stopBy, nil)
+    eq(e.ahBuy.cloth, 240, "the cloth for all of them")
+    eq(e.sellAH.good, 3, "the auction still takes no more")
+    eq(e.sellVendor.good, 57)
+    -- a bag costs 40 in cloth and a vendor pays 100: under the least gain
+    eq(e.low, 57)
+    assert(c.EarnNote(e, st):find("57", 1, true))
+    assert(e.net > auto.net, "still a gain in all")
+    -- at a loss it is made too, and said
+    st.items.good.vend = 10
+    e = c.Earn(st, P, nil, nil, { rid = "good", n = 10 })
+    eq(e.crafts, 10); eq(e.loss, 7); eq(e.low, nil)
+    -- fewer than pay
+    eq(c.Earn(st, P, nil, nil, { rid = "good", n = 1 }).crafts, 1)
+    -- more than there is cloth for: as many as can be made, and why
+    st = bagState()
+    st.items.cloth.bags = 12
+    e = c.Earn(st, prefs({}), true, nil, { rid = "good", n = 10 })
+    eq(e.crafts, 3); eq(e.stopBy[1], "stock")
+    -- a recipe that is not there any more: the ordinary run
+    e = c.Earn(st, prefs({}), true, nil, { rid = "gone", n = 10 })
+    eq(e.want, nil); assert(e.crafts > 0)
+end)
+
+-- a window whose profit run crafts something: any gain counts
+local function earnGame()
+    local n = game()
+    n.db.prefs.minGain = 0
+    n.Toggle(); n.Calculate()
+    n.ChooseMode("earn")
+    return n
+end
+local function earnStop(n)
+    for i, s in ipairs(n.view.route) do if s.title == "STOP_EARN" then return i, s end end
+end
+
+test("the craft stop of a profit run: its number of crafts, why it ends, and Automatic", function()
+    local n = earnGame()
+    local i = earnStop(n)
+    assert(i, kinds(n.view.route))
+    n.Select(i)
+    local f = n.ui.panel.count
+    assert(f and f:IsShown(), "the row")
+    local auto = n.StopAction(i).count
+    eq(auto.own, false)
+    eq(f.stepper.value:GetText(), tostring(auto.n))
+    assert((f.note:GetText() or "") ~= "", "why it ends")
+    local net, saved = n.view.plan.net, #(n.view.route)
+    -- one click more, or less when nothing more can be made
+    W.Click(f.stepper.minus)
+    i = earnStop(n)
+    eq(n.StopAction(i).count.n, auto.n - 1)
+    eq(n.view.plan.want, auto.n - 1)
+    eq(n.view.mode, "earn")
+    assert(n.view.plan.net ~= net, "the profit is another one")
+    n.Select(i)
+    assert(f.btn:IsShown())
+    eq(f.btn:GetText(), n.L.COUNT_AUTO)
+    -- typed
+    f.stepper.typeHit:GetScript("OnClick")(f.stepper.typeHit)
+    f.stepper.edit:SetText("2")
+    f.stepper.edit:GetScript("OnEditFocusLost")(f.stepper.edit)
+    eq(n.view.plan.want, 2)
+    -- a new calculation keeps it, a craft made counts down, nothing of it is saved
+    n.Calculate()
+    eq(n.view.plan.want, 2)
+    n.OnCast(n.earnCount.rid)
+    eq(n.earnCount.n, 1)
+    for k in pairs(n.db.prefs) do assert(not tostring(k):lower():find("count"), k) end
+    -- another route does not take it
+    n.ChooseMode("own")
+    eq(n.view.plan and n.view.plan.want, nil)
+    n.ChooseMode("earn")
+    i = earnStop(n); n.Select(i)
+    W.Click(f.btn)
+    eq(n.earnCount, nil)
+    eq(n.view.plan.want, nil)
+    -- other stops and tabs have no such row
+    for k, s in ipairs(n.view.route) do
+        if s.title ~= "STOP_EARN" then n.Select(k); assert(not f:IsShown(), s.title) end
+    end
+    n.ChooseMode("l1")
+    for k in ipairs(n.view.route) do n.Select(k); assert(not f:IsShown()) end
+end)
+
+test("the own number of crafts: a reset drops it, the simulation never has it", function()
+    local n = earnGame()
+    local _, s = earnStop(n)
+    n.SetEarnCount(s.segs[1].rid, 2)
+    eq(n.view.plan.want, 2)
+    n.ResetPrefs()
+    eq(n.earnCount, nil)
+    n.Calculate(); n.ChooseMode("earn")
+    n.SetEarnCount(s.segs[1].rid, 2)
+    local c = n.earnCount
+    n.SimOpen()
+    n.SimSet({ line = 171, from = 20, to = 60, empty = true })
+    assert(n.SimStart()); n.Recalc(false)
+    assert(n.view.state.sim)
+    eq(n.EarnCount(n.view.state), nil)
+    n.SetEarnCount(s.segs[1].rid, 9)
+    eq(n.earnCount, c, "untouched")
+    n.SimStop()
+end)
+
 W.finish()

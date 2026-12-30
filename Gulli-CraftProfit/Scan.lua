@@ -1573,6 +1573,7 @@ function ns.OnCast(spell)
     if not rid then return false end
     v.made = v.made or {}
     v.made[rid] = (v.made[rid] or 0) + 1
+    ns.CountMade(rid)
     local b = ns.batch
     if b and b.rid == rid then
         b.made, b.cast = b.made + 1, nil
