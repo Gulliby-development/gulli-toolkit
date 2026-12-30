@@ -2018,17 +2018,35 @@ local function learnedSet(state)
     return k
 end
 
+-- What one unit brings once it is sold, less the auction's cut, and where: the share that sells
+-- does not lower it.
+local function soldValue(state, P, id)
+    return ns.SellValue(state, setmetatable({ chance = 100 }, { __index = P }), id, 0)
+end
+
 -- One craft of a recipe now: what its reagents cost, what it sells for and where, the profit, and
 -- how many the own stock makes. nil when a reagent is not to be had. `known`: the recipes that may
 -- make reagents (ns.LearnedSet), `st`: the own stock (ns.Stock).
+-- The profit is that of a craft that sells: the price, less the auction's cut, less the reagents
+-- (owner's decision of 2026-12-30). The share that sells counts in the routes; here it is only
+-- `risk`, the profit when `share` percent of the crafts sell, nil where everything sells.
 local function craftRow(state, P, st, known, rid)
     local r = state.recipes[rid]
     local cost = reagentCost(state, P, st, known, rid)
     -- another profession's recipe only makes reagents here; it is no craft of this one
     if cost >= math.huge or r.other then return nil end
-    local value, how = 0, "vendor"
-    if r.out then value, how = ns.SellValue(state, P, r.out, 0) end
-    value = value * (r.count or 1)
+    local value, how, count = 0, "vendor", r.count or 1
+    if r.out then value, how = soldValue(state, P, r.out) end
+    local it = state.items[r.out] or {}
+    local price, cut, risk, share = value * count, nil, nil, nil
+    if how == "ah" then
+        price, cut = it.ah * count, P.neutral and ns.NEUTRAL_CUT or ns.CUT
+        local p = ns.SellChance(P, r.out)
+        if p < 1 then
+            risk, share = (p * value + (1 - p) * ((it.vend or 0) - ns.Deposit(it))) * count - cost, P.chance
+        end
+    end
+    value = value * count
     local can = math.huge
     for id, n in pairs(r.r) do can = math.min(can, math.floor(left(st, id) / n)) end
     can = math.min(can, ns.CdLeft(state, r))
@@ -2041,9 +2059,12 @@ local function craftRow(state, P, st, known, rid)
     if r.toolBlocked then tool = tool or {} end
     if tool then can = 0 end
     return { recipe = rid, name = r.name, cost = cost, value = value, how = how,
+             count = count, price = price, cut = cut, risk = risk, share = share,
+             -- nothing to sell (an enchant), or nobody has a price for it: only the cost is known
+             sold = r.out ~= nil and value > 0, age = it.age,
              profit = value - cost, can = can == math.huge and 0 or can, cd = r.cd, cdReady = r.cdReady,
              tool = tool,
-             color = ns.Color(r, state.skill), stale = ((state.items[r.out] or {}).age or 0) > ns.FRESH_DAYS }
+             color = ns.Color(r, state.skill), stale = (it.age or 0) > ns.FRESH_DAYS }
 end
 ns.CraftRow, ns.LearnedSet = craftRow, learnedSet
 
@@ -2093,13 +2114,13 @@ function ns.Recipes(state, P, mine)
         if mine and r.learned and not r.other then
             local cost = reagentCost(state, P, st, known, rid)
             local profit = cost < math.huge
-                and (r.out and ns.SellValue(state, P, r.out, 0) or 0) * (r.count or 1) - cost or nil
+                and (r.out and soldValue(state, P, r.out) or 0) * (r.count or 1) - cost or nil
             rows[#rows + 1] = { recipe = rid, name = r.name, cd = r.cd, src = "learned", skill = r.skill and r.skill[1], profit = profit }
         elseif not mine and not r.learned and r.src then
             -- a reagent with no price anywhere makes the cost unknown, not a number
             local cost = reagentCost(state, P, st, known, rid)
             local profit = cost < math.huge
-                and (r.out and ns.SellValue(state, P, r.out, 0) or 0) * (r.count or 1) - cost or nil
+                and (r.out and soldValue(state, P, r.out) or 0) * (r.count or 1) - cost or nil
             local pay = (profit and profit > 0 and r.src.cost and r.src.cost > 0) and math.max(1, math.ceil(r.src.cost / profit)) or nil
             rows[#rows + 1] = { recipe = rid, name = r.name, cd = r.cd, src = r.src.t, text = r.src.text, cost = r.src.cost,
                                 est = r.src.est, who = r.src.who,
