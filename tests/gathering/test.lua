@@ -251,6 +251,30 @@ test("a zone's gold is of an hour, by what the player takes", function()
     end
 end)
 
+test("one heavy thorium stands for eight rich in the zone they share", function()
+    Fake({ ore = 300, level = 60, prices = pricesOf(1000) })
+    local ns = Enter()
+    local heavy, rich, seen = nodeOf(ns, "heavythorium"), nodeOf(ns, "richthorium"), 0
+    local weight = ns.YIELDS.heavythorium[1] / ns.YIELDS.richthorium[1]
+    for map, z in pairs(ns.Routes.Zones()) do
+        local places = ns.Routes.Count(map, heavy) or 0
+        if places > 0 then
+            -- by the places of the whole zone, not by the weight alone: new places ask for a new weight
+            local each = ns.Routes.Count(map, rich) / (places * weight)
+            ok(each > 7.5 and each < 8.5, map .. " rich for one heavy: " .. each)
+        end
+        for _, loop in ipairs(z.ore or {}) do
+            if loop[4][heavy] and loop[4][rich] then
+                seen = seen + 1
+                local g = ns.LoopGold(map, loop)
+                local h, r = g.node[heavy] / ns.NodeGold(heavy), g.node[rich] / ns.NodeGold(rich)
+                ok(r / h > 6 and r / h < 10, map .. " rich for one heavy on a loop: " .. r / h)
+            end
+        end
+    end
+    ok(seen > 0, "loops with both")
+end)
+
 test("one Black Lotus stands in a zone, however many places it has", function()
     Fake({ herb = 300, level = 60, prices = pricesOf(1, { [13468] = 1000000 }) })
     local ns = Enter()

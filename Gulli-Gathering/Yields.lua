@@ -12,6 +12,10 @@ local _, ns = ...
 -- hits, a small thorium vein 1 or 2 (DisenchantInfo by majouli, GPL-3.0), so the numbers are the chance
 -- times 3 or 1.5. Silver, gold, truesilver and dark iron: their recorded gathers for each of their places
 -- beside those of the usual vein there.
+-- Heavy thorium shares its places in Mount Hyjal with rich thorium, and nobody published how often it is the
+-- one that stands there. The owner's pick of 2026-12-30 is one heavy to eight rich over the whole zone, and
+-- .166 gives that for its 141 heavy and 187 rich places. It lies between a player's hour there (1 heavy, 24
+-- rich) and Wowhead's gathers (732 heavy, 2597 rich in all zones). A better count replaces it.
 -- Nobody counted Fel Creep, Tainted Vitriol and the amber's own loot yet, so they are left out.
 ns.YIELDS = {
     peacebloom = { 1, 2447, 4, 268415, .011 },
@@ -60,7 +64,7 @@ ns.YIELDS = {
         12799, .015, 12800, .015, 7910, .014, 12364, .012 },
     richthorium = { 1, 10620, 2.7, 12365, 2.34, 12363, .162, 249426, .111, 12799, .042, 12364, .03,
         7910, .027, 12800, .024, 7067, .021, 7068, .021, 12361, .021 },
-    heavythorium = { 1, 248815, 2.67, 10620, 2.55, 12365, 2.01, 249426, .114, 248820, .102, 248819, .087,
+    heavythorium = { .166, 248815, 2.67, 10620, 2.55, 12365, 2.01, 249426, .114, 248820, .102, 248819, .087,
         12799, .03, 12361, .009, 12364, .009, 12800, .009 },
 }
 -- The scarce materials: Bountiful Harvest of the Legacy talents brings more of them, and of nothing else.
