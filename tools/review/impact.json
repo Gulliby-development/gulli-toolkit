@@ -15,7 +15,7 @@
   {"id": "catalog", "path": "^(Gulli-Treasury/Data\\.lua|tools/treasury/.*\\.(py|json))$",
    "why": "What Atlas Treasury hides or sells, others plan with.",
    "places": [["Gulli-CraftProfit/Data.lua", "gone"], ["tools/items/check.py", "gone"], ["Gulli-Loot/Real.lua", "REAL_CAP"], ["tools/bislist/build_data.py", "pvp_sides"]],
-   "ask": ["Does Craft Profit still plan something this hides, or miss a source this names?"]},
+   "ask": ["Does Craft Profit still plan something this hides, or miss a source this names?", "PvP items changed: was My BiS List's Data.lua built again?"]},
   {"id": "bis-data", "path": "^(Gulli-MyBisList/Data\\.lua|tools/bislist/.*\\.(py|json))$",
    "why": "Dungeon Journal, Buff Advisor's neighbours and Worth It read the lists and the sets.",
    "places": [["Gulli-DungeonPrep/Contents.lua", "BisByDungeon"], ["Gulli-DungeonPrep/Run.lua", "Wants"], ["tools/worthit/build_data.py", "set_pieces"]],
