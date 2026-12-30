@@ -249,6 +249,19 @@ test("a quest's reward: do its quest, then the pattern in the bags, then known; 
     eq(ns.RepState(ns.Entry(274020)), "can", "no answer from the game")
 end)
 
+test("a quest reward whose giver AllTheThings does not name leads to the giver of QuestieDB", function()
+    -- the tabard quests 98916 and 98917 (QUEST_GIVERS in the generator)
+    for side, want in pairs({ Alliance = { 276504, 275273, 98917 }, Horde = { 276502, 275276, 98916 } }) do
+        Fake({ faction = side, rep = {}, items = {}, quests = {} })
+        local ns = Load()
+        local e = ns.Entry(want[1])
+        assert(e, side .. ": the tabard is listed")
+        eq(e.npc, want[2], side .. ": who gives its quest")
+        eq(e.quest, want[3])
+        assert(ns.Data.npc[e.npc][3] > 0, side .. ": and the giver has a place on the map")
+    end
+end)
+
 test("a reward two quests give: the pattern not chosen comes again at a higher standing", function()
     -- 96414 at Friendly gives one of two schematics, 96415 at Honored the other one
     local spec = { profs = { [202] = 300 }, rep = { [2765] = { 5, 4000 } }, items = {}, quests = { [96414] = true } }

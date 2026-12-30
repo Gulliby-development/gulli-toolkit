@@ -175,6 +175,7 @@ def walk(path):
     stack = [{"fn": "", "args": []}]
     order, zone, seen = [], [], set()
     loot, shared, chests = {}, [], {}
+    headers = set(re.findall(r"^(?:local\s+)?([A-Z][A-Z0-9_]*)\s*=\s*createHeader\(", text, re.M))
 
     def wing():
         for f in reversed(stack):
@@ -209,9 +210,10 @@ def walk(path):
             elif fn == "o" and first.isdigit() and not aside():
                 stack[-1]["chest"] = int(first)
             elif fn == "i" and first.isdigit() and not aside():
-                owner = next((f["owner"] for f in reversed(stack[:-1]) if "owner" in f), None)
-                if owner and int(first) not in loot.setdefault(owner, []):
-                    loot[owner].append(int(first))
+                owner = next((f["owner"] for f in reversed(stack[:-1]) if "owner" in f), ())
+                for npc in owner if isinstance(owner, tuple) else (owner,):
+                    if int(first) not in loot.setdefault(npc, []):
+                        loot[npc].append(int(first))
                 # An item straight inside an object (a chest such as the Gordok Tribute) is that
                 # object's too; an NPC around it keeps it as before.
                 calls = [f for f in stack[:-1] if f["fn"] in ("n", "e", "i", "o")]
@@ -254,6 +256,18 @@ def walk(path):
                         crs.append(int(toks[j]))
                     j += 1
                 shared.append((crs, wing()))
+            # A fight of several bosses named by a header of the file (Hyjal's Council of Thorns):
+            # each of them is in the order, and the fight's loot is every one's.
+            elif (len(stack) >= 2 and stack[-1]["fn"] == "{" and stack[-2]["fn"] == "n"
+                    and stack[-2]["args"][:1] and stack[-2]["args"][0] in headers
+                    and toks[i + 2] == "{" and not aside()):
+                j, crs = i + 3, []
+                while j < len(toks) and toks[j] != "}":
+                    if toks[j].isdigit():
+                        crs.append(int(toks[j]))
+                        add(crs[-1])
+                    j += 1
+                stack[-2]["owner"] = tuple(crs)
         i += 1
     # Such a boss joins the order after the boss listed before it there, else before the first
     # one after it, so the order of the others stays as ATT's own entries give it.

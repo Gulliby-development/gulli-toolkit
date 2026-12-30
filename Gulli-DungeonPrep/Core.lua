@@ -1593,6 +1593,7 @@ function ns.Mend()
         and type(r.killed) == "table") then d.run = nil
     else
         if type(r.each) ~= "table" then r.each = nil end
+        if type(r.partner) ~= "table" then r.partner = nil end
         if type(r.till) ~= "number" then r.till = nil end
         if type(r.wingAt) ~= "number" then r.wing, r.wingAt = nil, nil end
     end

@@ -710,11 +710,12 @@ test("the journal data: bosses in the order of the way, the skull boss at level 
     local mave
     for _, o in ipairs(ns.Data.also[250082] or {}) do if o[1] == 250085 then mave = o end end
     assert(mave, "Mave Whisperwind is one of the Council of Thorns")
-    local buriza
-    for _, z in ipairs(ns.Data.zone.BARROW or {}) do
-        if z[1] == 278957 then buriza = z end
-    end
-    assert(buriza and buriza[2] == 4, "Buriza-Do Kyanon is Barrow Deeps' trash loot, an epic")
+    for _, l in ipairs(council[9]) do assert(l[1] ~= 278218, "the Battalion's bow is no loot of the Council") end
+    -- AllTheThings of 2026-12-30: Basaltus fights in the Time-Lost Battalion, not in the Council.
+    eq(ns.BossMain(250080), 250081, "Basaltus is one of the Time-Lost Battalion")
+    -- AllTheThings of 2026-12-30: Buriza lies in Sonya's cache, so it left the mobs' loot.
+    assert(lootOf(278397)[278957] and lootOf(278397)[278957][2] == 4, "Sonya's cache holds Buriza-Do Kyanon, an epic")
+    assert(umb[278986] and umb[278986][2] == 4, "an item seen in too few kills for a chance keeps its quality")
     local L = ns.L
     for key, list in pairs(ns.Data.boss) do
         for _, b in ipairs(list) do
@@ -3598,6 +3599,47 @@ test("the run: a number in a creature GUID never resets it (Scholomance), a dead
     eq(ns.RunTrackerView().money, 0)
     UnitIsDead, UnitCanAttack = nil, nil
     GetInstanceInfo, W.guids = nil, nil
+end)
+
+test("a partner's death never takes its boss, still alive, for a reset (the Time-Lost Battalion)", function()
+    Fake({ level = 60, areas = AREAS, instance = "raid" })
+    local ns = Load()
+    local bandalar, boss, partner
+    for _, b in ipairs(ns.Data.boss.HYJAL) do
+        if b[2]:find("^Bandalar") then bandalar = b[1] end
+    end
+    boss, partner = 250081, 250080
+    assert(bandalar, "Bandalar is a boss of Hyjal")
+    eq(ns.BossMain(261790), boss, "Astraea stands for her fight")
+    eq(ns.BossMain(250071), 257638, "Stormwraith for Sylvestris")
+    eq(ns.BossMain(259912), 278397, "Sonya's other id")
+    eq(ns.ObjectBoss("GameObject-0-1-1-1-651023-1"), 278397, "Sonya's cache is hers")
+    for _, id in pairs(ns.LOOT_OBJECTS) do assert(ns.BossDungeon(id), "a cache's boss is in the journal: " .. id) end
+    for _, id in pairs(ns.KILL_ALIAS) do assert(ns.BossDungeon(id), "an alias stands for a boss: " .. id) end
+    ns.NoteRunKill(bandalar)
+    ns.NoteRunKill(partner)
+    eq(ns.SeenAlive(boss), false, "Vaelorian still fights on")
+    assert(ns.db.run.killed[bandalar], "Bandalar stays dead")
+    ns.NoteRunKill(boss)
+    eq(ns.Slain(boss), 1, "one fight, one kill")
+    ns.NoteRunKill(partner)
+    eq(ns.SeenAlive(boss), true, "dead by its own id and alive again: a reset")
+    assert(not ns.db.run.killed[bandalar])
+    -- a wipe after the partner's death: the next pull is no reset either
+    local enc, other
+    for _, f in ipairs(ns.Data.map.ST.stops) do
+        if f[5] == 5721 then enc = f[6] elseif f[1] == "boss" and ns.BossMain(f[5]) == f[5] then other = f[5] end
+    end
+    ns.NewRun("ST")
+    ns.NoteRunKill(other)
+    ns.NoteRunKill(5720)
+    eq(ns.OnEncounterStart(enc), false, "Dreamscythe was never dead")
+    local run = ns.Run("ST")
+    assert(run.killed[other] and not run.killed[5721], "only the mark of the fight that goes on is gone")
+    ns.OnEncounterEnd(enc, 1)
+    assert(ns.Run("ST").killed[5721], "the kill counts")
+    eq(ns.Slain(5721), 1, "once")
+    eq(ns.OnEncounterStart(enc), true, "a boss dead by its own id that fights again: a new run")
 end)
 
 test("the run tracker: coins picked up and experience of one run, zero after a reset", function()

@@ -483,9 +483,9 @@ class Walk:
             ctx["cost"] = None
             # who gives it: the one to go to for a reward no vendor sells (self.givers)
             giver = table.get("qg") if table is not None else None
-            ctx["giver"] = giver if isinstance(giver, int) else 0
+            ctx["giver"] = giver if isinstance(giver, int) else QUEST_GIVERS.get(first, 0)
             if ctx["giver"] and isinstance(table.get("coord"), dict) and ctx.get("coord"):
-                self.givers[giver] = self.givers.get(giver) or ctx["coord"] + (ctx.get("side", ""),)
+                self.givers[ctx["giver"]] = self.givers.get(ctx["giver"]) or ctx["coord"] + (ctx.get("side", ""),)
         elif fn == "i" and isinstance(first, int) and ctx.get("faction"):
             row = self.rows.setdefault(ctx["faction"], {})
             cost = ctx.get("cost") or (0, 0)
@@ -695,6 +695,9 @@ FACTION_ITEMS = {20732: 15419, 20733: 15419}
 # item -> (faction, standing, npc, name). Dala Fairmaw's recipe for the Barkskin Burrow, Exalted
 # (icy-veins.com/wow-forever/barkskin-burrow-reputation-guide, dving.net, read 2026-12-29).
 FACTION_GUIDES = {13517: (2747, 8, 256629, "Recipe: Alchemist's Stone")}
+# Who gives a quest whose giver ATT does not name yet (quest -> npc): the tabard quests of the
+# Darkspear Islands, by QuestieDB's Forever corrections (foreverNPCFixes.lua, 2026-12-28).
+QUEST_GIVERS = {98916: 275276, 98917: 275273}   # Nizook Boof, Brelinda McFarry
 NEUTRAL = 4
 # The goblins of Gadgetzan and Everlook stand in ATT with their goods, but no reputation on them.
 QUARTERMASTERS = {
