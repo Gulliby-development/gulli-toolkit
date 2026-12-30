@@ -44,7 +44,7 @@
 | [Craft Profit](docs/craftprofit/README.md) | Profitable crafts and the cheapest way to level a profession, drawn as a route: where to buy, what to craft, where to sell. | `/gcp` |
 | [Legacy](docs/legacy/README.md) | The fastest next steps to your Legacy points and the next reward of the Progress Track, on every character. | `/glg` |
 | [Waylaid Crates](docs/crates/README.md) | The cheapest way to fill each Waylaid Crate from your bags, bank and the auction house, and to reach a Merchant's Favor goal. | `/gcr` |
-| [Farm Tracker](docs/farmtrack/README.md) | A small panel that counts what you farm this session (cloth, ore, herbs or gold), the rate per hour and the time to your goal. | `/gft` |
+| [Farm Tracker](docs/farmtrack/README.md) | A small panel that counts what you farm this session (cloth, ore, herbs or gold), the rate per hour and the time to your goal. It also keeps where your gold comes from, what you sold at the auction, which mobs and dungeons pay best, and your routes. | `/gft` |
 | [Fishing](docs/fishing/README.md) | Double right-click to cast, a fishing bar, a loud bobber splash, the catch looted at once and a note when your lure is gone. | `/gfi` |
 | [Worth It](docs/worthit/README.md) | The quests worth the walk: bags, quivers, WoW Forever's secrets, your class quests and the library books, with a guide that leads you to them. | `/gwi` |
 | [Vendor Flip](docs/vendorflip/README.md) | Finds lots on the auction house that cost less than a vendor pays, and for enchanters gear that is cheaper than its materials. It also keeps auction prices for the other modules. | `/gvf` |

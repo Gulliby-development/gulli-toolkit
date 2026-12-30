@@ -21,8 +21,13 @@ crates/window.png crates default
 dungeonprep/book.jpg dungeonprep home
 dungeonprep/quest.jpg dungeonprep quest dock
 dungeonprep/window.png dungeonprep default dock
+farmtrack/gold.png farmtrack gold
+farmtrack/mobs.png farmtrack mobs
 farmtrack/panel.png farmtrack panel
-farmtrack/window.png farmtrack places
+farmtrack/result.png farmtrack result
+farmtrack/routes.jpg farmtrack routes
+farmtrack/sales.png farmtrack sales
+farmtrack/window.png farmtrack kinds
 fishing/bar.png fishing bar
 fishing/window.png fishing default
 gathering/book.png gathering book
