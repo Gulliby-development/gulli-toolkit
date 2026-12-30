@@ -65,7 +65,8 @@ jobs:
         continue-on-error: true
         run: |
           python3 -I tools/bislist/gear_bonuses.py /tmp/wowsims || echo "::warning::the set bonus and enchant snapshot was not refreshed, see the lines above"
-          python3 tools/bislist/fetch.py
+          # refused: the lists stay, but the PvP sides still follow Atlas Treasury
+          python3 tools/bislist/fetch.py || echo "::warning::wowtbc.gg was not read, the BiS snapshot stays as it is"
           python3 tools/bislist/build_data.py tools/bislist/wowtbc.json Gulli-MyBisList/Data.lua /tmp/questiedb
 
       - name: Real bosses from Method

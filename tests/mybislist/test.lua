@@ -164,6 +164,14 @@ test("the other faction's items leave the list and the rest move up", function()
     eq(table.concat(ns.Resolve(REF).slots.head, ","), "101,102,103", "horde")
 end)
 
+test("a rare Premier PvP piece shows only to the side whose vendor sells it", function()
+    local HORDE, ALLIANCE = 272495, 273363
+    Fake({ faction = "Alliance" })
+    eq(table.concat(Load().Filter({ HORDE, ALLIANCE }), ","), tostring(ALLIANCE), "alliance")
+    Fake({ faction = "Horde" })
+    eq(table.concat(Load().Filter({ HORDE, ALLIANCE }), ","), tostring(HORDE), "horde")
+end)
+
 test("a slot's state against what is worn and carried", function()
     Fake({ worn = { [1] = 103, [16] = 302 }, items = { [103] = 1, [302] = 1, [401] = 1 } })
     local ns = Load()

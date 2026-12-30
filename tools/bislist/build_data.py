@@ -13,9 +13,14 @@ in the Forever item data and kept in tools/bislist/set-items.json for a run with
 """
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "questcleaner"))
+import luadata  # noqa: E402
+
+TREASURY = os.path.join(ROOT, "Gulli-Treasury", "Data.lua")
 SNAP = os.path.join(ROOT, "tools", "bislist", "wowtbc.json")
 OUT = os.path.join(ROOT, "Gulli-MyBisList", "Data.lua")
 SET_ITEMS = os.path.join(ROOT, "tools", "bislist", "set-items.json")
@@ -272,6 +277,29 @@ def role(spec):
     if spec in HEALERS:
         return "heal"
     return "dps"
+
+
+def pvp_sides(path=TREASURY):
+    """Item id -> A or H for the PvP gear one side's vendors sell, from Atlas Treasury's data (the
+    name of a rare Premier piece says no side). A piece both sides sell is left out."""
+    with open(path, encoding="utf-8") as f:
+        m = re.search(r"\bpvp = (\{.*?^\} \})", f.read(), re.S | re.M)
+    if not m:
+        raise SystemExit("no pvp table in " + path)
+    pvp, seen = luadata.parse(m.group(1)), {}
+    for s in pvp["sets"].values():
+        for piece in s[5].values():
+            for iid in (piece[2], piece[3]):
+                seen.setdefault(iid, set()).add(s[1])
+    for w in pvp["weapons"].values():
+        seen.setdefault(w[1], set()).add(w[2])
+    for r in pvp["rewards"].values():
+        seen.setdefault(r[3], set()).update(r[2])
+    seen.pop(0, None)
+    out = {iid: min(s) for iid, s in seen.items() if len(s) == 1}
+    if len(out) < 300:
+        raise SystemExit("only %d one-sided PvP items in %s" % (len(out), path))
+    return out
 
 
 def faction(name, source, kind):
@@ -542,6 +570,7 @@ def build(snap, extra=None, crafted=None, bonuses=None):
 
     # A class or dungeon set piece is for either side, whatever the site's source says.
     both = {iid for r in set_rows if r[2] != "pvp" for iid in r[7]}
+    pvp = pvp_sides()
     rows = []
     for iid in sorted(used):
         v = items[str(iid)]
@@ -551,7 +580,7 @@ def build(snap, extra=None, crafted=None, bonuses=None):
             src_index[s] = len(srcs) + 1
             srcs.append(s)
         rows.append("[" + str(iid) + "]=" + lua([ITEM_SLOT.get(slot, slot), QUALITY.get(rarity, 2), ilvl or 0,
-                                                minlvl or 0, src_index[s], None if iid in both else faction(name, src or "", kind or ""),
+                                                minlvl or 0, src_index[s], None if iid in both else pvp.get(iid) or faction(name, src or "", kind or ""),
                                                 name, _type or ""]))
     out += ["-- Sources: { kind, what, where } (boss + dungeon key, quest, rep + standing, craft + profession...;",
             "-- token + quest, boss, the quest's dungeon key, raid).",
