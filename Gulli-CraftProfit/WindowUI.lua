@@ -174,7 +174,7 @@ end
 
 -- The recipe the game's window shows now.
 function ns.WindowRecipe()
-    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
     local form = type(page) == "table" and page.SchematicForm
     local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
     return type(info) == "table" and info.recipeID or nil
