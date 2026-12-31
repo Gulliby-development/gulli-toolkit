@@ -11,6 +11,7 @@ dropper of another zone is left out. Names stay English here; the addon asks the
 name in its own language by npc id. QuestieDB is GPLv3.
 """
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +22,11 @@ OUT = os.path.join(HERE, "..", "..", "Gulli-AutoQuest", "Drops.lua")
 # An item a whole region drops (cloth, a common trade good) lists hundreds of mobs; past this many
 # the item is no quest mob's.
 MAX = 200
+
+# Invisible helpers of the game that count an objective ("[DNT] Kill Credit: ...", "PvP Mine Credit
+# Marker"): nobody can target them, so they are no quest mob. Their objective keeps an empty row,
+# which tells the addon that there is nothing to look for.
+HELPER = re.compile(r"^\[?DNT\b|^Credit$|Credit Marker$|Bomb Counter$|Invisible Trigger$|^Trigger ")
 
 # questKeys, npcKeys and itemKeys of QuestieDB (src/meta/*Meta.lua).
 Q_OBJECTIVES, Q_ZONE = 10, 17
@@ -42,6 +48,10 @@ def areas_of(npc):
     return sorted(a for a in (npc.get(N_SPAWNS) or {}) if isinstance(a, int) and a > 0)
 
 
+def helper(npc):
+    return bool(HELPER.search(npc.get(N_NAME) or ""))
+
+
 def main(root):
     quests, npcs, _, items = questie.load_forever(root)
     drops, kills, used = {}, {}, set()
@@ -50,11 +60,13 @@ def main(root):
             continue
         ob = q[Q_OBJECTIVES]
         zone = q.get(Q_ZONE) if isinstance(q.get(Q_ZONE), int) and q.get(Q_ZONE) > 0 else None
-        krows = []
+        krows, asked = [], False
         for c in seq(ob.get(1)):
             cid = c.get(1) if isinstance(c, dict) else c
-            krows.append([cid] if isinstance(cid, int) and isinstance(npcs.get(cid), dict) else [])
-        if any(krows):
+            known = isinstance(cid, int) and isinstance(npcs.get(cid), dict)
+            asked = asked or known
+            krows.append([cid] if known and not helper(npcs[cid]) else [])
+        if asked:
             kills[qid] = krows
             for r in krows:
                 used.update(r)
@@ -62,7 +74,8 @@ def main(root):
         for o in seq(ob.get(3)):
             item = o.get(1) if isinstance(o, dict) else None
             it = items.get(item) if item else None
-            ids = [n for n in seq(it.get(I_NPC_DROPS)) if isinstance(npcs.get(n), dict)] if isinstance(it, dict) else []
+            ids = [n for n in seq(it.get(I_NPC_DROPS)) if isinstance(npcs.get(n), dict)
+                   and not helper(npcs[n])] if isinstance(it, dict) else []
             ids = sorted(set(ids), key=ids.index)
             if len(ids) > MAX:
                 ids = []
@@ -84,7 +97,7 @@ def main(root):
     lines.append("}")
     lines.append("ns.KILLS = {")
     for qid in sorted(kills):
-        lines.append("    [%d] = { %s }," % (qid, ", ".join("{ %s }" % ", ".join(map(str, r)) for r in kills[qid])))
+        lines.append("    [%d] = { %s }," % (qid, ", ".join("{ %s }" % ", ".join(map(str, r)) if r else "{}" for r in kills[qid])))
     lines.append("}")
     lines.append("ns.NPC_NAME = {")
     for n in sorted(used):
