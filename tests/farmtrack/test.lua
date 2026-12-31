@@ -596,6 +596,113 @@ test("gathering is loot: skinning, mining and herbs count, and so does the mob's
     eq(ns.IsCraft(2366), false, "herb gathering")
 end)
 
+-- A loot window with these slots: { id, count, guid, guid's count, ... }. `take`: the bags get it.
+local function Window(slots)
+    GetNumLootItems = function() return #slots end
+    GetLootSlotLink = function(i) return slots[i] and ("|Hitem:%d:|h[x]|h"):format(slots[i][1]) end
+    GetLootSlotInfo = function(i) if slots[i] then return 1, "x", slots[i][2] end end
+    GetLootSourceInfo = function(i) if slots[i] then return unpack(slots[i], 3) end end
+    W.Fire("LOOT_READY")
+end
+local function CloseWindow()
+    W.Fire("LOOT_CLOSED")
+    GetNumLootItems, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo = nil, nil, nil, nil
+end
+local function Disenchant()
+    W.Fire("UNIT_SPELLCAST_START", "player", "cast", 13262)
+    W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 13262)
+end
+
+test("a mob looted right after a craft is loot, and never keeps the crafting going", function()
+    local SMELT, BAR, DUST, GUN = 1001, 3860, 11137, 4372
+    Fake({ items = { [CLOTH] = { quality = 1, sell = 150, class = 7 }, [DUST] = { quality = 1, sell = 10, class = 7 },
+                     [GUN] = { quality = 2, sell = 6400, class = 2, ilvl = 40 }, [BAR] = { quality = 1, sell = 20, class = 7 },
+                     [ORE] = { quality = 1, sell = 5, class = 7 } }, recipes = { [SMELT] = true } })
+    local ns = Load()
+    Disenchant()
+    Window({ { DUST, 2, "Item-1-0-1", 2 } })
+    W.now = W.now + 5
+    W.Loot(DUST, 2); CloseWindow()
+    eq(ns.s.made[DUST], 2, "the disenchant's dust")
+    -- corpse after corpse, each a second after the last
+    for i = 1, 6 do
+        W.now = W.now + 1
+        Window({ { CLOTH, 3, "Creature-0-1-0-0-7-" .. i, 3 } })
+        W.Loot(CLOTH, 3); CloseWindow()
+    end
+    eq(ns.s.items[CLOTH], 18, "the mobs' cloth is loot")
+    eq(ns.s.made[CLOTH], nil, "and none of it was made")
+    eq(ns.Crafting(), false, "the craft ended on its own time")
+
+    -- the bags may tell only after the window closed; the window may be told twice
+    W.now = W.now + 10
+    Disenchant()
+    local slots = { { GUN, 1, "Creature-0-1-0-0-7-9", 1 } }
+    Window(slots); Window(slots); CloseWindow()
+    W.Loot(GUN, 1)
+    eq(ns.s.items[GUN], 1); eq(ns.s.made[GUN], nil)
+    W.Loot(GUN, 1)
+    eq(ns.s.made[GUN], 1, "what the corpse did not hold is the craft's")
+
+    -- told again once a slot is cleared, before the bags say so: both things are still loot
+    W.now = W.now + 10
+    Disenchant()
+    Window({ { CLOTH, 3, "Creature-0-1-0-0-7-11", 3 }, { GUN, 1, "Creature-0-1-0-0-7-11", 1 } })
+    Window({ { GUN, 1, "Creature-0-1-0-0-7-11", 1 } })
+    W.Loot(CLOTH, 3); W.Loot(GUN, 1); CloseWindow()
+    eq(ns.s.items[CLOTH], 21); eq(ns.s.items[GUN], 2)
+
+    -- opening clams after smelting is loot too: smelting opens no window
+    W.now = W.now + 10
+    W.Craft(SMELT, {}, {})
+    for i = 1, 3 do
+        Window({ { CLOTH, 1, "Item-1-0-" .. i, 1 } })
+        W.Loot(CLOTH, 1); CloseWindow(); W.now = W.now + 1
+    end
+    eq(ns.s.items[CLOTH], 24); eq(ns.s.made[CLOTH], nil)
+
+    -- what a craft makes after a corpse's window is still made
+    W.now = W.now + 10
+    Window({ { BAR, 1, "Creature-0-1-0-0-7-10", 1 } })
+    W.Loot(BAR, 1); CloseWindow()
+    W.Loot(ORE, 2)
+    W.Craft(SMELT, { [ORE] = 2 }, { [BAR] = 1 })
+    eq(ns.s.items[BAR], 1); eq(ns.s.made[BAR], 1); eq(ns.s.used[ORE], 2)
+end)
+
+test("loot whose source the game hides is the craft's only after a disenchant", function()
+    local SMELT = 1001
+    Fake({ items = { [CLOTH] = { quality = 1, sell = 150, class = 7 } }, recipes = { [SMELT] = true } })
+    local ns = Load()
+    W.Craft(SMELT, {}, {})
+    issecretvalue = function(v) return v == "hidden" end
+    Window({ { CLOTH, 2, "hidden", 2 } })
+    W.now = W.now + 5
+    W.Loot(CLOTH, 2); CloseWindow()
+    eq(ns.s.items[CLOTH], 2, "smelting opens no loot window")
+    W.now = W.now + 10
+    Disenchant()
+    Window({ { CLOTH, 1, "hidden", 1 } })
+    W.now = W.now + 5
+    W.Loot(CLOTH, 1); CloseWindow()
+    eq(ns.s.made[CLOTH], 1, "a disenchant does")
+    for _ = 1, 4 do -- one window a cast: the next ones are not the disenchant's
+        W.now = W.now + 1
+        Window({ { CLOTH, 1, "hidden", "hidden" } })
+        W.Loot(CLOTH, 1); CloseWindow()
+    end
+    eq(ns.s.made[CLOTH], 1); eq(ns.s.items[CLOTH], 6)
+    -- a window whose close was never told ends at a loading screen
+    W.now = W.now + 10
+    Disenchant()
+    Window({ { CLOTH, 1, "Item-1-0-1", 1 } })
+    W.now = W.now + 60
+    W.Fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.Crafting(), false)
+    CloseWindow()
+    issecretvalue = nil
+end)
+
 test("with the mail switch, auction buys count as farmed and their cost goes off", function()
     Fake({ items = { [ORE] = { quality = 1, sell = 5, class = 7 } }, ah = { [ORE] = 150 }, money = 10000 })
     local ns = Load()
