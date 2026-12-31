@@ -10,7 +10,7 @@
 ## Notes-zhCN: 根据背包、银行和 Auctionator 价格，找出赚钱的制作和最省钱的专业升级路线。 /gcp
 ## Notes-zhTW: 根据背包、银行和 Auctionator 价格，找出赚钱的制作和最省钱的专业升级路线。 /gcp
 ## Author: Gulliby
-## Version: 1.53.0
+## Version: 1.54.0
 ## IconTexture: Interface\AddOns\Gulli-CraftProfit\icon
 ## OptionalDeps: Gulli-Toolkit, Gulli-VendorFlip, Auctionator, auxForever, NaowhForever, TradeSkillMaster, Hammerprice, Auc-Advanced, ForeverProfiteer
 ## X-Gulli-Module: CraftProfit
@@ -28,6 +28,7 @@ Core.lua
 Scan.lua
 Sim.lua
 Pin.lua
+Pick.lua
 Mail.lua
 Bar.lua
 Window.lua

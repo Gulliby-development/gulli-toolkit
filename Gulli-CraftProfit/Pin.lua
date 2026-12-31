@@ -105,15 +105,18 @@ end
 -- the colours the profession window saved since the plan (`obs`, `grey`) against each stretch
 -- that is not done yet. Its recipe id, else nil. The route is then calculated again, and
 -- planWith passes over a pinned recipe that can no longer take the point.
+-- Where the player picked another recipe, that one counts.
 function ns.PinGreyed(pin, prof)
     if not (pin and prof and prof.recipes and ns.RecipeSkill) then return nil end
     local skill = prof.skill or 0
+    local picks = ns.char and type(ns.char.picks) == "table" and not pin.sim and ns.char.picks[pin.prof] or nil
     for _, sg in ipairs(pin.segs or {}) do
         local s = math.max(sg.from, skill)
-        local rec = prof.recipes[sg.rid]
+        local rid = (ns.PickAt(picks, s) or sg).rid
+        local rec = prof.recipes[rid]
         if s < sg.to and rec then
-            local sk = ns.RecipeSkill(sg.rid, rec)
-            if sk and sk[3] and ns.Chance({ skill = sk }, s) <= 0 then return sg.rid end
+            local sk = ns.RecipeSkill(rid, rec)
+            if sk and sk[3] and ns.Chance({ skill = sk }, s) <= 0 then return rid end
         end
     end
 end
@@ -139,6 +142,15 @@ local function totals(pin)
     pin.spent, pin.left, pin.planLeft, pin.haveN, pin.ofN = spent, left, planLeft, haveN, ofN
 end
 
+-- The recipes of a pinned route changed (a pick made or given back, a craft avoided): its
+-- purchases are counted anew by the first result calculated after that, never by the one on show.
+local rebased = setmetatable({}, { __mode = "k" })
+function ns.PinRebase(pin)
+    if not pin or pin.sim then return end
+    pin.rebase, pin.learn = true, true
+    rebased[pin] = ns.view.state
+end
+
 -- Sets the route's purchases of the whole way (`route`: the first run's stops with the later
 -- runs' buys in them) beside what the pin had: each line gets `pinOf` (units the way buys in
 -- all), `pinHave` (of them not to buy any more) and `pinPrice` (the unit price when pinned); a
@@ -146,6 +158,19 @@ end
 -- `shown`: the stops on the screen when they are not `route` (one run's, with `ahead` off).
 function ns.PinSync(pin, route, state, shown)
     pin.buys = pin.buys or {}
+    if pin.rebase and state and rebased[pin] ~= state then
+        -- other recipes since: only what was really bought stays, on top of what the way needs now
+        pin.rebase, rebased[pin] = nil, nil
+        local need = {}
+        for _, node in ipairs(route or {}) do
+            if buyStop(node) then for _, l in ipairs(node.lines or {}) do need[buyKey(l)] = l.n end end
+        end
+        for key, b in pairs(pin.buys) do
+            local had = math.max(0, b.n - (b.left or b.n))
+            if had <= 0 and not need[key] then pin.buys[key] = nil
+            else b.n = had + (need[key] or 0) end
+        end
+    end
     local seen = {}
     for _, node in ipairs(route or {}) do
         if buyStop(node) then
@@ -199,10 +224,26 @@ local function syncSim(pin, v)
     pin.skill = pin.from
 end
 
+-- A recipe picked on a pinned route, or given back, brings items the pin knows nothing of: where
+-- the first result takes them from is kept too, so buying along the way changes nothing there either.
+local function learnHow(pin, v)
+    local full = v.plan and (v.plan.full or v.plan)
+    if not (pin.learn and full and pin.how and v.state.recipes) then return end
+    pin.learn = nil
+    for rid in pairs(full.prep or {}) do
+        local out = (v.state.recipes[rid] or {}).out
+        if out and not pin.how[out] then pin.how[out] = "craft"; pin.rids[rid] = true end
+    end
+    for _, m in ipairs({ full.ahBuy or {}, full.vendorBuy or {} }) do
+        for id in pairs(m) do pin.how[id] = pin.how[id] or "buy" end
+    end
+end
+
 -- After a result is shown: the pin's numbers for the list of routes.
 function ns.PinNote(v)
     local pin = v.pin
     if not pin or not v.state then return end
+    if not pin.sim and not v.state.sim then learnHow(pin, v) end
     if pin.sim and v.state.sim and v.legs then syncSim(pin, v) end
 end
 
@@ -383,9 +424,12 @@ function ns.PinCompare(v, out)
     for s = v.state.skill, math.max(a.reached or 0, b.reached or 0) - 1 do
         local ra, rb = at(a, s), at(b, s)
         if ra ~= rb then
-            if cur and cur.a == ra and cur.b == rb and cur.to == s then cur.to = s + 1
+            -- the player's own pick, which the new route does not have
+            local pick = v.prefs and ns.PickAt(v.prefs.picks, s)
+            local mine = pick and pick.rid == ra or nil
+            if cur and cur.a == ra and cur.b == rb and cur.to == s and cur.mine == mine then cur.to = s + 1
             else
-                cur = { kind = "recipe", from = s, to = s + 1, a = ra, b = rb,
+                cur = { kind = "recipe", from = s, to = s + 1, a = ra, b = rb, mine = mine,
                         nameA = ra and name(v.state, ra) or nil, nameB = rb and name(out.state, rb) or nil }
                 c.rows[#c.rows + 1] = cur
             end
@@ -442,6 +486,7 @@ function ns.PinSwitch()
     local c = v.compare
     if not c or not v.pin then return false end
     ns.Unpin(v.pin)
+    ns.ForgetPicks(v.state.name) -- the new route was calculated without them, and said so
     ns.ApplyResult(c.out)
     ns.PinNow(false)
     return true
@@ -526,6 +571,7 @@ function ns.PinAdopt(pin)
                    guid = ns.PinMe(), who = UnitName and UnitName("player") or "?",
                    class = UnitClass and select(2, UnitClass("player")) or nil, prefs = copy(pin.prefs), from_sim = true }
     for _, sg in ipairs(pin.segs) do mine.segs[#mine.segs + 1] = copy(sg) end
+    ns.ForgetPicks(own.name) -- the player walks this route, not the picks of an older one
     -- the simulation's own fixed settings are not the character's
     mine.prefs.target, mine.prefs.level = pin.to, true
     table.insert(pins, 1, mine)

@@ -298,7 +298,9 @@ local CHANGE_ICON = {
 -- One line of "What changes", in words.
 function ns.PinChangeText(r)
     if r.kind == "recipe" then
-        if r.nameA and r.nameB then return L.CMP_ROW_RECIPE:format(r.from, r.to, r.nameB, r.nameA) end
+        -- the player's own pick goes: the new route is calculated without it
+        local mine = r.mine and r.nameA and (r.nameA .. " (" .. L.PICK_WORD .. ")")
+        if r.nameA and r.nameB then return L.CMP_ROW_RECIPE:format(r.from, r.to, r.nameB, mine or r.nameA) end
         return L.CMP_ROW_STRETCH:format(r.from, r.to, r.nameB or r.nameA or "?")
     elseif r.kind == "drop" then return L.CMP_ROW_DROP:format(r.name, r.n)
     elseif r.kind == "add" then return L.CMP_ROW_ADD:format(r.name, r.n)

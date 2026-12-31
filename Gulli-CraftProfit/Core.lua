@@ -708,10 +708,11 @@ end
 -- with what they would cost more per point. Built from the same numbers the choice used.
 ns.WHY_ALTS = 2
 local POOLS = { "bags", "bank", "mail", "alts", "gather" }
-function ns.Why(state, P, st, known, best, cands, w, s0)
+function ns.Why(state, P, st, known, best, cands, w, s0, picked)
     local r = state.recipes[best.rid]
     local out = { reasons = {}, alts = {} }
     local function why(...) out.reasons[#out.reasons + 1] = { ... } end
+    if picked then why("PICK") end
     if not best.earn then
         if best.ch >= 1 then why("ORANGE") else why("CHANCE", math.floor(best.ch * 100 + 0.5), best.n) end
     end
@@ -760,6 +761,8 @@ function ns.Why(state, P, st, known, best, cands, w, s0)
         -- a profit run weighs whole series; ns.Earn adds the other recipes it tried
     elseif #others == 0 then
         why("ONLY")
+    elseif picked then
+        -- the player chose it: it beat nothing
     else
         local cheaper
         for _, c in ipairs(others) do if c.cost < best.cost - 1 then cheaper = c; break end end
@@ -866,9 +869,12 @@ local function planWith(state, P, allowed0)
             local cands = {}
             -- a pinned route: the recipe it had at this skill, while that recipe can still take the point
             local want, pinned = P.pin and ns.PinRecipeAt(P.pin, s), nil
+            -- the player's own recipe for this point comes before everything else
+            local pick, picked = P.picks and ns.PickAt(P.picks, s), nil
             for _, rid in ipairs(ids) do
                 local r = state.recipes[rid]
-                local ch = ns.Chance(r, s)
+                -- `alone`: a run of one recipe that asks for no comparison (ns.StretchAlts)
+                local ch = P.alone and rid ~= P.only and 0 or ns.Chance(r, s)
                 -- a cooldown craft: once, and only a skill point it makes for sure
                 if ch > 0 and r.cd and 1 / ch > ns.CdLeft(state, r) - (acc.cdUsed[rid] or 0) + 1e-9 then ch = 0 end
                 -- a tool no one can get here leaves the recipe out
@@ -908,15 +914,16 @@ local function planWith(state, P, allowed0)
                         -- `only`: a run of one recipe; the others still make its intermediates
                         if (not P.only or P.only == rid) and (not best or c.score < best.score - 1e-9) then best = c end
                         if want == rid and (not P.only or P.only == rid) then pinned = c end
+                        if pick and pick.rid == rid and (not P.only or P.only == rid) then picked = c end
                     end
                 end
             end
             if not best then acc.warn = ns.WhyNone(state, s, allowed, P); break end
-            best = pinned or best
+            best = picked or pinned or best
             local r = state.recipes[best.rid]
             acc.station = r.station or acc.station
             local why
-            if split or not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s) end
+            if split or not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s, picked ~= nil) end
             getTools(state, P, st, allowed, acc, r, s)
             for id, k in pairs(r.r) do take(state, P, st, allowed, acc, id, k * best.n) end
             if r.out then add(acc.made, r.out, best.n * (r.count or 1)) end
@@ -980,9 +987,14 @@ end
 function ns.Plan(state, P)
     local allowed = {}
     local pin = P.pin
+    -- the player's own recipes are in, and never dropped for a better plan
+    local picked = {}
+    for _, p in ipairs(P.picks or {}) do picked[p.rid] = true end
+    -- on a pinned route also what makes their reagents and tools
+    if pin and P.picks then ns.PickHelpers(state, picked) end
     for rid, r in pairs(state.recipes) do
         -- a pinned route: only the recipes it had, and what the character knows
-        if (r.skill or r.other) and ns.CanGet(r, P) and (not pin or r.learned or pin.rids[rid]) then allowed[rid] = true end
+        if (r.skill or r.other) and ns.CanGet(r, P) and (not pin or r.learned or pin.rids[rid] or picked[rid]) then allowed[rid] = true end
     end
     local best = planWith(state, P, allowed)
     -- its recipes are chosen already: nothing is dropped
@@ -991,7 +1003,7 @@ function ns.Plan(state, P)
         local ids = {}
         for rid in pairs(best.buyRecipes) do
             -- the simulation weighs the trainer's recipes in the plan itself (see planWith)
-            if not (state.sim and state.recipes[rid].src.t == "trainer") then ids[#ids + 1] = rid end
+            if not picked[rid] and not (state.sim and state.recipes[rid].src.t == "trainer") then ids[#ids + 1] = rid end
         end
         table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
         for _, rid in ipairs(ids) do
@@ -999,7 +1011,9 @@ function ns.Plan(state, P)
             local p = planWith(state, P, allowed)
             allowed[rid] = true
             local cur = better or best
-            if p.reached >= cur.reached and p.score < cur.score - 1 then better, drop = p, rid end
+            if p.reached >= cur.reached and p.score < cur.score - 1
+                -- a drop must not take a picked craft's tool or reagent away
+                and (not P.picks or ns.PickPoints(P.picks, p) >= ns.PickPoints(P.picks, cur)) then better, drop = p, rid end
         end
         if not better then break end
         best = better
@@ -2421,6 +2435,9 @@ local function build(flash, nopin)
     local P = pin and ns.PinPrefs(pin) or ns.Prefs(ns.SavedPrefs())
     -- a new calculation beside a pinned route goes to the same target
     if nopin and v.pin then P.target, P.level = v.pin.to, true end
+    -- the player's own recipes; the new calculation beside a pinned route is free of them, so the
+    -- comparison shows what going over would change
+    if not nopin then P.picks = ns.PicksFor(state) end
     local out = { state = state, prefs = P, pin = pin }
     ns.progress.done = 0
     ns.Phase(0, 0.45)

@@ -13,6 +13,7 @@ chores/window.png chores default
 craftprofit/bar.png craftprofit bar
 craftprofit/count.png craftprofit earnbuy
 craftprofit/side.png craftprofit sidetabs
+craftprofit/pick.png craftprofit pick
 craftprofit/station.png craftprofit station
 craftprofit/window.png craftprofit default
 craftsmanswrit/plan.png craftsmanswrit plan

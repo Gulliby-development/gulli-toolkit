@@ -489,6 +489,7 @@ end
 -- The icon of each reason of ns.Why: what it is about, with the shared meanings (coin = money,
 -- watch = time, the map pictures for the auction house and the bank).
 local WHY_ICON = {
+    PICK = "Interface\\Icons\\INV_Misc_Note_01",
     CD = "Interface\\Icons\\Spell_Nature_TimeStop", FROM_bags = "Interface\\Icons\\INV_Misc_Bag_08",
     FROM_bank = ns.STOP_ICONS.bank, FROM_mail = ns.STOP_ICONS.mail, FROM_alts = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     FROM_gather = ns.STOP_ICONS.gather, FROM_own = "Interface\\Icons\\INV_Misc_Bag_08", FROM_vendor = ns.STOP_ICONS.vendor,
@@ -1023,6 +1024,16 @@ function ns.StopAction(i, aside)
                 a.second, a.count.note, a.count.setting = nil, nil, nil
             end
         end
+        -- a levelling run: the player may craft another recipe for this stretch (Pick.lua)
+        local stretch = n.title == "STOP_CRAFT" and not done and ns.PickStretch(v)
+        if stretch then
+            local mine, used = ns.PickHere(stretch, v)
+            a.pick = { stretch = stretch, mine = mine, used = used }
+            -- chosen just now: the crafts on show are still the old recipe's
+            if ns.PickWaits(stretch, v) then
+                a.primary, a.second = { L.RECALC, not ns.Busy() and function() ns.Rebuild(true) end or nil }, nil
+            end
+        end
         a.hint = done and L.HINT_MADE or (closed and L.HINT_CRAFT_OPEN or L.HINT_CRAFT)
         -- a recipe made at a station or an anvil: which one, and where the station is now
         local place, stops, state
@@ -1036,7 +1047,7 @@ function ns.StopAction(i, aside)
         local b = not done and ns.Batch()
         if b and ns.StopMakes(n, b.rid) then
             a.counter = { text = L.CRAFTED_OF:format(b.made, b.of), at = b.made, of = b.of, bar = true, cast = b.cast }
-            a.primary, a.hint, a.count = { L.CRAFT_BUSY }, L.HINT_CRAFTING, nil
+            a.primary, a.hint, a.count, a.pick = { L.CRAFT_BUSY }, L.HINT_CRAFTING, nil, nil
             a.bad = false
         end
     elseif n.kind == "trainer" then
@@ -1195,6 +1206,59 @@ local function detailRows(n, i, a)
 end
 ns.DetailRows = detailRows
 
+-- The other recipes of a stretch (ns.StretchAlts), worked out when the player asks for them and
+-- kept for the result on show.
+local alts = {}
+local function stretchAlts(stretch)
+    local v = ns.view
+    if alts.plan ~= stretch.plan or alts.state ~= v.state or alts.from ~= stretch.from then
+        alts = { plan = stretch.plan, state = v.state, from = stretch.from }
+        local mine = alts
+        S.Job("CraftProfitPick", function()
+            local list, own = ns.StretchAlts(stretch, v.prefs, S.JobTick)
+            return { list, own }
+        end, function(res)
+            mine.list, mine.own = res[1], res[2]
+            if alts == mine and mine.asked and ns.Refresh then ns.Refresh() end
+        end, function() mine.list = {} end)
+        mine.asked = true
+    end
+    return alts.list, alts.own
+end
+-- The rows of the panel while the player chooses: what the route crafts there now, then the
+-- others with their crafts, what they cost and the difference on the same skill points.
+local function pickRows(stretch)
+    local st, rows = stretch.state, {}
+    local function row(rid, from, to, crafts, cost, prep)
+        local r = st.recipes[rid]
+        local c = ns.COLORS[ns.Color(r, from)] or ns.COLORS.gy
+        local note = from .. " - " .. to .. S.DOT .. L.CRAFTS_N:format(ns.Ceil(crafts))
+        if prep > 0 then note = note .. " + " .. L.PICK_PREP:format(ns.Ceil(prep)) end
+        return { out = r.out or false, icon = r.out and ns.ItemIcon(r.out) or PATTERN_ICON, q = r.out and (st.items[r.out] or {}).quality,
+                 text = color(c) .. r.name .. "|r", note = note, rid = rid,
+                 right = cost < 0 and (color(GOOD) .. "+|r" .. S.MoneyText(math.floor(-cost + 0.5))) or S.MoneyText(math.floor(cost + 0.5)) }
+    end
+    local list, own = stretchAlts(stretch)
+    own = own or { crafts = ns.LevelCrafts(stretch.plan), cost = -stretch.plan.net, prep = stretch.plan.prepCrafts or 0 }
+    local first = row(stretch.rid, stretch.from, stretch.to, own.crafts, own.cost, own.prep)
+    first.now, first.mark, first.markColor, first.pickTip = true, L.PICK_NOW, S.Accent(), L.PICK_NOW_TIP
+    rows[1] = first
+    if not list then rows[2] = { text = color(S.MUTED) .. L.PICK_WAIT .. "|r", note = "" }; return rows end
+    if #list == 0 then rows[2] = { text = color(S.MUTED) .. L.PICK_NONE .. "|r", note = "" } end
+    for _, x in ipairs(list) do
+        local e = row(x.rid, x.from, x.to, x.crafts, x.cost, x.prep)
+        local m = math.floor(math.abs(x.more) + 0.5)
+        e.mark = (x.more >= 0 and "+" or "-") .. ns.Brief(m)
+        e.markColor = x.more >= 0 and BAD or GOOD
+        if x.learn then e.note = e.note .. S.DOT .. L.WHY_ALT_RECIPE; e.noteShort = x.from .. " - " .. x.to .. S.DOT .. L.WHY_ALT_RECIPE end
+        e.pickTip = L.PICK_TIP:format(x.from, x.to)
+        e.pick = function() ns.SetPick(x.rid, x.from, x.to) end
+        rows[#rows + 1] = e
+    end
+    return rows
+end
+ns.PickRows = pickRows
+
 local function makeLine(r)
     -- a click on a recipe opens it in the profession window; a right-click on a reagent marks it
     -- as gathered (the plan stops buying it)
@@ -1204,7 +1268,9 @@ local function makeLine(r)
     r.click:SetScript("OnClick", function(_, button)
         local e = r.entry
         if not e then return end
-        if button == "RightButton" and e.id then
+        if e.pickTip then
+            if e.pick and button ~= "RightButton" then flash = nil; e.pick() end
+        elseif button == "RightButton" and e.id then
             if not ns.SetGather(e.id, not ns.Gathered()[e.id]) then
                 local it = ns.view and ns.view.state and ns.view.state.items[e.id]
                 ns.Print(L.GATHER_NO:format(it and it.name or ("#" .. e.id)))
@@ -1219,7 +1285,10 @@ local function makeLine(r)
         local e = r.entry
         if not e or not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if e.id then
+        if e.pickTip then
+            if ns.ItemTip(e.out) then GameTooltip:AddLine(e.pickTip, 0.6, 0.6, 0.6, true)
+            else GameTooltip:SetText(e.pickTip, 1, 1, 1, 1, true) end
+        elseif e.id then
             GameTooltip:SetItemByID(e.id)
             if ns.Gathered()[e.id] or ns.CanGather(e.id) then
                 GameTooltip:AddLine(ns.Gathered()[e.id] and L.GATHER_TIP_OFF or L.GATHER_TIP, 0.6, 0.6, 0.6, true)
@@ -1389,6 +1458,58 @@ local function makePanel(card, width)
         p.list:SetPoint("BOTTOMRIGHT", -pad - 10, top)
     end
 
+    -- a levelling run's craft stop: the way to another recipe for the stretch, and back
+    local function buildPick()
+        local c = CreateFrame("Frame", nil, card)
+        p.pick = c
+        c:SetPoint("BOTTOMLEFT", pad, countY)
+        c:SetPoint("BOTTOMRIGHT", -pad, countY)
+        c:SetHeight(28)
+        c.btn = S.FitButton(c, " ", 28, 60)
+        c.btn:SetPoint("RIGHT")
+        c.back = S.Ghost(S.FitButton(c, " ", 28, 60))
+        c.back:SetPoint("RIGHT", c.btn, "LEFT", -6, 0)
+        for _, b in ipairs({ c.btn, c.back }) do
+            b:SetScript("OnClick", function(self) flash = nil; if self.run then self.run() end end)
+        end
+        c.dot = S.Circle(c, 8, GOLD)
+        c.dot:SetPoint("LEFT", 0, 0)
+        c.note = S.Text(c, 12, S.MUTED)
+        c.note:SetPoint("RIGHT", c.back, "LEFT", -8, 0)
+        c.note:SetJustifyH("LEFT")
+        c.note:SetWordWrap(true)
+        c.note:SetMaxLines(2)
+    end
+    local function setPick(c)
+        if c and not p.pick then buildPick() end
+        if p.pick then p.pick:SetShown(c ~= nil) end
+        if not c then p.choosing = nil; return end
+        local f, s = p.pick, c.stretch
+        -- the list of recipes belongs to the result it was opened on
+        if p.choosing ~= s.plan then p.choosing = nil end
+        local function fit(b, text, run)
+            b.run = run
+            b:SetShown(run ~= nil)
+            if run then b:SetText(text) end
+            b:SetWidth(run and math.floor((tonumber((b.text:GetStringWidth())) or 0) + 24) or 1)
+        end
+        if p.choosing then
+            fit(f.btn, L.PICK_CLOSE, function() p.choosing = nil; ns.Refresh() end)
+        else
+            fit(f.btn, L.PICK_BTN, function() p.choosing = s.plan; ns.Refresh() end)
+        end
+        fit(f.back, L.PICK_BACK, c.mine and not p.choosing and function() ns.DropPick(math.max(s.from, c.mine.from), math.min(s.to, c.mine.to)) end or nil)
+        local r = c.mine and s.state.recipes[c.mine.rid]
+        local mine = c.mine and not p.choosing
+        f.dot:SetShown(mine and true or false)
+        f.note:SetPoint("LEFT", mine and 16 or 0, 0)
+        if p.choosing then f.note:SetText(L.PICK_HEAD:format(s.from, s.to))
+        elseif not mine then f.note:SetText("")
+        elseif c.used then f.note:SetText(color(GOLD) .. L.PICK_MINE .. "|r")
+        else f.note:SetText(color(GOLD) .. L.PICK_STUCK:format(r and r.name or "?") .. "|r") end
+        p.list:SetPoint("BOTTOMRIGHT", -pad - 10, countY + 28 + 8)
+    end
+
     p.list = S.List(card, LINE_H, makeLine, fillLine)
     p.list:SetPoint("TOPLEFT", pad, -(pad + 40 + 10))
     p.list:SetPoint("BOTTOMRIGHT", -pad - 10, countY)
@@ -1415,7 +1536,7 @@ local function makePanel(card, width)
         local n = ns.view.route and ns.view.route[i]
         self.none:SetShown(not n)
         for _, x in ipairs(self.parts) do x:SetShown(n ~= nil) end
-        if not n then self.action = nil; self.watch:SetScript("OnUpdate", nil); setCount(nil); self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
+        if not n then self.action = nil; self.watch:SetScript("OnUpdate", nil); setCount(nil); setPick(nil); self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
         local a = ns.StopAction(i, aside)
         self.action = a
         -- the game tells nothing when the player walks up to a station: look once a second while
@@ -1431,11 +1552,12 @@ local function makePanel(card, width)
             end)
         else self.watch:SetScript("OnUpdate", nil) end
         setCount(a.count)
+        setPick(a.pick)
         self.icon:SetIcon(stopIcon(n))
         self.title:SetText(stopKind(n))
         self.sub:SetText(n.segs and (stopTitle(n) .. S.DOT .. L.CRAFTS_N:format(n.crafts)) or stopTitle(n))
         self.pill:Set(a.pill and a.pill[1], a.pill and a.pill[2])
-        self.list:SetData(detailRows(n, i, a))
+        self.list:SetData(self.choosing and pickRows(a.pick.stretch) or detailRows(n, i, a))
         -- the counter: "Click 3 of 4" with a pip per click
         local c = a.counter
         self.counter:SetText(c and c.text or "")
@@ -1508,6 +1630,7 @@ local function makePanel(card, width)
             local room = self.width - 2 * pad - (a.second and (self.act2:GetWidth() + 8) or 0) - 24
             if sw(self.act1.text) > room then self.act1:SetText(a.primary.short) end
         end
+        if self.choosing then a.hint, a.bad = L.PICK_HINT, false end
         local hint = flash or a.hint or ""
         self.hint:SetText((a.bad and not flash) and (color(GOLD) .. hint .. "|r") or hint)
     end

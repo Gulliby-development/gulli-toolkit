@@ -5098,7 +5098,9 @@ test("a character with the profession walks a saved simulation as its own pinned
     assert(n.PinAdoptable(saved))
     local rows = n.PinRows()
     eq(rows[2].adopt, true)
+    n.char.picks = { [n.char.current] = { { from = 1, to = 300, rid = 102, was = {} } } }
     local mine = n.PinAdopt(saved)
+    eq(n.char.picks[n.char.current], nil, "an older pick does not change the route the player walks")
     assert(mine and mine.key ~= saved.key and mine.from == SKILL and mine.to == saved.to)
     eq(#n.db.pins, 2, "the simulation's route stays")
     n.Recalc(false)
@@ -6934,6 +6936,279 @@ test("the own number of crafts belongs to its route, and its plan waits for a ne
     f.key = "own|" .. tostring(rid)
     n.Refresh()
     eq(n.earnCount.n, was)
+end)
+
+-- ---------- the player's own recipe for a stretch (#1532) ----------
+
+local function ridAt(n, s)
+    for _, sg in ipairs((n.view.plan.full or n.view.plan).segs) do if sg.from <= s and s < sg.to then return sg.rid end end
+end
+-- The first other recipe of the stretch on show.
+local function firstAlt(n)
+    local st = n.PickStretch()
+    assert(st, "a levelling run has a stretch")
+    local list = n.StretchAlts(st, n.view.prefs)
+    assert(#list > 0, "another recipe takes the points")
+    return list[1], st, list
+end
+
+test("another recipe of a stretch: its crafts, its cost and the difference on the same points", function()
+    local n = pinGame()
+    local _, st, list = firstAlt(n)
+    local seen = {}
+    assert(#list <= n.PICK_MAX)
+    for _, x in ipairs(list) do
+        assert(x.rid ~= st.rid and not seen[x.rid], "never the route's own, each once")
+        seen[x.rid] = true
+        eq(x.from, st.from); assert(x.to > st.from and x.to <= st.to)
+        assert(x.crafts >= x.to - x.from - 1e-6, "at least a craft a point")
+        -- the numbers are those of a run of that recipe alone
+        local Q = {}
+        for k, v in pairs(n.view.prefs) do Q[k] = v end
+        Q.target, Q.only, Q.w = x.to, x.rid, 0
+        near(-n.Plan(st.state, Q).net, x.cost)
+        Q.only = st.rid
+        near(-n.Plan(st.state, Q).net, x.cost - x.more)
+    end
+    for i = 2, #list do
+        assert(list[i - 1].more / (list[i - 1].to - st.from) <= list[i].more / (list[i].to - st.from) + 1e-6, "the least gold a point first")
+    end
+    -- a craft the player does not want is not offered
+    n.db.skip = { [list[1].rid] = true }
+    n.Recalc(false)
+    for _, x in ipairs(n.StretchAlts(n.PickStretch(), n.view.prefs)) do assert(x.rid ~= list[1].rid) end
+end)
+
+test("a pick holds for its stretch whatever the prices do, and is given back", function()
+    local n = pinGame()
+    local before = segsOf(n)
+    local x, st = firstAlt(n)
+    assert(n.SetPick(x.rid, x.from, x.to))
+    for s = x.from, x.to - 1 do eq(ridAt(n, s), x.rid, "skill " .. s) end
+    local mine, used = n.PickHere(n.PickStretch())
+    eq(mine.rid, x.rid); eq(used, true)
+    -- the reasons say who chose it, and never that it is the cheapest
+    local why = n.view.plan.segs[1].why
+    eq(why.reasons[1][1], "PICK")
+    for _, r in ipairs(why.reasons) do assert(r[1] ~= "CHEAPEST" and r[1] ~= "FAST" and r[1] ~= "STATION", r[1]) end
+    assert(n.WhyText(why.reasons[1]):find(n.L.WHY_PICK, 1, true))
+    -- its reagents get dear: still the pick
+    for id in pairs(n.view.state.recipes[x.rid].r) do if W.items[id] and W.items[id].ah then W.items[id].ah = W.items[id].ah * 20 end end
+    n.Recalc(false)
+    eq(ridAt(n, x.from), x.rid)
+    -- a new calculation beside it is free of it
+    local fresh = n.FreshOut()
+    eq(fresh.prefs.picks, nil)
+    for id in pairs(n.view.state.recipes[x.rid].r) do if W.items[id] and W.items[id].ah then W.items[id].ah = W.items[id].ah / 20 end end
+    n.DropPick(x.from, x.to)
+    eq(segsOf(n), before, "the route's own choice again")
+    eq(next(n.char.picks), nil, "nothing is left in the saves")
+    eq(st.from, x.from)
+end)
+
+test("a pick a recipe to learn is never dropped as not worth it, and leaves once the skill is past", function()
+    local n = pinGame()
+    local _, st, list = firstAlt(n)
+    local new
+    for _, x in ipairs(list) do if x.learn then new = x end end
+    if new then
+        n.SetPick(new.rid, new.from, new.to)
+        eq(ridAt(n, new.from), new.rid)
+        assert((n.view.plan.full or n.view.plan).buyRecipes[new.rid], "the route gets the recipe")
+    else
+        n.SetPick(list[1].rid, list[1].from, list[1].to)
+    end
+    local state = { name = n.view.state.name, skill = st.to }
+    eq(n.PicksFor(state), nil)
+    eq(n.char.picks[state.name], nil)
+end)
+
+test("a pinned route keeps the pick; without it the route from before comes back", function()
+    local n = pinGame()
+    local before = segsOf(n)
+    -- picked first, pinned then
+    local x = firstAlt(n)
+    n.SetPick(x.rid, x.from, x.to)
+    local with = segsOf(n)
+    local pin = n.PinNow()
+    eq(pin.segs[1].rid, x.rid)
+    for _, id in ipairs({ 2, 4 }) do W.items[id].ah = 90000 end
+    n.Recalc(false)
+    eq(segsOf(n), with, "pinned with the pick")
+    for _, id in ipairs({ 2, 4 }) do W.items[id].ah = nil end
+    n.DropPick(x.from, x.to)
+    eq(n.view.pin, pin)
+    eq(segsOf(n), before, "what it crafted there before")
+end)
+
+test("a pick on a pinned route: the pin follows it, the comparison and the switch say it goes", function()
+    local n = pinGame()
+    local before = segsOf(n)
+    local pin = n.PinNow()
+    local x = firstAlt(n)
+    n.SetPick(x.rid, x.from, x.to)
+    eq(n.view.pin, pin); eq(ridAt(n, x.from), x.rid)
+    local c = n.PinCompare(n.view, n.FreshOut())
+    local row
+    for _, r in ipairs(c.rows) do if r.kind == "recipe" and r.a == x.rid then row = r end end
+    assert(row and row.mine, "the comparison names the pick")
+    assert(n.PinChangeText(row):find(n.L.PICK_WORD, 1, true))
+    -- given back: the pinned recipes again
+    n.DropPick(x.from, x.to)
+    eq(segsOf(n), before)
+    n.SetPick(x.rid, x.from, x.to)
+    n.view.compare = n.PinCompare(n.view, n.FreshOut())
+    assert(n.PinSwitch())
+    eq(n.char.picks[n.view.state.name], nil, "the new route has no pick")
+    n.Recalc(false)
+    assert(ridAt(n, x.from) ~= x.rid)
+end)
+
+test("a second pick over a part of the first, and the way back to the route's own recipes", function()
+    local n = pinGame()
+    local _, st, list = firstAlt(n)
+    local a, own = list[1], ridAt(n, st.from)
+    local mid = st.from + 3
+    n.SetPick(a.rid, st.from, st.from + 6)
+    n.SetPick(own, st.from, mid)
+    local picks = n.char.picks[n.view.state.name]
+    eq(#picks, 2)
+    eq(picks[1].to, mid); eq(picks[2].from, mid); eq(picks[2].rid, a.rid)
+    eq(picks[1].was[1].rid, own, "from before the first pick")
+    n.DropPick(st.from, mid)
+    eq(#n.char.picks[n.view.state.name], 1)
+end)
+
+test("a pick nobody can craft any more is said, not silently lost; an avoided craft drops it", function()
+    local n = pinGame()
+    local x = firstAlt(n)
+    n.SetPick(x.rid, x.from, x.to)
+    local real = n.CanGet
+    n.CanGet = function(r, P) return r ~= n.view.state.recipes[x.rid] and r.name ~= n.view.state.recipes[x.rid].name and real(r, P) end
+    n.Recalc(false)
+    n.CanGet = real
+    local mine, used = n.PickHere(n.PickStretch())
+    eq(mine.rid, x.rid); eq(used, false)
+    n.SetSkip(x.rid, true)
+    eq(next(n.char.picks), nil)
+end)
+
+test("the craft stop offers the other recipes, a click takes one, the simulation has none", function()
+    local n = pinGame()
+    n.Toggle()
+    local i = stopOf(n, "STOP_CRAFT")
+    n.Select(i)
+    local a = n.StopAction(i)
+    assert(a.pick and not a.pick.mine)
+    local rows = n.PickRows(a.pick.stretch)
+    rows = n.PickRows(a.pick.stretch) -- worked out by a job, at once without the game's clock
+    assert(rows[1].now and rows[1].rid == a.pick.stretch.rid and not rows[1].pick)
+    assert(rows[2] and rows[2].pick and rows[2].mark:find("[%+%-]"))
+    rows[2].pick()
+    n.Recalc(false)
+    a = n.StopAction(stopOf(n, "STOP_CRAFT"))
+    eq(a.pick.mine.rid, rows[2].rid); eq(a.pick.used, true)
+    n.Refresh()
+    -- a profit run has no stretch
+    n.SetPrefs({ mode = "earn" }); n.Recalc(false)
+    eq(n.PickStretch(), nil)
+    n.SetPrefs({ mode = "auto" }); n.Recalc(false)
+    local saved = n.char.picks
+    n.SimOpen(); n.SimSet({ line = 197, from = 1, to = 50 }); n.SimStart(); n.Recalc(false)
+    eq(n.PicksFor(n.view.state), nil); eq(n.PickStretch(), nil)
+    eq(n.SetPick(1, 1, 5), false)
+    n.SimStop()
+    eq(n.char.picks, saved)
+end)
+
+test("picks of a broken save are mended", function()
+    local n = pinGame()
+    local good = { from = 150, to = 160, rid = 5, was = { { from = 150, to = 160, rid = 6 }, 7, { from = "x" } } }
+    local char = { picks = { Tailoring = { 3, good, { from = 9, to = 2, rid = 1 }, { from = 1, to = 1e9, rid = 1 } }, Other = "x", Empty = {} } }
+    n.MendData({}, char)
+    eq(#char.picks.Tailoring, 1); eq(#good.was, 1); eq(char.picks.Other, nil); eq(char.picks.Empty, nil)
+    char = { picks = 5 }
+    n.MendData({}, char)
+    eq(type(char.picks), "table")
+end)
+
+test("a pick whose tool comes from a recipe to learn keeps that recipe, on a pinned route too", function()
+    local c = core()
+    local st = { skill = 150, cap = 225, level = 40, name = "T", items = {
+        cloth = { name = "Cloth", ah = 100, age = 0 }, bleach = { name = "Bleach", buy = 50 },
+        hood = { name = "Hood", ah = 200, age = 0, vend = 10 }, x = { name = "X", vend = 1 },
+        rod = { name = "Rod", vend = 1 }, tool = { name = "Tool", vend = 1 } },
+        recipes = {
+            hood = { name = "Hood", skill = { 145, 160, 190 }, r = { cloth = 1 }, out = "hood", learned = true },
+            x = { name = "X", skill = { 145, 175, 190 }, r = { bleach = 80 }, out = "x", learned = true, tools = { "tool" } },
+            rod = { name = "Rod", skill = { 100, 110, 120 }, r = { bleach = 1 }, out = "tool", src = { t = "trainer", cost = 100 } },
+        } }
+    local P = prefs({ target = 167 })
+    P.picks = { { from = 150, to = 167, rid = "x" } }
+    local p = c.Plan(st, P)
+    eq(p.segs[1].rid, "x"); eq(p.segs[1].to, 167); assert(p.buyRecipes.rod, "the tool's recipe stays")
+    P.pin = { segs = { { from = 150, to = 167, rid = "hood" } }, rids = { hood = true }, how = {}, buys = {} }
+    p = c.Plan(st, P)
+    eq(p.segs[1].rid, "x"); eq(p.segs[1].to, 167)
+end)
+
+test("a pick on a pinned route counts nothing as bought that was not, and keeps what was", function()
+    local n = pinGame()
+    local pin = n.PinNow()
+    local x = firstAlt(n)
+    eq(pin.spent, 0)
+    n.SetPick(x.rid, x.from, x.to)
+    eq(pin.spent, 0); eq(pin.haveN, 0)
+    n.LegRoute(n.view)
+    n.DropPick(x.from, x.to)
+    eq(pin.spent, 0); eq(pin.haveN, 0)
+    -- cloth really bought stays bought
+    W.items[1].bags = 100
+    n.Recalc(false)
+    local had = pin.buys.i1.n - pin.buys.i1.left
+    eq(had, 100)
+    n.SetPick(x.rid, x.from, x.to)
+    eq(pin.buys.i1.n - pin.buys.i1.left, 100)
+    eq(pin.rebase, nil)
+end)
+
+test("the picked recipe turned grey on a pinned route: it is the one that counts", function()
+    local n = pinGame()
+    local x = firstAlt(n)
+    n.SetPick(x.rid, x.from, x.to)
+    local pin = n.PinNow()
+    local prof = n.char.profs[pin.prof]
+    eq(n.PinGreyed(pin, prof), nil)
+    local real = n.RecipeSkill
+    n.RecipeSkill = function(rid, rec) if rid == x.rid then return { 1, 2, 3 } end; return real(rid, rec) end
+    eq(n.PinGreyed(pin, prof), x.rid)
+    n.RecipeSkill = real
+end)
+
+test("the skill moved on since the result: the list is for the points still to come", function()
+    local n = pinGame()
+    local st = n.PickStretch()
+    n.char.profs[n.view.state.name].skill = st.from + 5
+    local now = n.PickStretch()
+    eq(now.from, st.from + 5); eq(now.to, st.to)
+    for _, x in ipairs(n.StretchAlts(now, n.view.prefs)) do eq(x.from, now.from) end
+    n.char.profs[n.view.state.name].skill = st.to
+    eq(n.PickStretch(), nil)
+end)
+
+test("between the click and the new result the pick is shown as taken, and nothing old is crafted", function()
+    local n = pinGame()
+    n.Toggle()
+    local x = firstAlt(n)
+    local real = n.Rebuild
+    n.Rebuild = function() end
+    n.SetPick(x.rid, x.from, x.to)
+    n.Rebuild = real
+    local a = n.StopAction(stopOf(n, "STOP_CRAFT"))
+    eq(a.pick.mine.rid, x.rid); eq(a.pick.used, true)
+    eq(a.primary[1], n.L.RECALC)
+    n.Recalc(false)
+    assert(n.StopAction(stopOf(n, "STOP_CRAFT")).primary[1] ~= n.L.RECALC)
 end)
 
 W.finish()
