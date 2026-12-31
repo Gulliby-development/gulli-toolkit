@@ -596,6 +596,51 @@ test("gathering is loot: skinning, mining and herbs count, and so does the mob's
     eq(ns.IsCraft(2366), false, "herb gathering")
 end)
 
+test("a spell that is no recipe never starts a craft", function()
+    local BOLT, SKIN, OIL, OILED, WATER, SMELT = 116, 1240963, 20749, 25122, 8079, 1001
+    Fake({ items = { [CLOTH] = { quality = 1, sell = 150, class = 7 } }, bags = { [OIL] = 1, [WATER] = 5 },
+           recipes = { [BOLT] = { ability = true }, [SKIN] = { ability = true }, [SMELT] = true } })
+    local ns = Load()
+    local shown = W.stub(); shown:Hide()
+    ProfessionsFrame = shown
+    local function cast(spell)
+        W.Fire("UNIT_SPELLCAST_START", "player", "cast", spell)
+        W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spell)
+    end
+    local n = 0
+    local function clean(spell, what)
+        W.now = W.now + 10
+        cast(spell)
+        eq(ns.Crafting(), false, what)
+        W.Loot(CLOTH, 1); n = n + 1
+        eq(ns.s.items[CLOTH], n, what .. ": the cloth right after it is loot")
+        eq(ns.s.made[CLOTH], nil, what)
+    end
+    clean(BOLT, "a combat spell the game has in its table of abilities")
+    clean(SKIN, "a skinning rank no list of ours names")
+    clean(OILED, "oil put on a weapon")
+    W.Loot(OIL, -1); W.Loot(WATER, -1)
+    eq(ns.s.used[OIL], nil, "the oil was used up, not crafted with"); eq(ns.s.used[WATER], nil)
+    -- a profession window that is shown (or only says so) makes no craft of other spells
+    shown:Show()
+    clean(BOLT, "a combat spell with the window shown"); clean(OILED, "oil with the window shown")
+    -- a craft the game gives no recipe for, but calls a trade skill
+    W.now = W.now + 10
+    UnitCastingInfo = function() return "Craft", "", 1, 0, 1000, true, "cast", false, 777 end
+    cast(777)
+    eq(ns.Crafting(), true, "the game's own trade skill mark")
+    eq(ns.IsCraft(BOLT), false)
+    UnitCastingInfo, ProfessionsFrame = nil, nil
+    eq(ns.IsCraft(SMELT), true, "a real recipe")
+    -- smelting is of the Mining skill line, and still a craft: ore and bars never count twice
+    W.recipes[2657] = true
+    C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionID = 2575, parentProfessionID = 186 } end
+    eq(ns.IsCraft(2657), true, "smelting copper")
+    -- no category to read: only the game's trade skill mark counts
+    C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id } end
+    eq(ns.IsCraft(BOLT), false, "an answer without a category")
+end)
+
 -- A loot window with these slots: { id, count, guid, guid's count, ... }. `take`: the bags get it.
 local function Window(slots)
     GetNumLootItems = function() return #slots end

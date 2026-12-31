@@ -189,10 +189,12 @@ function Fake(spec)
     GetMoney = function() return W.money end
     -- spec.recipes: recipe spell id -> true (C_TradeSkillUI knows it)
     W.recipes = spec.recipes or {}
-    -- (a table { gather = true } for a gathering recipe, as the game lists skinning)
+    -- (a table { gather = true } for a gathering recipe, as the game lists skinning; { ability = true }
+    -- for a spell that is no recipe: the game's one table of abilities has it without a category)
     C_TradeSkillUI = { GetRecipeInfo = function(id)
         local r = W.recipes[id]
-        if r then return { recipeID = id, isGatheringRecipe = type(r) == "table" and r.gather or nil } end
+        local t = type(r) == "table" and r or {}
+        if r then return { recipeID = id, categoryID = t.ability and 0 or 2575, isGatheringRecipe = t.gather or false } end
     end }
     C_PlayerInteractionManager, Enum, MerchantFrame = nil, nil, nil
     CursorHasItem = function() return W.cursor ~= nil end
