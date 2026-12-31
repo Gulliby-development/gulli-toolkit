@@ -210,6 +210,23 @@ test("a click buys one of an item's lot; the rest stays and is searched again", 
     eq(w.calls[#w.calls], "bid 502 1500")
 end)
 
+test("a refused bid on a lot of several: the rest is searched again, not dropped", function()
+    local PACK = 4245
+    local items = { [PACK] = { "Small Silk Pack", 1, 2000, 1, 1 } }
+    local w = Fake({ items = items, money = 1000000, free = 10, browse = { { PACK, 1500 } },
+                     lots = { [PACK] = { { 501, 3, 1500 } } }, db = { minGain = 0 } })
+    local ns = Load()
+    w.ScanAll(ns)
+    ns.Click(find(ns, PACK))
+    -- somebody took one first: the rest is there under a new id
+    w.lots[PACK] = { { 502, 2, 1500 } }
+    w.Fire("AUCTION_HOUSE_SHOW_ERROR", 99)
+    w.Fire("ITEM_SEARCH_RESULTS_UPDATED", w.searches[#w.searches])
+    eq(find(ns, PACK).auction, 502)
+    ns.Click(find(ns, PACK))
+    eq(w.calls[#w.calls], "bid 502 1500")
+end)
+
 test("a scan at the auction house finds the lines, best gain first", function()
     local w = Fake(market({ db = { minGain = 0 } }))
     local ns = Load()
