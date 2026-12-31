@@ -142,8 +142,10 @@ function ns.Move(on)
 end
 
 -- What a save may hold besides the settings: the frames' places.
+local ANCHOR = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+                 BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
 local function point(p)
-    return type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+    return type(p) == "table" and ANCHOR[p[1] or 0] and ANCHOR[p[2] or 0]
         and ns.Num(p[3]) and ns.Num(p[4]) and true or false
 end
 function ns.Mend(db)
@@ -177,6 +179,8 @@ f:SetScript("OnEvent", function(self, event, ...)
         if type(GulliCombatCharDB) ~= "table" then GulliCombatCharDB = {} end
         ns.db, ns.cdb = GulliCombatDB, GulliCombatCharDB
         ns.Mend(ns.db)
+        if not ns.Str(ns.cdb.weaponKey) then ns.cdb.weaponKey = nil end
+        if type(ns.cdb.weapons) ~= "table" then ns.cdb.weapons = nil end
         for _, fn in ipairs(ns.onStart) do fn() end
         for e in pairs(heard) do
             if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then
@@ -200,19 +204,22 @@ end, true)
 
 ns.On("PLAYER_ENTERING_WORLD", function() ns.Learned() end, true)
 for _, e in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELLS_CHANGED",
-                     "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED" }) do
+                     "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
     -- these come in bursts, also at login
     ns.On(e, function()
         if ns.learnSoon then return end
         ns.learnSoon = true
+        -- also in a fight: after a /reload in one the talents may come late, and what a fight
+        -- forbids waits by itself
         C_Timer.After(0.5, function()
             ns.learnSoon = nil
-            ns.Skin.AfterCombat("combat-learned", function() ns.Learned() end)
+            ns.Learned()
         end)
     end, true)
 end
 for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "UNIT_ENTERED_VEHICLE" }) do
-    ns.On(e, function() if ns.RefreshFrames then ns.RefreshFrames() end end)
+    -- a module paused in a fight hides its secure frames at the end of it
+    ns.On(e, function() ns.RefreshFrames() end, e == "PLAYER_REGEN_ENABLED")
 end
 
 function ns.Slash(msg)

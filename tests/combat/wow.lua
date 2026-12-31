@@ -173,6 +173,7 @@ function W.Container(f)
     end
     rawset(f, "AddAuraSlot", add); rawset(f, "AddAuraGroup", add)
     rawset(f, "on", true)
+    rawset(f, "UpdateAllAuras", function() rawset(f, "reads", (rawget(f, "reads") or 0) + 1) end)
 end
 
 -- spec: class, tree (the talent tab with the most points), spells (id -> true, known), usable

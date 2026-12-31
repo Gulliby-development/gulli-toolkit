@@ -47,12 +47,14 @@ test("every frame has its name, its tip, its icon and a place", function()
 end)
 
 test("a broken save starts with the defaults", function()
-    Fake(with(RET, { db = { scale = "big", at = { fight = { 1, 2 }, swing = "x" }, cvars = 5, show_fight = "yes", combatOnly = {} },
-                     cdb = { weapons = "sword", fight = "now" } }))
+    Fake(with(RET, { db = { scale = "big", at = { fight = { 1, 2 }, swing = "x", boss = { "abc", "abc", 0, 0 } }, cvars = 5, show_fight = "yes", combatOnly = {} },
+                     cdb = { weapons = "sword", fight = "now", weaponKey = {} } }))
     local ns = Load()
     eq(ns.db.scale, 100)
     eq(ns.db.at.fight, nil)
     eq(ns.db.at.swing, nil)
+    eq(ns.db.at.boss, nil)
+    eq(ns.cdb.weaponKey, nil)
     eq(ns.db.show_fight, false)
     eq(ns.db.combatOnly, true)
     eq(ns.Gear.Set(1), nil)
@@ -382,6 +384,75 @@ test("the Unlock mode shows every frame the character has, and nothing of it sta
     assert(n >= 6)
     ns.Move(false)
     for _, fr in ipairs(ns.hubFrames) do eq(fr.frame():IsShown(), false, fr.key) end
+end)
+
+test("a new target has the game read its effects again", function()
+    Fake({ class = "WARLOCK", tree = 1, spells = EVERY, db = on("debuffs", "boss"), target = {} })
+    Load()
+    W.Fight()
+    W.Fire("PLAYER_TARGET_CHANGED")
+    for _, c in ipairs(W.containers) do
+        eq(rawget(c, "reads"), rawget(c, "unit") == "target" and 1 or nil, rawget(c, "unit"))
+    end
+end)
+
+test("talents that come late after a reload in a fight still bring the class frames", function()
+    Fake(with(RET, { db = on("cooldowns", "power", "swing"), combat = true }))
+    W.tree = nil
+    local ns = Load()
+    eq(ns.Tree(), nil)
+    W.tree = 3
+    W.Fire("PLAYER_TALENT_UPDATE")
+    W.now = W.now + 1; W.RunTimers()
+    for _, key in ipairs({ "cooldowns", "power", "swing" }) do eq(ns.BuiltFrame(key):IsShown(), true, key) end
+end)
+
+test("a pause in a fight takes the secure buttons away at its end", function()
+    Fake({ db = on("trinkets"), worn = { [13] = 901 } })
+    local ns = Load()
+    W.Fight()
+    ns.Pause(true)
+    eq(ns.BuiltFrame("trinkets"):IsShown(), true, "the fight allows no more")
+    W.Peace()
+    eq(ns.BuiltFrame("trinkets"):IsShown(), false)
+end)
+
+test("effects switched off and on again in a fight are back after it", function()
+    Fake({ class = "WARLOCK", tree = 1, spells = EVERY, db = on("debuffs"), target = {} })
+    local ns = Load()
+    ns.SetPref("show_debuffs", false)
+    W.Fight()
+    ns.SetPref("show_debuffs", true)
+    W.Peace()
+    eq(ns.BuiltFrame("debuffs").rows[1].cells[1]:IsShown(), true)
+end)
+
+test("a boss fight the player is not in ends the timer too", function()
+    Fake({ db = on("fight") })
+    local ns = Load()
+    W.Fire("ENCOUNTER_START", 1, "Onyxia")
+    W.now = W.now + 60
+    W.Fire("ENCOUNTER_END", 1)
+    eq(ns.Fight.View().done, true)
+    W.now = W.now + 10
+    eq(ns.Fight.View(), nil)
+end)
+
+test("the weapon key stays the player's until two sets are saved", function()
+    Fake({ db = on("weapons"), worn = { [16] = 11 }, cdb = { weaponKey = "F" } })
+    local ns = Load()
+    ns.Move(true); ns.Move(false)
+    eq(W.bindings.F, nil)
+    ns.Gear.SaveSet(1); ns.Gear.SaveSet(2)
+    eq(W.bindings.F, "GulliCombatWeapons")
+end)
+
+test("a druid hears the effects of both forms end", function()
+    Fake({ class = "DRUID", tree = 2, spells = EVERY, form = 1, db = { soundDrop = true } })
+    local ns = Load()
+    local heard = {}
+    for _, s in ipairs(W.sounds) do heard[s.id] = true end
+    assert(heard[ns.Rules.RANKS.rip[1]] and heard[ns.Rules.RANKS.lacerate[1]])
 end)
 
 test("the window opens with and without the hub", function()

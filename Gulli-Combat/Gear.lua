@@ -157,8 +157,11 @@ ns.Frame{ key = "trinkets", at = { "CENTER", "CENTER", 150, -140 }, size = { 2 *
             b:SetDone(x.id == nil)
             b.next:SetShown(x.wait ~= nil and x.wait ~= false)
             if x.wait then b.next:SetIcon(x.wait) end
-            -- hidden numbers go straight into the game's own widget
-            pcall(function() b.cd:SetCooldown(GetInventoryItemCooldown("player", R.SLOTS[i])) end)
+            -- where the game hides the numbers it refuses the call, and the sweep before stays
+            pcall(function()
+                local start, len = GetInventoryItemCooldown("player", R.SLOTS[i])
+                b.cd:SetCooldown(start, len)
+            end)
         end
     end }
 
@@ -216,7 +219,7 @@ function R.ApplyKey(b)
     if not b then return end
     if ns.InCombat() then return S.AfterCombat("combat-weaponkey", function() R.ApplyKey(b) end) end
     if ClearOverrideBindings then ClearOverrideBindings(b) end
-    if ns.cdb.weaponKey and ns.Shown("weapons") and not ns.paused then S.BindKey(b, false, ns.cdb.weaponKey, b:GetName()) end
+    if ns.cdb.weaponKey and R.Set(1) and R.Set(2) and ns.Shown("weapons") and not ns.paused then S.BindKey(b, false, ns.cdb.weaponKey, b:GetName()) end
 end
 function R.SetKey(key)
     ns.cdb.weaponKey = key and S.KeyBase(key) or nil

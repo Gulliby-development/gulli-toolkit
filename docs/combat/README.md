@@ -70,7 +70,7 @@ No. It shows what is ready and what is missing. The choice is yours.
 <details>
 <summary><b>Where is my hawk bar from Gulli Reminders?</b></summary>
 
-It is here now. While Combat is installed, Reminders does not show it. Your switch and its place came over the first time you logged in.
+It is here now. While Combat is installed, Reminders does not show it. Your switch and its place came over the first time you logged in. When you switch Combat off in the hub, the bar rests with it.
 </details>
 
 <details>

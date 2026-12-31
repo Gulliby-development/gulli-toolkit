@@ -102,7 +102,11 @@ ns.On("ENCOUNTER_START", function(_, name)
     s.boss = ns.Str(name)
     F.Start()
 end)
-ns.On("ENCOUNTER_END", function() s.boss = nil end, true)
+ns.On("ENCOUNTER_END", function()
+    -- a player who was dead or outside the fight hears no other end of it
+    if not ns.Fighting() then F.Stop() end
+    s.boss = nil
+end, true)
 ns.On("START_PLAYER_COUNTDOWN", function(_, left) F.Pull(left) end)
 ns.On("CANCEL_PLAYER_COUNTDOWN", function() F.Pull(0) end)
 ns.On("CHAT_MSG_ADDON", function(prefix, msg, channel, sender)

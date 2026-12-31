@@ -132,7 +132,9 @@ ns.Frame{ key = "debuffs", at = { "CENTER", "CENTER", 0, -96 }, size = { row(B.E
     end,
     relay = function(f)
         if not f then return end
-        local on, trees = ns.Shown("debuffs") and not ns.paused, ns.TabTrees()
+        -- the cells of a row hold the game's containers, so a fight leaves them as they are
+        if ns.InCombat() then S.AfterCombat("combat-effects", function() ns.frameOf.debuffs.relay(f) end) end
+        local on, trees = (ns.Shown("debuffs") or ns.moving) and not ns.paused, ns.TabTrees()
         for t, r in ipairs(f.rows) do
             local list = on and trees[t] and B.Effects(trees[t]) or {}
             if not ns.InCombat() then lay({ cells = r.cells, at = f }, #list, true) end
@@ -184,7 +186,7 @@ ns.Frame{ key = "procs", at = { "CENTER", "CENTER", 0, -52 }, size = { row(B.PRO
     end,
     relay = function(f)
         if not f then return end
-        local on, trees = ns.Shown("procs") and not ns.paused, ns.TabTrees()
+        local on, trees = (ns.Shown("procs") or ns.moving) and not ns.paused, ns.TabTrees()
         for t, r in ipairs(f.rows) do
             local list = on and trees[t] and B.Procs(trees[t]) or {}
             for i, b in ipairs(r.cells) do
@@ -351,7 +353,11 @@ function B.Sounds()
             if ns.db[drop and "soundDrop" or "soundProc"] then add(x.ids, x.unit, x.on, drop and B.SOUND.drop or B.SOUND.proc) end
         end
         if ns.db.soundDrop then
-            for _, e in ipairs(B.Effects()) do if e.target and not e.everyone then add(e.ids, "target", "removed", B.SOUND.drop) end end
+            for _, tree in ipairs(ns.TabTrees()) do
+                for _, e in ipairs(B.Effects(tree)) do
+                    if e.target and not e.everyone then add(e.ids, "target", "removed", B.SOUND.drop) end
+                end
+            end
         end
     end
     for key, sound in pairs(sounds) do

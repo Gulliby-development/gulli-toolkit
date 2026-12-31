@@ -148,6 +148,18 @@ function A.Watch(cell, o)
     s.key = key
 end
 
+-- A container hears the changes of its unit's effects, not that the unit is somebody else now: the
+-- old one's icons would stay. So a new target, boss or group member has every box of it read again.
+function A.Refresh(unit)
+    for _, s in pairs(cells) do
+        local box = s.key and s.boxes[s.key]
+        if box and s.ask and (unit == nil or s.ask.unit == unit) then pcall(box.UpdateAllAuras, box) end
+    end
+end
+ns.On("PLAYER_TARGET_CHANGED", function() A.Refresh("target") end)
+ns.On("INSTANCE_ENCOUNTER_ENGAGE_UNIT", function() A.Refresh("boss1") end)
+ns.On("GROUP_ROSTER_UPDATE", function() A.Refresh() end)
+
 -- Does the game draw this cell now? Where it refuses, the caller shows what our own clock knows.
 function A.Drawn(cell) return cells[cell] ~= nil and cells[cell].key ~= nil end
 
