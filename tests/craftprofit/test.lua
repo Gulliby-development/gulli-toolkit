@@ -2927,6 +2927,38 @@ test("a row of several units: its rest is bought under its new id, never the dea
     eq(n.buy.phase, "quote"); eq(W.calls[3][1], "search")
 end)
 
+test("a row of several units: a queue built anew, a late answer and a closed auction house", function()
+    local n = game({ itemAH = true, unknown = { [6] = true }, items = { [6] = { class = 4 } } })
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "rows", cost = 1200, lines = {
+        { id = 6, name = "Fine Leather Belt", n = 3, src = "ah", price = 400 } } } }
+    n.Select(1)
+    local dear = { auctionID = 50, buyoutAmount = 5000, quantity = 1 }
+    local function row(id, k) W.itemLots[6] = { { auctionID = id, buyoutAmount = 400, quantity = k }, dear } end
+    local function answer() W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 }) end
+    row(31, 5)
+    n.BuyClick(); answer(); eq(n.buy.quote.auction, 31)
+    n.BuyClick()
+    n.BuyReset(n.view.route[1]) -- a new plan while the bid waits
+    W.RunTimers()
+    n.BuyClick(); eq(n.buy.phase, "quote", "the rows held are old for the new queue too")
+    -- the same id in a new search: nothing was bought of it, so it is offered, not the dearer row
+    answer(); eq(n.buy.quote.auction, 31)
+    n.BuyClick(); W.RunTimers(); eq(n.buy.phase, "idle", "silence")
+    row(32, 4)
+    n.BuyClick(); answer(); eq(n.buy.quote.auction, 32)
+    n.BuyClick(); eq(n.buy.phase, "buying")
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 31)
+    eq(n.buy.phase, "buying", "the late answer of an earlier bid leaves the running one alone")
+    -- closed before the answer: nothing is searched, and the next visit reads the lots anew
+    W.Fire("AUCTION_HOUSE_CLOSED")
+    W.calls = {}
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 32)
+    eq(#W.calls, 0, "no search with the auction house closed")
+end)
+
 test("a pattern a vendor sells is bought with the vendor stop's click", function()
     local n = game({ vendor = { { 6, 6000 } } })
     n.Toggle(); n.Calculate()

@@ -1392,8 +1392,13 @@ function ns.OnAuction(event, a1, a2)
         -- the lot is gone or cannot be bought
         if b.phase == "buying" and line and line.kind == "i" then
             ns.pending[line.auction] = nil
-            if lotStays(a1) then b.err, b.errLine = "ERR_BUY", line else line.state = "gone" end
             b.phase, b.line = "idle", nil
+            if lotStays(a1) then b.err, b.errLine = "ERR_BUY", line
+            elseif (line.left or 1) > 1 then
+                -- somebody took one first: the rest has a new id, which a new search tells
+                line.stale = true
+                ns.Refetch(line)
+            else line.state = "gone" end
         end
     end
     refresh()

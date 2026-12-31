@@ -1745,7 +1745,9 @@ function ns.ItemQuote(line)
     for i = 1, ok and tonumber(num) or 0 do
         local okr, r = pcall(a.GetItemSearchResultInfo, line.key, i)
         if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem
-            and not (line.gone and line.gone[r.auctionID]) and not auctionSent(r.auctionID) then
+            and not (line.gone and line.gone[r.auctionID])
+            -- a row of several units that keeps its id was not bought from: a bid on it is safe
+            and ((tonumber(r.quantity) or 1) > 1 or not auctionSent(r.auctionID)) then
             if not best or r.buyoutAmount < best.total then
                 best = { auction = r.auctionID, total = r.buyoutAmount, qty = 1, unit = r.buyoutAmount,
                          more = (tonumber(r.quantity) or 1) > 1 }
@@ -1757,7 +1759,9 @@ end
 
 -- A row of several units is one auction id, good for one purchase: the rest of it comes under a
 -- new id, which only a new search tells. The results held would offer the next dearer row.
-local function anew(line) line.searched, line.again = nil, true end
+-- Kept by item id until the item's answer comes, since the queue may be built anew meanwhile.
+local oldRows = {}
+local function anew(line) oldRows[line.id] = true end
 
 local function fullResults(line)
     local a = AH()
@@ -1815,17 +1819,17 @@ local function askItem(line)
         local ok, key = pcall(AH().MakeItemKey, line.id)
         line.key = ok and key or nil
     end
-    local q = line.searched and ns.ItemQuote(line)
+    local q = line.searched and not oldRows[line.id] and ns.ItemQuote(line)
     if q then b.phase, b.quote, b.err = "ready", q, nil; return end
     b.phase, b.quote, b.err = "quote", nil, nil
-    local again = line.again
-    line.searched, line.again = true, nil
+    line.searched = true
     if not line.key or not send(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
+        anew(line)
         b.phase, b.err = "idle", "BUY_ERR_START"
         return
     end
     -- the client may have the auctions already; after a purchase they are the old ones
-    if not again then itemAnswer() end
+    if not oldRows[line.id] then itemAnswer() end
     if b.phase == "quote" then wait() end
 end
 
@@ -1860,6 +1864,7 @@ function ns.BuyClick()
             local p = { id = line.id, n = item and 1 or line.n, total = q.total, line = line, at = clock(),
                         more = q.more,
                         sim = ns.SimShopOn() and ns.sim or nil }
+            if q.more then anew(line) end
             if item then ns.pending[q.auction] = p else ns.pendingC[#ns.pendingC + 1] = p end
             waitBought(p)
         else b.phase, b.err = "idle", "BUY_ERR_BUY" end
@@ -1905,12 +1910,13 @@ local function gotUnits(p, auction)
             cancelQuote()
             b.err = nil
             nextLine()
-        elseif b.phase == "buying" and auction then
+        elseif b.phase == "buying" and auction and not b.sent then
             -- the next unit: the next auction of the same results, else the item searched again
             -- at once (the auction just bought is gone from a grouped row), so each click buys one
             local q = not p.more and ns.ItemQuote(line)
             if q then b.phase, b.quote = "ready", q
-            else anew(line); askItem(line) end
+            elseif ns.atAH then anew(line); askItem(line)
+            else anew(line); b.phase, b.quote = "idle", nil end
         elseif not auction then
             cancelQuote() -- it was asked for more units than are left now
             b.phase, b.quote = "idle", nil
@@ -1941,7 +1947,10 @@ function ns.OnBuy(event, a1, a2)
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
         local line = ns.BuyLine()
         -- another item's answer (the lots, another addon) says nothing about this line
-        if not (type(a1) == "table" and line and a1.itemID and a1.itemID ~= line.id) then itemAnswer(true) end
+        if not (type(a1) == "table" and line and a1.itemID and a1.itemID ~= line.id) then
+            if line then oldRows[line.id] = nil end
+            itemAnswer(true)
+        end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         local p = a1 and ns.pending[a1]
         if p then

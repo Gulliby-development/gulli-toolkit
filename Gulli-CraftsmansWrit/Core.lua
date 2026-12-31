@@ -1538,10 +1538,13 @@ local function wait()
         if b.token == token and (b.phase == "quote" or b.phase == "buying") then
             local line = ns.Current()
             if b.phase == "buying" and line and b.quote and b.quote.auction then
-                -- maybe bought all the same: the next click never bids on that lot again
-                line.gone = line.gone or {}
-                line.gone[b.quote.auction] = true
-                if b.quote.more then anew(line) end
+                if b.quote.more then
+                    anew(line) -- its id dies with a purchase, so a new search tells
+                else
+                    -- maybe bought all the same: the next click never bids on that lot again
+                    line.gone = line.gone or {}
+                    line.gone[b.quote.auction] = true
+                end
             elseif b.phase == "quote" and line and line.mode == "i" then
                 anew(line) -- unanswered: the results held are old
             end
@@ -1566,6 +1569,7 @@ local function askItem(line)
     b.phase, b.quote, b.err = "quote", nil, nil
     line.searched = true
     if not line.key or not send(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
+        anew(line)
         b.phase, b.err = "idle", "ERR_START"
         return
     end

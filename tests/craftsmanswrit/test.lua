@@ -419,6 +419,10 @@ test("a row of several units: its rest is bought under its new id, never the dea
     ns.BuyClick(); eq(#W.itemSearches, n + 1); eq(ns.buy.phase, "quote")
     W.Fire("ITEM_SEARCH_RESULTS_UPDATED", item)
     ns.BuyClick(); eq(W.bids[3], "23 200")
+    -- no answer, and the new search still has that id: nothing was bought of it, so it is offered
+    W.RunTimers()
+    ns.BuyClick(); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", item)
+    eq(ns.buy.quote.auction, 23, "not the dearer row")
 end)
 
 test("a lot sold to someone else: the next click takes the next one", function()
