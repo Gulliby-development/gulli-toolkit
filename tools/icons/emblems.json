@@ -30,6 +30,11 @@
   "ref": null
  },
  {
+  "key": "combat",
+  "emblem": "a single broad steel sword with a golden hilt crossed over a round hourglass with golden sand",
+  "ref": null
+ },
+ {
   "key": "craftprofit",
   "emblem": "a dark iron anvil with a short stack of gold coins and a small gold upward arrow",
   "ref": "tools/icons/refs/craftprofit.png"
