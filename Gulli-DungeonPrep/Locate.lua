@@ -197,6 +197,11 @@ local function restoreTracking(s, anchors)
         end
     end
     local pin = s.kind == TYPE.MapPin and s.pinType and s.pinID
+    -- a guide that ended meanwhile took its waypoint away
+    if s.waypoint and C_Map and C_Map.GetUserWaypoint and call(C_Map.GetUserWaypoint) == nil then
+        s.waypoint = false
+        if s.kind == TYPE.UserWaypoint then s.kind = nil end
+    end
     -- our flight master goes first, should the game keep a map pin beside a quest or a waypoint
     if not pin and trackedPin() == TAXI then call(st.ClearSuperTrackedMapPin) end
     if pin then
@@ -256,11 +261,12 @@ local function finish(keep, now)
     if driver and not LO.owed then driver:Rest() end
 end
 
--- Whether what is tracked is one of ours, or still exactly what was tracked when the session began (a
+-- Whether what is tracked is the flight master we asked for last (or the one before it, when the game
+-- refused; any other one is the player's click on the world map), or still exactly what was tracked when the session began (a
 -- flight master the game refused). Else the player or another addon chose something: that stays.
 local function stillOurs(r)
     local kind, id = trackedPin()
-    if kind == TAXI and ownAnchor(r.anchors, id) then return true end
+    if kind == TAXI and id and (id == r.asked or id == r.before) then return true end
     if sameTracking(noteTracking(), r.start) then return true end
     LO.wait = GetTime() + ns.LOC.BACK_OFF
     finish(true)
@@ -340,6 +346,8 @@ local function switch(r, t)
         r.cursor = r.cursor % #r.anchors + 1
         local id = r.anchors[r.cursor]
         if not LO.refused[id] then
+            local kind, now = trackedPin()
+            r.before, r.asked = kind == TAXI and now or nil, id
             r.current = { id = id, at = t, frames = 0 }
             call(C_SuperTrack.SetSuperTrackedMapPin, TAXI, id)
             return
@@ -556,6 +564,10 @@ local function wake()
     driver:SetScript("OnUpdate", onUpdate)
 end
 
+local function trackingBack()
+    if LO.run or LO.owed then finish(false, true) end
+end
+
 -- Starts measuring in an instance, or goes on. False while it cannot.
 local function start(inst, t)
     if LO.run and LO.run.inst == inst then return true end
@@ -575,6 +587,10 @@ local function start(inst, t)
         saved.kind, saved.pinType, saved.pinID = nil, nil, nil
     end
     LO.leftover = nil
+    -- a module that is about to note or change what the player tracks calls this first (Gathering), so
+    -- it never takes a flight master of ours for the player's choice
+    GulliHUD = GulliHUD or {}
+    GulliHUD.trackingBack = trackingBack
     if LO.inst ~= inst then LO.fix, LO.motion, LO.view = nil, nil, {} end
     LO.inst, LO.moving = inst, moving()
     LO.motion = ns.SightFilter:New()

@@ -1516,6 +1516,26 @@ test("the player's waypoint and quest come back when the loop ends, with the rin
     end
 end)
 
+test("Dungeon Journal's arrow gives the player's tracking back before the loop notes it", function()
+    local ns, _, best = onGround({ quest = 77 })
+    -- while it measures, a flight point of its own is tracked and the quest is kept there
+    local borrowed
+    local function borrow() borrowed, W.quest, W.flight = W.quest, 0, 31 end
+    GulliHUD = { trackingBack = function()
+        if borrowed then W.quest, W.flight, borrowed = borrowed, nil, nil end
+    end }
+    borrow()
+    ns.StartLoop(best.map, best.which, best.loop)
+    play(ns, 1)
+    eq(GulliGatheringCharDB.ground.kept.quest, 77, "the quest is noted")
+    eq(GulliGatheringCharDB.ground.kept.pinId, nil, "never the arrow's flight point")
+    borrow()
+    ns.StopLoop()
+    play(ns, 3)
+    eq(W.quest, 77, "the quest comes back"); eq(W.flight, nil)
+    GulliHUD = nil
+end)
+
 test("without the ground data the loop gives the player's waypoint back too", function()
     local ns, _, best = onGround({ ground = false })
     W.way = MINE

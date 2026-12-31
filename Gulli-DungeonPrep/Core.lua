@@ -1551,9 +1551,9 @@ function ns.Pause(on)
     ns.paused = on and true or nil
     if not ns.db then return end -- paused while loading: nothing runs yet
     if on then
+        if ns.LocateStop then ns.LocateStop() end
         if ns.guide and ns.StopGuide then ns.StopGuide() end
         if ns.WorldMapOff then ns.WorldMapOff() end
-        if ns.LocateStop then ns.LocateStop() end
         if ns.FillAssign then ns.FillAssign(nil) end
         if ns.RunLeave then ns.RunLeave() end
     else

@@ -139,6 +139,13 @@ local function trackedPin()
 	return kind, id
 end
 
+-- Dungeon Journal's arrow tracks flight points of its own while it measures: it gives the player's tracking back first,
+-- so ours never notes one of them, nor what we give back is lost
+local function trackingBack()
+	local f = GulliHUD and GulliHUD.trackingBack
+	if type(f) == "function" then pcall(f) end
+end
+
 local function forget()
 	kept = nil
 	local saved = K.Saved()
@@ -152,6 +159,7 @@ local function note()
 	local theirs = wp and plain(wp.uiMapID) and plain(wp.position.x) and plain(wp.position.y) and not isOwn(wp)
 		and not isLoopPin(wp) and not ns.IsStopPin(wp.uiMapID, wp.position.x, wp.position.y)
 	if kept and not theirs then return end
+	trackingBack()
 	if not kept then
 		kept = { own = {}, quest = trackedQuest() }
 		kept.pinKind, kept.pinId = trackedPin()
@@ -188,6 +196,7 @@ local function giveBack(replace)
 	local k = kept
 	forget()
 	if not k then return end
+	trackingBack()
 	restoring = true
 	if replace and k.own then ns.Game.ClearWaypoint(k.own.m, k.own.x, k.own.y) end
 	if k.m and not C_Map.GetUserWaypoint() then

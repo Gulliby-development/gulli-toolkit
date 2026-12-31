@@ -3190,7 +3190,11 @@ local function inside(ns, inst, at, spec)
     Enum.NavigationState = { Occluded = 1, InRange = 2 }
     SuperTrackedFrame = { SetTargetAlphaForState = function(_, st, a) K.alpha[st] = a end }
     local function told() ns.Told("SUPER_TRACKING_CHANGED") end
-    local function only(k, v) K.pin, K.quest, K.waypoint = nil, nil, nil; K[k] = v; told() end
+    local function only(k, v) K.pin, K.quest, K.waypoint = nil, nil, nil; K[k] = v
+        if k == "waypoint" and v then W.way = W.way or { map = 1, x = 0.5, y = 0.5 } end
+        told()
+    end
+    if spec.waypoint then W.way = { map = 1, x = 0.5, y = 0.5 } end
     K.only = only
     C_SuperTrack = {
         SetSuperTrackedMapPin = function(kind, id)
@@ -3372,6 +3376,43 @@ test("where am I: what the player tracks is theirs", function()
         walk(ns, v, 1)
         ns.Told("PLAYER_LOGOUT"); back("at the logout")
     end
+end)
+
+test("where am I: a flight master the player picks stays, a waypoint gone meanwhile is not asked for, another module gets the tracking back", function()
+    local hud = GulliHUD
+    local function fresh(spec)
+        Fake({})
+        GulliHUD = {}
+        local ns = Load()
+        local v = ns.MapView("SFK", {})[1]
+        local x, y, inst = spot(ns, v, 0.5, 0.5)
+        inside(ns, inst, { x, y, 60 }, spec)
+        walk(ns, v, 1)
+        return ns, v
+    end
+    -- the player clicks a flight master that is another one of ours
+    local ns, v = fresh({ quest = 1 })
+    local seen, pick, last = {}, nil, nil
+    for _ = 1, 40 do walk(ns, v, 0.1); seen[W.track.pin[2]] = true end
+    last = W.track.pin[2]
+    for _ = 1, 300 do if W.track.pin[2] == last then walk(ns, v, 0.04) end end
+    for id in pairs(seen) do if id ~= last and id ~= W.track.pin[2] then pick = id end end
+    W.track.only("pin", { 2, pick })
+    ns.LocateStop()
+    eq(W.track.pin and W.track.pin[2], pick, "the player's flight master stays"); eq(W.track.quest, nil)
+    -- a guide ended while we measured
+    ns, v = fresh({ waypoint = true })
+    W.way = nil
+    ns.LocateStop()
+    eq(W.track.waypoint, nil, "no waypoint, nothing to track")
+    -- Gathering asks for it before it notes the player's tracking
+    ns, v = fresh({ quest = 7 })
+    eq(W.track.quest, nil)
+    GulliHUD.trackingBack()
+    eq(W.track.quest, 7, "given back at once"); eq(W.track.pin, nil)
+    GulliHUD.trackingBack()
+    eq(W.track.quest, 7, "and once")
+    GulliHUD = hud
 end)
 
 test("where am I: something tracked meanwhile stays, a refused flight master makes way", function()
@@ -3588,6 +3629,14 @@ test("where am I: the map follows the player from floor to floor, a floor picked
     UnitPosition = function() return beast[1], beast[2] end
     tick(1.5)
     eq(ns.mapFloor, 4, "the Beast's floor")
+    -- a floor picked before the first place is found stays as well
+    ns.MapFollowReset()
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "picked before the place was found: it stays")
+    UnitPosition = function() return rend[1], rend[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 3, "until the player changes floors")
 end)
 
 test("where am I: where two drawn floors lie over each other, the height learned on each tells them apart", function()

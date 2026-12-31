@@ -1006,7 +1006,7 @@ end
 -- same boss opens its page. Returns "show" or "page".
 function ns.MapClick(view, npc)
     if ns.mapSel and ns.mapSel == npc then return "page" end
-    ns.mapSel, ns.mapFree = npc, nil
+    ns.mapSel, ns.mapFree, ns.mapPicked = npc, nil, true
     for f, v in ipairs(view or {}) do
         for _, s in ipairs(v.stops) do if s.npc == npc then ns.MapGoFloor(f) end end
     end
@@ -1016,7 +1016,7 @@ end
 -- A floor tab of the strip, or "Whole floor": the whole floor again, nothing picked.
 function ns.MapShowFloor(f)
     ns.MapGoFloor(f)
-    ns.mapSel, ns.mapFree = nil, nil
+    ns.mapSel, ns.mapFree, ns.mapPicked = nil, nil, true
 end
 
 -- Another floor shows: the one left is where the player came from (owner's request of
@@ -1040,7 +1040,10 @@ function ns.MapFollow(f, sure, now)
         ns.mapCand, ns.mapCandAt = f, now
     end
     if f == ns.mapHere or now - (ns.mapCandAt or now) < ns.MAP_FOLLOW_HOLD then return false end
+    -- found only after the player picked something to look at: that stays too
+    local looking = ns.mapHere == nil and (ns.mapPicked or ns.mapFree)
     ns.mapHere = f
+    if looking then return false end
     if f == ns.mapFloor then return false end
     ns.MapGoFloor(f)
     ns.mapSel, ns.mapFree = nil, nil
@@ -1048,7 +1051,7 @@ function ns.MapFollow(f, sure, now)
 end
 
 function ns.MapFollowReset()
-    ns.mapHere, ns.mapCand, ns.mapCandAt = nil, nil, nil
+    ns.mapHere, ns.mapCand, ns.mapCandAt, ns.mapPicked = nil, nil, nil, nil
 end
 
 -- Where the player came onto floor f, on a map of several floors (nil on one floor): the way
