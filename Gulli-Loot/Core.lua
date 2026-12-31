@@ -29,6 +29,7 @@ ns.DEFAULTS = {
     feedRows = 5,        -- lines shown at most
     feedWidth = 240,     -- the panel's width; a longer line is cut
     feedBare = false,    -- no background and no frame, only the lines
+    rollWindow = false,  -- one window for all group rolls in place of the game's roll frames
     rollers = false,  -- the group's choices under the roll frames
     real = false,     -- the icon after a boss that leaves a Tarnished Undermine Real
 }
@@ -71,6 +72,12 @@ local function itemLevel(item)
     end
     local _, _, _, lvl = itemInfo(item)
     return lvl
+end
+
+-- Something to wear, by its item id.
+function ns.IsGear(id)
+    local _, equip = itemClass(id)
+    return equip ~= nil and SLOTS[equip] ~= nil
 end
 
 -- True when the item would be better than what is worn in its slot (by item level).
@@ -130,7 +137,7 @@ local function mendSaves(db, cdb)
         end
     end
     db.log = log
-    for _, key in ipairs({ "lootPoint", "rollPoint", "feedPoint", "realPoint" }) do
+    for _, key in ipairs({ "lootPoint", "rollPoint", "rollWinPoint", "feedPoint", "realPoint" }) do
         if not validPoint(db[key]) then db[key] = nil end
     end
     if type(db.realLearned) ~= "table" then db.realLearned = nil end
@@ -164,8 +171,7 @@ function ns.Decide(id, quality, bop, canNeed, canGreed, link)
         end
         if not rule or rule == "ask" then return nil, "ask" end
         if rule == "safe" then
-            local _, equip = itemClass(id)
-            local gear = equip and SLOTS[equip]
+            local gear = ns.IsGear(id)
             if canNeed and (not gear or (link and ns.Upgrade(link, id))) then rule, reason = "need", "fits"
             else rule, reason = "greed", "nofit" end
         end
@@ -224,6 +230,7 @@ function ns.OnRoll(rollID)
     local roll = ns.ROLL[rule]
     if rule == "greed" and canTransmog then roll = ns.TRANSMOG end
     pending[rollID] = roll
+    if ns.RollAsked then ns.RollAsked(rollID, roll == ns.TRANSMOG and "transmog" or rule) end
     RollOnLoot(rollID, roll)
     report(rule, link or name or "?")
     return rule
@@ -248,7 +255,13 @@ function ns.OnLootMessage(msg)
     link = S.FormatMatch(LOOT_ROLL_YOU_WON, msg)
     if link then who = UnitName("player") else who, link = S.FormatMatch(LOOT_ROLL_WON, msg) end
     local id = link and tonumber(link:match("item:(%d+)"))
-    if not id then return end
+    if not id then
+        link = LOOT_ROLL_ALL_PASSED and S.FormatMatch(LOOT_ROLL_ALL_PASSED, msg)
+        id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+        if id and ns.RollWinner then ns.RollWinner(id, nil) end
+        return
+    end
+    if ns.RollWinner then ns.RollWinner(id, S.FormatMatch(LOOT_ROLL_YOU_WON, msg) and ns.Game.FullName("player") or who) end
     for _, e in ipairs(ns.db.log) do
         if e.id == id and not e.winner then
             e.winner = who
@@ -279,6 +292,7 @@ function ns.SetPref(key, value)
     if (key == "rollScale" or key == "rollMove") and ns.PlaceRolls then ns.PlaceRolls() end
     if key == "feed" and ns.SetFeed then ns.SetFeed(value) end
     if key:find("^feed%u") and ns.FeedRestyle then ns.FeedRestyle() end
+    if (key == "rollWindow" or key == "rollScale") and ns.ApplyRollWindow then ns.ApplyRollWindow() end
     if key == "rollers" and ns.SetRollers then ns.SetRollers(value) end
     if key == "real" and ns.SetReal then ns.SetReal(value) end
     if ns.Refresh then ns.Refresh() end
@@ -404,6 +418,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
         if ns.ApplyWindow then ns.ApplyWindow() end
         if ns.PlaceRolls then ns.PlaceRolls() end
+        if ns.ApplyRollWindow then ns.ApplyRollWindow() end
         return
     elseif event == "LOOT_OPENED" or event == "LOOT_SLOT_CLEARED" or event == "LOOT_SLOT_CHANGED"
         or event == "LOOT_CLOSED" then
@@ -412,8 +427,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
     end
     if event == "START_LOOT_ROLL" then
         if ns.PlaceRolls then ns.PlaceRolls() end
+        if ns.RollerBegin then ns.RollerBegin(a1) end -- before our rule answers it
         ns.OnRoll(a1)
-    elseif event == "CONFIRM_LOOT_ROLL" then ns.OnConfirm(a1, a2)
+    elseif event == "CONFIRM_LOOT_ROLL" then
+        if not ns.OnConfirm(a1, a2) and ns.RollConfirm then ns.RollConfirm(a1) end
     elseif event == "CHAT_MSG_LOOT" then ns.OnLootMessage(a1)
     elseif event == "LOOT_READY" then
         -- before LOOT_OPENED, which is what shows the game's loot window
@@ -474,6 +491,7 @@ ns.OPT_ICON = {
     feedRows = "Interface\\Icons\\INV_Misc_Note_05",
     feedWidth = "Interface\\Icons\\INV_Misc_Note_03",
     feedBare = "Interface\\Icons\\INV_Misc_Gem_Crystal_02",
+    rollWindow = "Interface\\Icons\\INV_Misc_Dice_02",
     rollers = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     real = "Interface\\Icons\\INV_Misc_Coin_19",
 }
@@ -516,13 +534,14 @@ do
     local register = GulliToolkit and GulliToolkit.Register or function(info) ns.alone = info end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliLootDB", keys = ns.DEFAULTS, also = { "quality", "types", "items", "lootMax" } } } end,
+        export = function() return { { db = "GulliLootDB", keys = ns.DEFAULTS, also = { "quality", "types", "items", "lootMax", "rollWinMax" } } } end,
         pause = function(on)
             ns.paused = on
             if on and ns.FeedClear then ns.FeedClear() end
             if on and ns.RealClear then ns.RealClear() end
             if ns.ApplyWindow then ns.ApplyWindow() end
             if ns.PlaceRolls then ns.PlaceRolls() end
+            if ns.ApplyRollWindow then ns.ApplyRollWindow() end
             if ns.RollersPaint then ns.RollersPaint() end
         end,
         key = "Loot",
@@ -530,12 +549,17 @@ do
             if ns.MoveFrames then ns.MoveFrames(on) end
             if ns.MoveFeed and not (on and InCombatLockdown and InCombatLockdown()) then ns.MoveFeed(on) end
             if ns.MoveRollers and not (on and InCombatLockdown and InCombatLockdown()) then ns.MoveRollers(on) end
+            if ns.MoveRollWindow and not (on and InCombatLockdown and InCombatLockdown()) then ns.MoveRollWindow(on) end
             if ns.MoveReal and not (on and InCombatLockdown and InCombatLockdown()) then ns.MoveReal(on) end
         end,
         frames = {
             { key = "window", label = L.FR_WINDOW, icon = ns.OPT_ICON.window,
               frame = function() return ns.LootWindowFrame and ns.LootWindowFrame() end },
             { key = "rolls", label = L.FR_ROLLS, icon = ns.OPT_ICON.rollScale },
+            { key = "rollWindow", label = L.OPT_ROLLWINDOW, icon = ns.OPT_ICON.rollWindow,
+              get = function() return ns.db ~= nil and ns.db.rollWindow == true end,
+              set = function(on) if ns.db then ns.SetPref("rollWindow", on and true or false) end end,
+              frame = function() return ns.RollWindowFrame and ns.RollWindowFrame() end },
             { key = "feed", label = L.FR_FEED, icon = ns.OPT_ICON.feed,
               get = function() return ns.db ~= nil and ns.db.feed == true end,
               set = function(on) if ns.db then ns.SetPref("feed", on and true or false) end end,
@@ -560,6 +584,7 @@ do
             tweak("soloConfirm", L.OPT_SOLO, L.OPT_SOLO_D),
             feedTweak(),
             tweak("rollMove", L.OPT_ROLLMOVE, L.OPT_ROLLMOVE_D),
+            tweak("rollWindow", L.OPT_ROLLWINDOW, L.OPT_ROLLWINDOW_D),
             tweak("rollers", L.OPT_ROLLERS, L.OPT_ROLLERS_D),
             tweak("real", L.OPT_REAL, L.OPT_REAL_D),
         },
@@ -579,9 +604,10 @@ do
             if ns.ApplyWindow then ns.ApplyWindow() end
             if ns.PlaceRolls then ns.PlaceRolls() end
             if ns.SetFeed then ns.SetFeed(ns.db.feed) end
+            if ns.ApplyRollWindow then ns.ApplyRollWindow() end
             if ns.SetRollers then ns.SetRollers(ns.db.rollers) end
             if ns.SetReal then ns.SetReal(ns.db.real) end
-            for _, place in ipairs({ "PlaceLoot", "PlaceFeed", "PlaceReal" }) do if ns[place] then ns[place]() end end
+            for _, place in ipairs({ "PlaceLoot", "PlaceRollWindow", "PlaceFeed", "PlaceReal" }) do if ns[place] then ns[place]() end end
             if ns.Refresh then ns.Refresh() end
         end,
     })

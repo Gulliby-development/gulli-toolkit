@@ -378,6 +378,7 @@ function ns.MoveFrames(on)
     if w.SetMoving then w:SetMoving(on) end
     local a = rollAnchor()
     placeAnchor()
-    a:SetShown(on and true or false)
+    -- with our window in place of the game's frames there is nothing to place here
+    a:SetShown(on and not (ns.RollWindowOn and ns.RollWindowOn()) and true or false)
     if a.SetMoving then a:SetMoving(on) end
 end

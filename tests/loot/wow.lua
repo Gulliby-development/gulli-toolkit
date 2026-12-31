@@ -130,8 +130,12 @@ function Fake(spec)
     W.rolls, W.rolled, W.confirmed = spec.rolls or {}, {}, {}
     GetLootRollItemInfo = function(r)
         local x = W.rolls[r]
+        if not x then return nil end
         return 1, "Item" .. x[1], 1, x[2], x[3], x[4] ~= false, x[5] ~= false, false, 0, 0, 0, 0, x[6] or false
     end
+    GetLootRollTimeLeft = function(r) return W.rollLeft and W.rollLeft[r] and W.rollLeft[r] * 1000 end
+    C_Loot = { GetLootRollDuration = function() return 60000 end }
+    GetActiveLootRollIDs = function() return W.active or {} end
     GetLootRollItemLink = function(r) return "|Hitem:" .. W.rolls[r][1] .. "|h[Item]|h" end
     RollOnLoot = function(r, t) W.rolled[r] = t end
     ConfirmLootRoll = function(r, t) W.confirmed[r] = t end
@@ -200,6 +204,9 @@ function Fake(spec)
         if not x then return nil end
         return x[1], x[2], x[3] or 1, nil, x[4] or 1, x[5] or false, false, nil, true, x[6] or false
     end
+    GetLootRollTimeLeft = function(r) return W.rollLeft and W.rollLeft[r] and W.rollLeft[r] * 1000 end
+    C_Loot = { GetLootRollDuration = function() return 60000 end }
+    GetActiveLootRollIDs = function() return W.active or {} end
     GetLootSlotLink = function(i) return "|Hitem:" .. i .. "|h[Slot]|h" end
     CloseLoot = function() W.closedLoot = (W.closedLoot or 0) + 1 end
     UISpecialFrames = {}
@@ -222,7 +229,7 @@ function Fake(spec)
 end
 
 function Load()
-    return W.Load("Gulli-Loot", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Window.lua", "Feed.lua", "Rolls.lua", "Real.lua" })
+    return W.Load("Gulli-Loot", { "Locales.lua", "Core.lua", "Skin.lua", "UI.lua", "Window.lua", "Feed.lua", "Rolls.lua", "RollWindow.lua", "Real.lua" })
 end
 
 dofile("tests/protected.lua")(W)

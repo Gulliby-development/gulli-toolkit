@@ -41,6 +41,7 @@ legacy/compact.png legacy compact
 legacy/detail.png legacy detail
 legacy/tracker.png legacy tracker
 legacy/window.png legacy default
+loot/rolls.png loot rollwindowdoc
 loot/window.png loot default
 mail/window.png mail panel
 merchant/window.png merchant default

@@ -45,6 +45,7 @@ C_FriendList
 C_GossipInfo
 C_GuildInfo
 C_Item
+C_Loot
 C_LootHistory
 C_MajorFactions
 C_Map
@@ -150,6 +151,7 @@ GetAchievementCriteriaInfo
 GetAchievementInfo
 GetAchievementNumCriteria
 GetActionInfo
+GetActiveLootRollIDs
 GetActiveQuestID
 GetActiveTitle
 GetAddOnEnableState
@@ -223,6 +225,7 @@ GetLocale
 GetLootMethod
 GetLootRollItemInfo
 GetLootRollItemLink
+GetLootRollTimeLeft
 GetLootSlotInfo
 GetLootSlotLink
 GetLootSlotType
@@ -385,6 +388,7 @@ LE_PARTY_CATEGORY_INSTANCE
 LOCALIZED_CLASS_NAMES_MALE
 LOOT_ITEM_SELF
 LOOT_ITEM_SELF_MULTIPLE
+LOOT_ROLL_ALL_PASSED
 LOOT_ROLL_WON
 LOOT_ROLL_YOU_WON
 LegacySystemFrame
