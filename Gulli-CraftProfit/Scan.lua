@@ -804,6 +804,10 @@ end
 function ns.SetSkip(rid, on)
     if not rid then return end
     ns.SkipSet()[rid] = on and true or nil
+    if not ns.sim then
+        if on then ns.ForgetPicks(nil, rid, ns.view.pin) end
+        ns.PinRebase(ns.view.pin)
+    end
     ns.Rebuild(true)
 end
 
@@ -2468,6 +2472,18 @@ function ns.MendData(db, char)
         keepMap(tableIn(p, "recipes"), mendRecipe)
         return true
     end)
+    if char.picks ~= nil then
+        local function stretch(p) return type(p) == "table" and num(p.from) and num(p.to) and p.to > p.from and p.to - p.from <= 1000 and p.rid ~= nil end
+        keepMap(tableIn(char, "picks"), function(_, list)
+            if type(list) ~= "table" then return false end
+            keepList(list, function(p)
+                if not stretch(p) then return false end
+                keepList(tableIn(p, "was"), stretch)
+                return true
+            end)
+            return #list > 0
+        end)
+    end
     if type(char.current) ~= "string" then char.current = nil end
     keepList(char.log, mendRun)
     if not mendRun(char.run) or not num(char.run.money) or not num(char.run.t) then char.run = nil end
