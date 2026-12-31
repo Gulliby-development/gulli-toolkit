@@ -2887,6 +2887,46 @@ test("gear the client calls Unknown is bought one auction a click, not told sold
     eq(n.buy.phase, "done"); eq(n.buy.bought, 2)
 end)
 
+test("a row of several units: its rest is bought under its new id, never the dearer row", function()
+    local n = game({ itemAH = true, unknown = { [6] = true }, items = { [6] = { class = 4 } } })
+    n.Toggle(); n.Calculate()
+    n.db.prefs.autoPin = false
+    W.Fire("AUCTION_HOUSE_SHOW")
+    n.view.route = { { kind = "ah", title = "STOP_AH_BUY", index = 1, sig = "rows", cost = 1200, lines = {
+        { id = 6, name = "Fine Leather Belt", n = 3, src = "ah", price = 400 } } } }
+    n.Select(1)
+    local dear = { auctionID = 50, buyoutAmount = 5000, quantity = 1 }
+    local function row(id, k) W.itemLots[6] = { { auctionID = id, buyoutAmount = 400, quantity = k }, dear } end
+    row(31, 5)
+    W.calls = {}
+    W.Click(n.ui.act1); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+    W.Click(n.ui.act1); eq(W.calls[#W.calls][2], 31)
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 31)
+    -- the client still holds the old results: the dearer row in them is no offer
+    eq(n.buy.phase, "quote"); eq(W.calls[#W.calls][1], "search")
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7 })
+    eq(n.buy.phase, "quote", "another item's answer says nothing")
+    row(32, 4); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+    W.Click(n.ui.act1); eq(W.calls[#W.calls][2], 32)
+    -- refused: someone took a unit first, so the row has a new id once more
+    W.Fire("AUCTION_HOUSE_SHOW_ERROR")
+    W.Click(n.ui.act1)
+    eq(n.buy.phase, "quote"); eq(W.calls[#W.calls][1], "search")
+    -- that search is never answered: the next click searches again
+    W.RunTimers()
+    eq(n.StopAction(1).hint, n.L.BUY_ERR_SILENT)
+    W.calls = {}
+    W.Click(n.ui.act1)
+    eq(n.buy.phase, "quote"); eq(W.calls[1][1], "search"); eq(#W.calls, 1)
+    row(33, 3); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6 })
+    W.Click(n.ui.act1)
+    eq(W.calls[2][2], 33); eq(W.calls[2][3], 400)
+    -- the game never answers this purchase: the results are old then too
+    W.RunTimers()
+    W.Click(n.ui.act1)
+    eq(n.buy.phase, "quote"); eq(W.calls[3][1], "search")
+end)
+
 test("a pattern a vendor sells is bought with the vendor stop's click", function()
     local n = game({ vendor = { { 6, 6000 } } })
     n.Toggle(); n.Calculate()

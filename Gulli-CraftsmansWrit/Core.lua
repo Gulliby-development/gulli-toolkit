@@ -1512,12 +1512,17 @@ function ns.ItemQuote(line)
         if okr and type(r) == "table" and r.auctionID and (r.buyoutAmount or 0) > 0 and not r.containsOwnerItem
             and not (line.gone and line.gone[r.auctionID]) then
             if not best or r.buyoutAmount < best.total then
-                best = { auction = r.auctionID, total = r.buyoutAmount, unit = r.buyoutAmount, n = 1 }
+                best = { auction = r.auctionID, total = r.buyoutAmount, unit = r.buyoutAmount, n = 1,
+                         more = (tonumber(r.quantity) or 1) > 1 }
             end
         end
     end
     return best
 end
+
+-- A row of several units is one auction id, good for one purchase: the rest of it comes under a
+-- new id, which only a new search tells. The results held would offer the next dearer row.
+local function anew(line) line.searched = nil end
 
 local function fullResults(line)
     local a = AH()
@@ -1536,6 +1541,9 @@ local function wait()
                 -- maybe bought all the same: the next click never bids on that lot again
                 line.gone = line.gone or {}
                 line.gone[b.quote.auction] = true
+                if b.quote.more then anew(line) end
+            elseif b.phase == "quote" and line and line.mode == "i" then
+                anew(line) -- unanswered: the results held are old
             end
             b.phase, b.err = "idle", "ERR_NO_ANSWER"
             if ns.Refresh then ns.Refresh() end
@@ -1555,7 +1563,7 @@ local function askItem(line)
     -- the first unit searches for today's lots; the next ones come from those results
     local q = line.searched and ns.ItemQuote(line)
     if q then b.phase, b.quote = "ready", q; return end
-    b.phase = "quote"
+    b.phase, b.quote, b.err = "quote", nil, nil
     line.searched = true
     if not line.key or not send(AH().SendSearchQuery, line.key, { { sortOrder = 0, reverseSort = false } }, true) then
         b.phase, b.err = "idle", "ERR_START"
@@ -1602,7 +1610,7 @@ function ns.BuyClick()
         local ok
         if q.auction then
             ok = pcall(AH().PlaceBid, q.auction, q.total)
-            if ok then ns.pending[q.auction] = { line = line, total = q.total } end
+            if ok then ns.pending[q.auction] = { line = line, total = q.total, more = q.more } end
         else
             local n = q.n or left(line)
             ok = pcall(AH().ConfirmCommoditiesPurchase, line.id, n)
@@ -1684,7 +1692,8 @@ function ns.OnAuction(event, a1, a2)
         takeCommodity()
         if b.phase == "buying" then b.phase, b.quote, b.err = "idle", nil, "ERR_BUY" end
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" then
-        itemAnswer()
+        -- another item's answer (the lots, another addon) says nothing about this line
+        if not (type(a1) == "table" and line and a1.itemID and a1.itemID ~= line.id) then itemAnswer() end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         local p = a1 and ns.pending[a1]
         if p then
@@ -1692,12 +1701,16 @@ function ns.OnAuction(event, a1, a2)
             ns.pending[a1] = nil
             l.gone = l.gone or {}
             l.gone[a1] = true
+            if p.more then anew(l) end
             gotUnits(l, 1, p.total or 0)
             if not goOn() and l == line and (b.phase == "idle" or b.phase == "buying" and b.quote and b.quote.auction == a1) then
                 b.err = nil
-                -- the next unit: the next lot of the same results, one click
-                local q = ns.ItemQuote(line)
-                if q then b.phase, b.quote = "ready", q else b.phase, b.quote = "idle", nil end
+                -- the next unit: the next lot of the same results, else searched again at once (a
+                -- search is no purchase), so each unit is one click
+                local q = not p.more and ns.ItemQuote(line)
+                if q then b.phase, b.quote = "ready", q
+                elseif ns.atAH and not ns.paused then anew(line); askItem(line)
+                else b.phase, b.quote = "idle", nil end
             end
         end
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
@@ -1707,6 +1720,7 @@ function ns.OnAuction(event, a1, a2)
                 -- that lot is gone (sold to someone else): the next click takes the next one
                 line.gone = line.gone or {}
                 line.gone[b.quote.auction] = true
+                if b.quote.more then anew(line) end
                 b.phase, b.quote, b.err = "idle", nil, "ERR_GONE"
             end
         end

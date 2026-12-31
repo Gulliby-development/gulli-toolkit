@@ -383,12 +383,42 @@ test("items that are no commodity: one click finds the lot, then one click a uni
         ns.BuyClick()
         eq(W.bids[1 + i], (20 + i) .. " " .. (190 + 10 * i))
         W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 20 + i)
+        if i == 1 then
+            -- that row held two: its rest has a new id, so the results held are old
+            eq(ns.buy.phase, "quote"); eq(#W.itemSearches, 3, "searched again at once")
+            W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = WISDOM_ITEM })
+        end
         if i < 3 then eq(ns.buy.phase, "ready", "the next lot is ready at once, without the one just bought") end
     end
-    eq(#W.itemSearches, 2, "no search while the results still have lots")
+    eq(#W.itemSearches, 3, "no search while the results still have lots")
     eq(ns.buy.phase, "done")
     eq(ns.buy.bought, 4)
     eq(ns.buy.spent, 120 + 200 + 210 + 220)
+end)
+
+test("a row of several units: its rest is bought under its new id, never the dearer row", function()
+    local lots = { [WISDOM] = { { 11, 120 } }, [WISDOM_ITEM] = { { 21, 200, 3 }, { 30, 900 } } }
+    local ns = threeDays({ status = { [WISDOM] = 1, [WISDOM_ITEM] = 1 }, bags = { [WISDOM] = 1 }, auctions = lots })
+    local item = { itemID = WISDOM_ITEM }
+    ns.BuyClick(); W.Fire("ITEM_SEARCH_RESULTS_UPDATED", item)
+    ns.BuyClick(); eq(W.bids[1], "21 200")
+    W.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 21)
+    eq(ns.buy.phase, "quote", "searched again, no click on the dearer row")
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = WISDOM })
+    eq(ns.buy.phase, "quote", "another item's answer says nothing")
+    W.auctions[WISDOM_ITEM] = { { 22, 200, 2 }, { 30, 900 } }
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", item)
+    ns.BuyClick(); eq(W.bids[2], "22 200")
+    -- refused: someone took a unit first, so the row has a new id once more
+    W.Fire("AUCTION_HOUSE_SHOW_ERROR"); eq(ns.buy.err, "ERR_GONE")
+    ns.BuyClick(); eq(ns.buy.phase, "quote", "the next click searches")
+    W.auctions[WISDOM_ITEM] = { { 23, 200, 2 }, { 30, 900 } }
+    -- that search is never answered: the results held are still old
+    W.RunTimers(); eq(ns.buy.err, "ERR_NO_ANSWER")
+    local n = #W.itemSearches
+    ns.BuyClick(); eq(#W.itemSearches, n + 1); eq(ns.buy.phase, "quote")
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", item)
+    ns.BuyClick(); eq(W.bids[3], "23 200")
 end)
 
 test("a lot sold to someone else: the next click takes the next one", function()
