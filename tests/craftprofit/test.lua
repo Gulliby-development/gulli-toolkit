@@ -1114,6 +1114,224 @@ test("tools: the game's requirement lines name the rod; an unknown tool blocks, 
     eq(n.ToolId("RUNED GOLDEN ROD"), 11130)
 end)
 
+-- Tailoring crafts at camp stations: the hood at the Sewing Machine, the band at the Loom.
+local function camp(met)
+    local n = game({
+        items = { [1] = { name = "Silk Cloth", ah = 160, sell = 38, bags = 500 }, [4] = { name = "Azure Silk Hood", ah = 1500, sell = 420 },
+                  [6] = { name = "Silk Headband", ah = 1500, sell = 420 },
+                  [279945] = { name = "Nähmaschine", sell = 1 }, [279959] = { name = "Loom", sell = 1 } },
+        prof = { name = "Tailoring", skill = SKILL, cap = 225, recipes = {
+            { id = 102, name = "Azure Silk Hood", learned = true, diff = 0, grey = 185, out = 4, r = { [1] = 2 },
+              places = { { "Nähmaschine", met or false } } },
+            { id = 103, name = "Silk Headband", learned = true, diff = 0, grey = 185, out = 6, r = { [1] = 9 },
+              places = { { "Anvil", false } } },
+        } },
+        spellbook = { { "Tailoring", SKILL, 225, "picon", 197 } } })
+    n.Toggle(); n.Calculate()
+    return n
+end
+local function craftStop(n)
+    for i, node in ipairs(n.view.route) do if node.kind == "craft" and not node.prep then return i end end
+end
+
+test("stations: the camp station by the client's name, an anvil only by its name; both are kept", function()
+    local n = camp()
+    local st = n.State()
+    eq(st.recipes[102].station, 279945); eq(st.recipes[102].places[1], "Nähmaschine")
+    eq(st.items[279945].name, "Nähmaschine")
+    eq(st.recipes[103].station, nil); eq(st.recipes[103].places[1], "Anvil")
+    eq(n.StationId("sewing machine"), 279945, "the English name works too")
+    eq(n.db.focus[102][1], "Nähmaschine")
+    -- the simulation and other characters read what was kept
+    n.char.profs.Tailoring.recipes[102].focus = nil
+    eq(n.State().recipes[102].station, 279945)
+    -- a broken save is mended, and a hidden name is no place
+    n.db.focus = { [102] = { 5, {} }, x = "y", [103] = "Anvil" }
+    n.char.profs.Tailoring.recipes[102].focus = "Loom"
+    n.char.profs.Tailoring.recipes[103].focus = { {} }
+    n.MendData(n.db, n.char)
+    st = n.State()
+    eq(st.recipes[102].station, nil); eq(st.recipes[103].places, nil)
+    local SECRET = {}
+    issecretvalue = function(v) return v == SECRET end
+    C_TradeSkillUI.GetRecipeRequirements = function() return { { name = SECRET, met = SECRET, type = 0 }, { name = "Loom", met = SECRET, type = 0 }, { name = "x", type = SECRET } } end
+    eq(n.StationId(SECRET), nil)
+    W.items[279945].bags = 0
+    eq(n.StationState(102, 279959), nil, "a hidden answer is not known, never missing")
+    issecretvalue = nil
+end)
+
+test("stations: near you, in the bags, on cooldown, in the bank or missing", function()
+    local n = camp(true)
+    eq(n.StationState(102, 279945), "near")
+    n = camp()
+    eq(n.StationState(102, 279945), "missing")
+    W.items[279945].bank = 1
+    eq(n.StationState(102, 279945), "bank")
+    W.items[279945].bags = 1
+    eq(n.StationState(102, 279945), "bags")
+    W.now = 5000
+    C_Item.GetItemCooldown = function() return 4999, 1.5, 1 end
+    eq(n.StationState(102, 279945), "bags", "the global cooldown is no wait")
+    C_Item.GetItemCooldown = function() return 4000, 3600, 1 end
+    local s, left = n.StationState(102, 279945)
+    eq(s, "cd"); eq(left, 2600)
+    -- the profession window is closed: the game's "not met" may be old
+    W.items[279945].bags, W.items[279945].bank = 0, 0
+    W.Fire("TRADE_SKILL_CLOSE")
+    eq(n.StationState(102, 279945), nil)
+    C_TradeSkillUI.GetRecipeRequirements = function() error("refused") end
+    eq(n.StationState(102, 279945), nil)
+    -- its "near" may be old too, and a station on cooldown may be the one beside the player
+    C_TradeSkillUI.GetRecipeRequirements = function() return { { name = "Nähmaschine", met = true, type = 0 } } end
+    eq(n.StationState(102, 279945), nil)
+    W.items[279945].bags = 1
+    eq(n.StationState(102, 279945), nil)
+    W.now = 9000
+    eq(n.StationState(102, 279945), "bags")
+end)
+
+test("stations: the craft stop says where the station is, and looks again while it shows", function()
+    local n = camp()
+    local i = craftStop(n)
+    eq(n.view.route[i].segs[1].rid, 102)
+    n.Select(i)
+    local a = n.StopAction(i)
+    eq(a.hint, n.L.PLACE_missing:format("Nähmaschine")); eq(a.bad, true)
+    W.items[279945].bags = 1
+    a = n.StopAction(i)
+    eq(a.hint, n.L.PLACE_bags:format("Nähmaschine")); assert(not a.bad)
+    n.Refresh()
+    -- the player sets it up: no event says so
+    C_TradeSkillUI.GetRecipeRequirements = function() return { { name = "Nähmaschine", met = true, type = 0 } } end
+    local before = n.Refresh
+    local drawn = 0
+    n.Refresh = function(...) drawn = drawn + 1; return before(...) end
+    local watch = n.ui.panel.watch:GetScript("OnUpdate")
+    watch(n.ui.panel.watch, 0.5); eq(drawn, 0)
+    watch(n.ui.panel.watch, 0.6); eq(drawn, 1)
+    eq(n.StopAction(i).hint, n.L.PLACE_near:format("Nähmaschine"))
+    -- the minutes of its cooldown count down
+    C_TradeSkillUI.GetRecipeRequirements = function() return { { name = "Nähmaschine", met = false, type = 0 } } end
+    W.now = 5000
+    C_Item.GetItemCooldown = function() return 5000, 3600, 1 end
+    watch = n.ui.panel.watch:GetScript("OnUpdate")
+    watch(n.ui.panel.watch, 1.1)
+    eq(n.StopAction(i).hint, n.L.PLACE_CD:format("Nähmaschine", 60))
+    watch = n.ui.panel.watch:GetScript("OnUpdate")
+    drawn, W.now = 0, 5010
+    watch(n.ui.panel.watch, 1.1); eq(drawn, 0, "the same minute")
+    W.now = 5300
+    watch(n.ui.panel.watch, 1.1); eq(drawn, 1)
+    -- an anvil: only its name, never a warning
+    local t, stops, state = n.PlaceText(103)
+    eq(t, n.L.PLACE_ONLY:format("Anvil")); eq(stops, false); eq(state, nil)
+    -- the window closed: what the button does stays readable, but for a station that is known to lack
+    W.items[279945].bags = 0
+    C_TradeSkillUI.OpenTradeSkill = function() end
+    W.Fire("TRADE_SKILL_CLOSE")
+    eq(n.StopAction(i).hint, n.L.HINT_CRAFT_OPEN)
+    W.items[279945].bank = 1
+    eq(n.StopAction(i).hint, n.L.PLACE_bank:format("Nähmaschine"))
+    eq(n.PlaceText(999), nil)
+end)
+
+test("stations: a name the client loads later is found then, and asked for once", function()
+    local n = camp()
+    for _, t in ipairs(n.STATIONS) do W.items[t[1]] = W.items[t[1]] or { name = t[2], sell = 1 }; W.items[t[1]].pending = true end
+    local asked = 0
+    C_Item.RequestLoadItemDataByID = function() asked = asked + 1 end
+    -- a fresh session: nothing compared yet
+    local fresh = game({ items = W.items, prof = W.prof, spellbook = W.spellbook })
+    asked = 0
+    C_Item.RequestLoadItemDataByID = function() asked = asked + 1 end
+    for _ = 1, 50 do eq(fresh.StationId("Nähmaschine"), nil); fresh.StationId("Anvil") end
+    assert(asked <= #n.STATIONS, "asked " .. asked .. " times")
+    fresh.view.state = { items = {}, recipes = { [102] = { places = { "Nähmaschine" } } } }
+    eq(fresh.PlaceText(102), fresh.L.PLACE_ONLY:format("Nähmaschine"))
+    for _, t in ipairs(n.STATIONS) do W.items[t[1]].pending = nil end
+    W.items[279945].bags = 1
+    local drawn = 0
+    fresh.Refresh = function() drawn = drawn + 1 end
+    W.Fire("GET_ITEM_INFO_RECEIVED", 279945, true); W.RunTimers()
+    assert(drawn > 0, "drawn again")
+    eq(fresh.PlaceText(102), fresh.L.PLACE_bags:format("Nähmaschine"))
+    eq(fresh.view.state.recipes[102].station, 279945)
+end)
+
+test("stations: a requirement the game hides leaves the saved places alone", function()
+    local n = camp()
+    local SECRET = {}
+    issecretvalue = function(v) return v == SECRET end
+    C_TradeSkillUI.GetRecipeRequirements = function() return { { name = SECRET, met = SECRET, type = 0 } } end
+    W.Fire("TRADE_SKILL_LIST_UPDATE"); W.RunTimers()
+    eq(n.db.focus[102][1], "Nähmaschine")
+    issecretvalue = nil
+end)
+
+test("stations: every state has its two texts in every language", function()
+    local n = camp()
+    for lang, t in pairs(n.T) do
+        for _, s in ipairs({ "near", "bags", "bank", "missing" }) do
+            assert(t["PLACE_" .. s] and t["PLACE_S_" .. s], lang .. " " .. s)
+        end
+    end
+end)
+
+test("stations: crafts of one station stay together where the skill and the price allow it", function()
+    local c = core()
+    local function state(gap)
+        return { skill = 150, cap = 225, level = 40, items = {
+            a = { name = "A", ah = 1000, age = 0.1, sell = 1 }, b = { name = "B", ah = 1000 - gap, age = 0.1, sell = 1 },
+            loom = { name = "Loom" }, forge = { name = "Forge" },
+        }, recipes = {
+            -- the loom's craft first, then both are orange and the forge's is a little cheaper
+            one = { name = "One", skill = { 150, 160, 170 }, r = { a = 0.5 }, learned = true, station = "loom" },
+            two = { name = "Two", skill = { 160, 175, 185 }, r = { a = 1 }, learned = true, station = "loom" },
+            three = { name = "Three", skill = { 160, 175, 185 }, r = { b = 1 }, learned = true, station = "forge" },
+        } }
+    end
+    local P = prefs({ target = 170 })
+    local function used(st)
+        local plan, t = c.Plan(st, P), {}
+        for _, sg in ipairs(plan.segs) do t[sg.rid] = sg end
+        return t
+    end
+    local near1 = used(state(100))
+    assert(near1.two and not near1.three, "a small gain is not worth another station")
+    local far = used(state(900))
+    assert(far.three, "a big one is")
+    -- without stations the cheaper one wins as before
+    local st = state(900)
+    for _, r in pairs(st.recipes) do r.station = nil end
+    assert(used(st).three)
+    local saw
+    for _, x in ipairs(near1.two.why.reasons) do if x[1] == "STATION" then saw = x end end
+    c.view.state = state(100)
+    assert(saw, "the reason names the station")
+    assert(c.WhyText(saw):find("Three", 1, true)); assert(not c.WhyText(saw):find("%%s"))
+end)
+
+test("stations: the preparation keeps an ingredient first and one station's crafts together", function()
+    local c = core()
+    local st = { skill = 150, cap = 225, level = 40, items = {
+        raw = { name = "Raw", ah = 10, age = 0, vend = 1 }, m1 = { name = "M1", ah = 5000, age = 0, vend = 1 }, m2 = { name = "M2", ah = 5000, age = 0, vend = 1 }, m3 = { name = "M3", ah = 5000, age = 0, vend = 1 }, m4 = { name = "M4", ah = 5000, age = 0, vend = 1 },
+    }, recipes = {
+        aa = { name = "aa", other = "Smelting", r = { m4 = 1 }, out = "m1", learned = true, station = "loom" },
+        bb = { name = "bb", other = "Smelting", r = { raw = 1 }, out = "m2", learned = true, station = "forge" },
+        cc = { name = "cc", other = "Smelting", r = { raw = 1 }, out = "m3", learned = true, station = "loom" },
+        dd = { name = "dd", other = "Smelting", r = { raw = 1 }, out = "m4", learned = true, station = "forge" },
+        goal = { name = "Goal", skill = { 150, 190, 200 }, r = { m1 = 1, m2 = 1, m3 = 1 }, learned = true, station = "loom" },
+    } }
+    local order, at = {}, {}
+    for _, node in ipairs(c.Route(st, c.Plan(st, prefs({ target = 155 })))) do
+        if node.prep then for _, l in ipairs(node.lines) do order[#order + 1] = l.recipe; at[l.recipe] = #order end end
+    end
+    eq(#order, 4, table.concat(order, " "))
+    assert(at.dd < at.aa, "an ingredient before what it goes into")
+    eq(table.concat(order, " "), "bb dd aa cc", "the forge, then the loom the levelling starts at")
+end)
+
 test("a result of the profession chosen before never shows after a switch", function()
     local n = game({ spellbook = { { "Tailoring", SKILL, 225 }, { "Cooking", 50, 75 } } })
     n.char.profs.Cooking = { skill = 50, cap = 75, recipes = {} }

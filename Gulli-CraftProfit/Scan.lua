@@ -122,6 +122,17 @@ local function nameFor(id)
     return "#" .. id
 end
 ns.NameFor = nameFor
+-- An item's name for comparing: nil while the client does not have it. It is asked for once, and
+-- the window is drawn again when it comes.
+local function nameAsked(id)
+    local n = itemName(id)
+    if type(n) == "string" and n ~= "" then return n end
+    if not ns.nameWaiting[id] then
+        ns.nameWaiting[id] = true
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+    return nil
+end
 -- Renames every `name = "#<id>"` under `root` whose item is known by now.
 function ns.FixNames(root)
     local seen = {}
@@ -334,13 +345,9 @@ local function toolId(name)
     if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return nil, false end
     local key, sure = ns.Game.Fold(name), true
     for _, t in ipairs(ns.TOOL_ITEMS) do
-        local n = itemName(t[1])
-        if type(n) == "string" and n ~= "" then
-            if ns.Game.Fold(n) == key then return t[1], true end
-        else
-            sure = false
-            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, t[1]) end
-        end
+        local n = nameAsked(t[1])
+        if not n then sure = false
+        elseif ns.Game.Fold(n) == key then return t[1], true end
         if ns.Game.Fold(t[2]) == key then return t[1], true end
     end
     return nil, sure
@@ -366,18 +373,131 @@ local function noteTools(rec, key, names)
     if ns.db and ns.db.tools and not blocked then ns.db.tools[key] = tools or false end
 end
 
--- The modern API: the requirements of a recipe; only the tools (Totem), not the anvil or forge.
-local function readTools(rec, rid)
-    local T = C_TradeSkillUI
-    if not (T and T.GetRecipeRequirements) then return end
-    local ok, reqs = pcall(T.GetRecipeRequirements, rid)
-    if not ok or type(reqs) ~= "table" then return end
-    local totem = Enum and Enum.RecipeRequirementType and Enum.RecipeRequirementType.Totem or 1
-    local names = {}
-    for _, q in ipairs(reqs) do
-        if type(q) == "table" and q.type == totem then names[#names + 1] = { name = q.name, met = q.met } end
+-- ---------- crafting stations ----------
+
+-- The stations a player sets up in a camp, which some recipes ask for nearby: the item that
+-- places one, with its English name for a client that has not loaded the item yet. Ids from
+-- tools/craftprofit/wowhead-professions.json (the recipes that make them). A place the game
+-- names that is not here only gets its name: an anvil, a forge or a cooking fire stands in the
+-- world, although a camp can have one too. A new station is a row here, with a case in the station tests.
+ns.STATIONS = {
+    { 279940, "Toxin Study" }, { 279951, "Plague Doctor's Laboratory" }, { 279990, "Alchemy Laboratory" },
+    { 279955, "Master Forge" }, { 279952, "Molten Foundry" }, { 279941, "Tanning Rack" },
+    { 279945, "Sewing Machine" }, { 279943, "Spinning Wheel" }, { 279959, "Loom" },
+    { 279987, "Arcane Forge" }, { 279985, "Arcane Salvager" }, { 279989, "Anarchist's Workbench" },
+    { 279970, "Fermenter" }, { 279982, "Iron Oven" }, { 279964, "Greenhouse" }, { 279947, "Seed Hybridizer" },
+}
+local stationOf = {} -- folded name -> item id or false, once every station's name could be compared
+-- The station item the game's name means, nil for a fixed place.
+function ns.StationId(name)
+    if not ns.Game.Readable(name) or type(name) ~= "string" then return nil end
+    local key, sure = ns.Game.Fold(name), true
+    if stationOf[key] ~= nil then return stationOf[key] or nil end
+    local id
+    for _, t in ipairs(ns.STATIONS) do
+        local n = nameAsked(t[1])
+        if not n then sure = false
+        elseif ns.Game.Fold(n) == key then id = t[1]; break end
+        if ns.Game.Fold(t[2]) == key then id = t[1]; break end
     end
-    noteTools(rec, rid, names)
+    if id or sure then stationOf[key] = id or false end
+    return id
+end
+
+-- What the game asks for before a recipe can be made, the one place that reads it: the tools in
+-- the bags and the places to stand at, each { name, met }, and whether it hid one of them. nil when
+-- the game does not answer. A new
+-- kind of requirement gets its case here, its text in every language and a case in the test.
+local function requirements(rid)
+    local T = C_TradeSkillUI
+    if not (T and T.GetRecipeRequirements) then return nil end
+    local ok, reqs = pcall(T.GetRecipeRequirements, rid)
+    if not ok or type(reqs) ~= "table" then return nil end
+    local E = Enum and Enum.RecipeRequirementType or {}
+    local totem, focus, area = E.Totem or 1, E.SpellFocus or 0, E.Area or 2
+    local tools, places, hidden = {}, {}, false
+    for _, q in ipairs(reqs) do
+        if type(q) == "table" and not ns.Game.Readable(q.type) then hidden = true
+        elseif type(q) == "table" then
+            local met = nil
+            if ns.Game.Readable(q.met) then met = q.met and true or false end
+            if q.type == totem then tools[#tools + 1] = { name = q.name, met = met }
+            elseif q.type == focus or q.type == area then
+                if not ns.Game.Readable(q.name) then hidden = true
+                elseif type(q.name) == "string" and q.name ~= "" then places[#places + 1] = { name = q.name, met = met } end
+            end
+        end
+    end
+    return tools, places, hidden
+end
+
+-- Notes both on the recipe; the places by name, also for the simulation and other characters.
+local function readRequirements(rec, rid)
+    local tools, places, hidden = requirements(rid)
+    if not tools or hidden then return end -- what was read before stays
+    noteTools(rec, rid, tools)
+    local names = {}
+    for _, q in ipairs(places) do names[#names + 1] = q.name end
+    rec.focus = #names > 0 and names or nil
+    if ns.db and ns.db.focus then ns.db.focus[rid] = rec.focus or false end
+end
+
+-- The places a recipe asks for by name, and the camp station among them (its item).
+local function placesOf(rid, rec)
+    local names = rec.focus or (ns.db.focus and ns.db.focus[rid]) or nil
+    if not names or #names == 0 then return nil end
+    for _, name in ipairs(names) do
+        local id = ns.StationId(name)
+        if id then return names, id end
+    end
+    return names
+end
+
+-- The camp station of a recipe of a result; one whose name the client had not loaded when the
+-- result was made is found once it has.
+function ns.StationOf(r)
+    if r.station or not r.places then return r.station end
+    for _, name in ipairs(r.places) do
+        r.station = r.station or ns.StationId(name)
+    end
+    return r.station
+end
+
+-- Seconds until a station can be set up again, 0 when it can.
+local function stationWait(id)
+    local f = (C_Item and C_Item.GetItemCooldown) or (C_Container and C_Container.GetItemCooldown)
+    if not f or not GetTime then return 0 end
+    local ok, start, length = pcall(f, id)
+    if not ok or not ns.Game.Readable(start) or not ns.Game.Readable(length) then return 0 end
+    start, length = tonumber(start) or 0, tonumber(length) or 0
+    -- the global cooldown is no wait
+    if start <= 0 or length <= 2 then return 0 end
+    return math.max(0, math.min(length, start + length - GetTime()))
+end
+
+-- Where the camp station of a recipe is now: "near", "bags", "cd" (in the bags, and the seconds
+-- until it can be set up again), "bank" or "missing"; nil when that is not known. Whether one stands
+-- nearby the game says for the open profession window; away from it that answer may be old, so it
+-- does not count, and a station on cooldown may just as well stand beside the player.
+function ns.StationState(rid, id)
+    local _, places = requirements(rid)
+    local met
+    local open = ns.ProfessionShown(ns.ProfOf(rid))
+    for _, q in ipairs(open and places or {}) do
+        if ns.StationId(q.name) == id then met = q.met end
+    end
+    if met then return "near" end
+    if count(id) > 0 then
+        local left = stationWait(id)
+        if left > 0 then
+            if not open then return nil end
+            return "cd", left
+        end
+        return "bags"
+    end
+    if count(id, true) > 0 then return "bank" end
+    if met == false then return "missing" end
+    return nil
 end
 
 -- A cooldown the game shows (seconds left): when the craft is ready again, and for a recipe
@@ -423,7 +543,7 @@ local function scanModern(prof, skill, name)
                     end
                 end
             end
-            readTools(rec, rid)
+            readRequirements(rec, rid)
             if not rec.learned and T.GetRecipeSourceText then rec.source = T.GetRecipeSourceText(rid) end
             if rec.learned and T.GetRecipeCooldown then
                 local ok, left = pcall(T.GetRecipeCooldown, rid)
@@ -1164,13 +1284,15 @@ function ns.State()
             -- the tools the game named for this recipe, else what another character's scan saw
             local tools = rec.tools
             if tools == nil and ns.db.tools and ns.db.tools[rid] then tools = ns.db.tools[rid] end
+            local places, station = placesOf(rid, rec)
             state.recipes[rid] = { name = rec.name or tostring(rid), skill = skill, guess = guess, r = rec.r or {},
                                    out = rec.out, count = rec.count, learned = rec.learned, src = src, icon = rec.icon,
-                                   skip = skips[rid] == true or nil,
+                                   skip = skips[rid] == true or nil, places = places, station = station,
                                    tools = tools or nil, toolBlocked = rec.toolBlocked and true or nil,
                                    cd = ns.COOLDOWNS[rid] or rec.cd, cdReady = rec.cdReady }
             for id in pairs(rec.r or {}) do itemFor(state, id) end
             for _, id in ipairs(tools or {}) do itemFor(state, id) end
+            if station then itemFor(state, station) end
             if rec.out then itemFor(state, rec.out) end
         end
     end
@@ -1185,10 +1307,13 @@ function ns.State()
         if not sim and other ~= name and not empty(p) and owned(other) ~= false then
             for rid, rec in pairs(p.recipes or {}) do
                 if rec.learned and rec.out and need[rec.out] and not state.recipes[rid] and belongs(rid, other) then
+                    local places, station = placesOf(rid, rec)
                     state.recipes[rid] = { name = rec.name or tostring(rid), r = rec.r or {}, out = rec.out,
                                            count = rec.count, learned = true, icon = rec.icon, other = other,
+                                           places = places, station = station,
                                            skip = skips[rid] == true or nil }
                     for id in pairs(rec.r or {}) do itemFor(state, id) end
+                    if station then itemFor(state, station) end
                     itemFor(state, rec.out)
                 end
             end
@@ -2287,6 +2412,7 @@ local function keepMap(map, ok) for k, v in pairs(map) do if not ok(k, v) then m
 local function numbers(map) keepMap(map, function(_, v) return num(v) end) end
 local function numsOr(e, ...) for _, k in ipairs({ ... }) do if not num(e[k]) then e[k] = nil end end end
 
+local function isText(v) return type(v) == "string" end
 local function mendRecipe(_, r)
     if type(r) ~= "table" then return false end
     numsOr(r, "grey", "count", "out", "cdReady", "cd")
@@ -2294,6 +2420,7 @@ local function mendRecipe(_, r)
     if r.r ~= nil then numbers(tableIn(r, "r")) end
     if r.obs ~= nil then keepMap(tableIn(r, "obs"), function(k, v) return num(k) and num(v) end) end
     if r.tools ~= nil then keepList(tableIn(r, "tools"), num) end
+    if r.focus ~= nil then keepList(tableIn(r, "focus"), isText) end
     return r.name ~= nil
 end
 local function mendPin(p)
@@ -2315,12 +2442,16 @@ local function mendRun(e)
     return true
 end
 function ns.MendData(db, char)
-    for _, k in ipairs({ "prefs", "vendor", "trainer", "trainerReq", "tools", "gather", "skip", "lots", "pins" }) do tableIn(db, k) end
+    for _, k in ipairs({ "prefs", "vendor", "trainer", "trainerReq", "tools", "focus", "gather", "skip", "lots", "pins" }) do tableIn(db, k) end
     numbers(db.vendor)
     numbers(db.trainer)
     numbers(db.trainerReq)
     keepMap(db.tools, function(_, v)
         if type(v) == "table" then keepList(v, num) end
+        return v == false or type(v) == "table"
+    end)
+    keepMap(db.focus, function(_, v)
+        if type(v) == "table" then keepList(v, isText) end
         return v == false or type(v) == "table"
     end)
     keepMap(db.lots, function(_, e)
