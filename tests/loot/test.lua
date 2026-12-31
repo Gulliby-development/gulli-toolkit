@@ -827,6 +827,300 @@ test("who rolled what: a long list scrolls by the mouse wheel and keeps its roll
     GroupLootFrame1, GroupLootFrame2 = nil, nil
 end)
 
+-- The game's roll frame i with a parent, a strata and a level that the client loses on SetParent.
+local function gameFrame(i, rollID)
+    local f = lootFrame(i, rollID)
+    local v = { parent = UIParent, strata = "DIALOG", level = 7 }
+    rawset(f, "v", v)
+    rawset(f, "GetParent", function() return v.parent end)
+    rawset(f, "SetParent", function(_, p) v.parent, v.strata, v.level = p, "MEDIUM", 1 end)
+    rawset(f, "GetFrameStrata", function() return v.strata end)
+    rawset(f, "SetFrameStrata", function(_, x) v.strata = x end)
+    rawset(f, "GetFrameLevel", function() return v.level end)
+    rawset(f, "SetFrameLevel", function(_, x) v.level = x end)
+    return f
+end
+
+local function ok(v, msg) eq(v and true or false, true, msg) end
+local function noFrames() for i = 1, 4 do _G["GroupLootFrame" .. i] = nil end end
+
+test("one roll window: off at first; it takes the game's frames away and gives them back at once", function()
+    Fake({ rolls = { { 7, 2 }, { 8, 3 } }, db = { on = false } })
+    rollStrings()
+    local ns = Load()
+    eq(ns.db.rollWindow, false, "off by default")
+    local f = gameFrame(1, 1)
+    W.Fire("START_LOOT_ROLL", 1)
+    eq(f.v.parent, UIParent); eq(ns.RollWindowPaint(), 0)
+    -- switched on in the middle of a roll: the roll is there already
+    W.active = { 1 }
+    ns.SetPref("rollWindow", true)
+    ok(f.v.parent ~= UIParent, "the game's frame is in the holder"); eq(f:IsShown(), true, "and still shown for the game")
+    eq(#ns.RollCards(), 1); eq(ns.RollWindowFrame():IsShown(), true)
+    -- in a fight too: the frames are not protected
+    InCombatLockdown = function() return true end
+    ns.SetPref("rollWindow", false)
+    InCombatLockdown = function() return false end
+    eq(f.v.parent, UIParent); eq(f.v.strata, "DIALOG"); eq(f.v.level, 7)
+    eq(ns.RollWindowFrame():IsShown(), false)
+    -- a pause gives them back and stops the window
+    ns.SetPref("rollWindow", true)
+    ok(f.v.parent ~= UIParent)
+    ns.paused = true; ns.ApplyRollWindow()
+    eq(f.v.parent, UIParent); eq(ns.RollWindowFrame():IsShown(), false)
+    ns.paused = nil; ns.ApplyRollWindow()
+    eq(#ns.RollCards(), 1, "and it goes on after the pause")
+    -- the gamepad interface rolls in a frame of its own
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    ns.ApplyRollWindow()
+    eq(f.v.parent, UIParent); eq(ns.RollWindowOn(), false)
+    InputUtil = nil
+    noFrames()
+end)
+
+test("one roll window: what waits stands on top, a choice folds it, the winner ends it", function()
+    Fake({ rolls = { { 7, 2 }, { 8, 3 }, { 9, 3, false, false, true } }, db = { on = false, rollWindow = true, rollers = true } })
+    rollStrings()
+    LOOT_ROLL_WON = "%s won: %s"
+    LOOT_ROLL_ALL_PASSED = "Everyone passed on: %s"
+    local ns = Load()
+    gameFrame(1, 1)
+    W.rollLeft = { 50, 20, 40 }
+    for i = 1, 3 do W.Fire("START_LOOT_ROLL", i) end
+    local function order()
+        local t = {}
+        for _, e in ipairs(ns.RollCards()) do t[#t + 1] = e.r.rollID .. (e.open and "o" or "c") end
+        return table.concat(t, " ")
+    end
+    eq(order(), "2o 3o 1o", "the soonest to end first")
+    eq(ns.RollersFrame():IsShown(), false, "the panel under the game's frames has nothing to stand under")
+    -- a button that is not allowed does nothing and says why
+    eq(ns.RollPress(3, "need"), false); eq(W.rolled[3], nil)
+    ok(ns.RollWhyNot(ns.RollerData(3).info, "need"):find(ns.L.WHY_UNUSABLE, 1, true))
+    eq(ns.RollWhyNot(ns.RollerData(3).info, "greed"), nil)
+    -- our click
+    eq(ns.RollPress(2, "greed"), true); eq(W.rolled[2], 2)
+    eq(ns.RollPress(2, "need"), false, "a second click changes nothing"); eq(W.rolled[2], 2)
+    W.Fire("CANCEL_LOOT_ROLL", 2)
+    eq(order(), "3o 1o 2c", "chosen: folded, not gone")
+    eq(ns.RollerData(2).by.Tester.choice, "greed")
+    W.Fire("CHAT_MSG_LOOT", "Ann has selected Need for: |Hitem:8|h[Item]|h")
+    W.Fire("CHAT_MSG_LOOT", "Need Roll - 87 for |Hitem:8|h[Item]|h by Ann")
+    W.Fire("CHAT_MSG_LOOT", "Ann won: |Hitem:8|h[Item]|h")
+    local r = ns.RollerData(2)
+    eq(r.winner, "Ann"); eq(r.by.Ann.roll, 87)
+    W.now = W.now + ns.ROLLWIN_LINGER + 1
+    ns.RollWindowFrame():GetScript("OnUpdate")(ns.RollWindowFrame(), 1)
+    eq(ns.RollerData(2), nil, "gone a while after the winner"); eq(order(), "3o 1o")
+    -- everybody passed
+    W.Fire("CHAT_MSG_LOOT", "Everyone passed on: |Hitem:7|h[Item]|h")
+    eq(ns.RollerData(1).over, true); eq(ns.RollerData(1).winner, nil)
+    -- the group left: nothing to roll on
+    W.Fire("CANCEL_ALL_LOOT_ROLLS")
+    eq(#ns.RollCards(), 0); eq(ns.RollWindowFrame():IsShown(), false)
+    LOOT_ROLL_WON, LOOT_ROLL_ALL_PASSED = nil, nil
+    noFrames()
+end)
+
+test("one roll window: a question of the game keeps the card open; time that runs out folds it", function()
+    Fake({ rolls = { { 7, 3, true }, { 8, 3 } }, db = { on = false, rollWindow = true } })
+    rollStrings()
+    local ns = Load()
+    W.rollLeft = { 30, 30 }
+    W.Fire("START_LOOT_ROLL", 1); W.Fire("START_LOOT_ROLL", 2)
+    ns.RollPress(1, "need")
+    W.Fire("CONFIRM_LOOT_ROLL", 1, 1)
+    eq(W.confirmed[1], nil, "never confirmed for the player")
+    eq(ns.RollCards()[1].open, true); eq(ns.RollerData(1).by.Tester.choice, "wait")
+    eq(ns.RollPress(1, "pass"), true, "the player may choose anew"); eq(W.rolled[1], 0)
+    ns.RollConfirm(1); W.Fire("CANCEL_LOOT_ROLL", 1)
+    eq(ns.RollerData(1).by.Tester.choice, "pass")
+    -- nobody chose: the time runs out, then the card goes
+    W.rollLeft = {}
+    W.now = W.now + 32
+    local tick = ns.RollWindowFrame():GetScript("OnUpdate")
+    tick(ns.RollWindowFrame(), 1)
+    eq(ns.RollerData(2).closed, true)
+    W.now = W.now + ns.ROLLWIN_LATE
+    tick(ns.RollWindowFrame(), 1)
+    eq(#ns.RollCards(), 0); eq(ns.RollWindowFrame():IsShown(), false)
+end)
+
+test("one roll window: a rule that answers for the player folds its item, a click waits after a move", function()
+    Fake({ rolls = { { 7, 2 }, { 8, 3 } }, db = { on = true, quality = { [2] = "greed" }, rollWindow = true } })
+    rollStrings()
+    local ns = Load()
+    W.rollLeft = { 30, 30 }
+    W.Fire("START_LOOT_ROLL", 1)
+    eq(W.rolled[1], 2)
+    eq(ns.RollCards()[1].open, false, "the rule chose: nothing to press")
+    W.Fire("CANCEL_LOOT_ROLL", 1)
+    eq(ns.RollerData(1).by.Tester.choice, "greed")
+    W.Fire("START_LOOT_ROLL", 2)
+    ns.RollersPaint()
+    local b = ns.RollWindowFrame().open[1].buttons.pass
+    b:GetScript("OnClick")(b)
+    eq(W.rolled[2], nil, "a card that just came takes no click")
+    W.now = W.now + 1
+    b:GetScript("OnClick")(b)
+    eq(W.rolled[2], 0)
+end)
+
+test("one roll window: two of one item, the loot history names the winner once", function()
+    Fake({ rolls = { { 7, 2 }, { 7, 2 } }, db = { on = false, rollWindow = true } })
+    rollStrings()
+    LOOT_ROLL_WON = "%s won: %s"
+    Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1, Transmog = 2, Greed = 3, NoRoll = 4, Pass = 5 } }
+    C_LootHistory = { GetSortedInfoForDrop = function()
+        return { itemHyperlink = "|Hitem:7|h[Item]|h", winner = { playerName = "Bob", playerClass = "PALADIN" }, rollInfos = {
+            { playerName = "Bob", playerClass = "PALADIN", state = 0, roll = 55 } } }
+    end }
+    local ns = Load()
+    W.rollLeft = { 30, 30 }
+    W.Fire("START_LOOT_ROLL", 1); W.now = W.now + 1; W.Fire("START_LOOT_ROLL", 2)
+    W.Fire("LOOT_HISTORY_UPDATE_DROP", 5, 1)
+    W.Fire("CHAT_MSG_LOOT", "Bob won: |Hitem:7|h[Item]|h")
+    eq(ns.RollerData(1).winner, "Bob"); eq(ns.RollerData(2).over, nil, "the chat line is the same win")
+    W.now = W.now + 6
+    W.Fire("CHAT_MSG_LOOT", "Bob won: |Hitem:7|h[Item]|h")
+    eq(ns.RollerData(2).winner, "Bob")
+    -- the Unlock mode shows a sample, and ends with the rolls as they are
+    ns.MoveRollWindow(true); eq(ns.RollWindowFrame():IsShown(), true)
+    ns.MoveRollWindow(false); eq(#ns.RollCards(), 2)
+    LOOT_ROLL_WON, C_LootHistory, Enum = nil, nil, nil
+end)
+
+local function winners(ns)
+    local t = {}
+    for i = 1, 2 do local r = ns.RollerData(i); t[i] = r.over and (r.winner or "-") or "open" end
+    return table.concat(t, " ")
+end
+
+test("one roll window: the same player wins two of one item at once, in any order the game tells it", function()
+    local won = "Bob won: |Hitem:7|h[Item]|h"
+    local function start()
+        Fake({ rolls = { { 7, 2 }, { 7, 2 } }, db = { on = false, rollWindow = true } })
+        rollStrings()
+        LOOT_ROLL_WON = "%s won: %s"
+        LOOT_ROLL_ALL_PASSED = "Everyone passed on: %s"
+        local ns = Load()
+        W.rollLeft = { 30, 30 }
+        W.Fire("START_LOOT_ROLL", 1); W.Fire("START_LOOT_ROLL", 2)
+        ns.RollerData(2).at = ns.RollerData(1).at + 0.1
+        return ns
+    end
+    -- the chat alone
+    local ns = start()
+    W.Fire("CHAT_MSG_LOOT", won); W.Fire("CHAT_MSG_LOOT", won)
+    eq(winners(ns), "Bob Bob")
+    ns = start()
+    for _ = 1, 2 do W.Fire("CHAT_MSG_LOOT", "Everyone passed on: |Hitem:7|h[Item]|h") end
+    eq(winners(ns), "- -")
+    -- the history first, each line of the chat repeats one of its wins
+    ns = start()
+    ns.RollWindowWon(ns.RollerData(1), "Bob", true); ns.RollWindowWon(ns.RollerData(2), "Bob", true)
+    W.Fire("CHAT_MSG_LOOT", won); W.Fire("CHAT_MSG_LOOT", won)
+    eq(winners(ns), "Bob Bob")
+    -- the chat ended the older roll, the history says it was the other one
+    ns = start()
+    W.Fire("CHAT_MSG_LOOT", won)
+    eq(winners(ns), "Bob open")
+    ns.RollWindowWon(ns.RollerData(2), "Bob", true)
+    eq(winners(ns), "open Bob"); eq(ns.RollerData(1).closed, nil, "it can be rolled on again")
+    W.Fire("CHAT_MSG_LOOT", "Ann won: |Hitem:7|h[Item]|h")
+    eq(winners(ns), "Ann Bob")
+    -- both lines came before the history, the wrong way round
+    ns = start()
+    W.Fire("CHAT_MSG_LOOT", won); W.Fire("CHAT_MSG_LOOT", "Ann won: |Hitem:7|h[Item]|h")
+    ns.RollWindowWon(ns.RollerData(1), "Ann", true); ns.RollWindowWon(ns.RollerData(2), "Bob", true)
+    eq(winners(ns), "Ann Bob")
+    LOOT_ROLL_WON, LOOT_ROLL_ALL_PASSED = nil, nil
+end)
+
+test("one roll window: a player with a surname is one player, whatever part of the name the game gives", function()
+    Fake({ rolls = { { 7, 2 } }, db = { on = false, rollWindow = true } })
+    rollStrings()
+    LOOT_ROLL_WON = "%s won: %s"
+    local names = { player = "Bullet Rainy", party1 = "Ann Smith", party2 = "Kim Low", party3 = "Kim High" }
+    UnitName = function(u) return names[u] and names[u]:match("^%S+") end
+    NameUtil = { GetUnmodifiedUnitFullName = function(u) return names[u] end }
+    local ns = Load()
+    W.rollLeft = { 30 }
+    W.Fire("START_LOOT_ROLL", 1)
+    local item = "|Hitem:7|h[Item]|h"
+    W.Fire("CHAT_MSG_LOOT", "Ann has selected Need for: " .. item)
+    W.Fire("CHAT_MSG_LOOT", "Bullet Rainy has selected Need for: " .. item)
+    W.Fire("CHAT_MSG_LOOT", "Kim Low has selected Need for: " .. item)
+    W.Fire("CHAT_MSG_LOOT", "Need Roll - 87 for " .. item .. " by Bullet")
+    W.Fire("CHAT_MSG_LOOT", "Need Roll - 12 for " .. item .. " by Ann Smith")
+    local r = ns.RollerData(1)
+    local n = 0
+    for _ in pairs(r.by) do n = n + 1 end
+    eq(n, 3, "no name twice")
+    eq(r.by["Bullet Rainy"].self, true); eq(r.by["Bullet Rainy"].roll, 87); eq(r.by["Ann Smith"].roll, 12)
+    ns.RollersPaint()
+    local c = ns.RollWindowFrame().open[1]
+    eq(#c.list, 4, "and Kim High, who waits")
+    W.Fire("CHAT_MSG_LOOT", "Bullet won: " .. item)
+    eq(r.winner, "Bullet Rainy")
+    LOOT_ROLL_WON, NameUtil = nil, nil
+end)
+
+test("one roll window: the gamepad interface on and off in the middle", function()
+    Fake({ rolls = { { 7, 2 }, { 8, 2 } }, db = { on = false, rollWindow = true } })
+    rollStrings()
+    local pad = true
+    InputUtil = { IsGamepadUIEnabled = function() return pad end }
+    local ns = Load()
+    local f = gameFrame(1, 1)
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.rollLeft = { 30, 30 }
+    W.Fire("START_LOOT_ROLL", 1)
+    eq(f.v.parent, UIParent, "the game rolls by itself there")
+    pad = false
+    W.active = { 1, 2 }
+    W.Fire("START_LOOT_ROLL", 2)
+    ok(f.v.parent ~= UIParent, "never both on the screen"); eq(#ns.RollCards(), 2)
+    pad = true
+    ns.RollWindowFrame():GetScript("OnUpdate")(ns.RollWindowFrame(), 1)
+    eq(f.v.parent, UIParent); eq(ns.RollWindowFrame():IsShown(), false)
+    InputUtil = nil
+    noFrames()
+end)
+
+test("one roll window: a raid draws once for a burst; a real roll wins over the sample; a late question reopens", function()
+    Fake({ rolls = { { 7, 3, true }, { 8, 2 } }, db = { on = false, rollWindow = true } })
+    rollStrings()
+    local ns = Load()
+    ns.MoveRollWindow(true)
+    ok(ns.RollWindowFrame().open[1].r.sample)
+    W.rollLeft = { 30, 30 }
+    W.Fire("START_LOOT_ROLL", 1); W.RunTimers()
+    eq(ns.RollWindowFrame().open[1].r, ns.RollerData(1), "the real one")
+    ns.MoveRollWindow(false)
+    local paint, n = ns.RollWindowPaint, 0
+    ns.RollWindowPaint = function() n = n + 1; return paint() end
+    for i = 1, 30 do W.Fire("CHAT_MSG_LOOT", "P" .. string.char(64 + i) .. " has selected Need for: |Hitem:7|h[Item]|h") end
+    W.RunTimers()
+    eq(n, 1); ns.RollWindowPaint = paint
+    -- the buttons take no click right after the window changed its height
+    W.now = W.now + 1
+    W.Fire("START_LOOT_ROLL", 2); W.RunTimers()
+    local b = ns.RollWindowFrame().open[1].buttons.need
+    b:GetScript("OnClick")(b)
+    eq(W.rolled[1], nil)
+    W.now = W.now + 1
+    b:GetScript("OnClick")(b)
+    eq(W.rolled[1], 1)
+    -- no answer of the game for a while: folded; its question comes late: open again
+    W.now = W.now + 2
+    ns.RollWindowFrame():GetScript("OnUpdate")(ns.RollWindowFrame(), 1)
+    eq(ns.RollerData(1).closed, true)
+    W.Fire("CONFIRM_LOOT_ROLL", 1, 1)
+    eq(ns.RollerData(1).closed, nil); eq(ns.RollerData(1).by.Tester.choice, "wait")
+    eq(ns.RollPress(1, "pass"), true)
+end)
+
 test("a format with numbered arguments is read in its own order", function()
     Fake({})
     local ns = Load()

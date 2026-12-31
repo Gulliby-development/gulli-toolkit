@@ -30,9 +30,12 @@ In a dungeon group, every gray drop asks you to roll. Gulli Loot answers by your
 - **A loot window of its own** (off by default). A short list with **Take all**. A big loot scrolls inside it; set how high it may grow with the grip under it in **Unlock frames** (or on the **Pickup** page when Loot runs without the toolkit). With auto loot it shows for a moment what you picked up.
 - **Loot rolls where you want them.** Turn on **Move loot rolls**, then place the Need, Greed and Pass windows in the hub's **Unlock frames** mode, and set their size in the window.
 - **A loot feed** (off by default). A small panel shows what you just looted for a few seconds: the gold, and each item with its icon, count and quality colour. It works with fast loot and auto loot too. Each item also shows what it is worth (at a vendor, at the auction or as dust for an enchanter, whichever pays most; auction prices need a price addon such as Auctionator) and one note: the quest that needs it with its count, a quest item you can sell, gear better than what you wear, your Farm Tracker goal, or how many you have in your bags. A line at the bottom adds everything up. The **Pickup** page shows an example of the feed and its four settings: compact one-line rows, no background, and how many lines show at most (loot beyond that still counts in the total) and how wide the panel is: it keeps that width, a longer line is cut short, and the mouse on the line shows it whole. Turn it on in the hub's **Unlock frames** mode or on the **Tweaks** page, and place it there.
-- **Who rolled what** (off by default). Under the Need, Greed and Pass window, a small panel lists what each member of the group chose, Need first, with the number of Need, Greed and Pass on top. When the game tells it, a Need shows **Main spec** or **Off spec**, and the roll numbers show at the end. With several rolls at once, point at one to see its list. A long list scrolls with the mouse wheel, and a thin bar at its right shows where you are. Turn it on on the **Rolls** page or on the **Tweaks** page.
+- **All rolls in one window** (off by default). In place of the game's roll windows you get one: a card for each item with the time left, what your rules would press and why, the buttons, and right under them who chose what. What still waits for you stands on top, the soonest to end first. When a button is grey, the card says why. An item you chose on folds into one line, and at the end it shows who won and the numbers. More items than fit scroll inside. Turn it on on the **Rolls** page or on the **Tweaks** page, and place it in **Unlock frames**. Switch it off and the game's own windows are back at once.
+
+  <img src="rolls.png" alt="All rolls in one window" width="420">
+- **Who rolled what** (off by default). Under the Need, Greed and Pass window, a small panel lists what each member of the group chose, Need first, with the number of Need, Greed and Pass on top. When the game tells it, a Need shows **Main spec** or **Off spec**, and the roll numbers show at the end. With several rolls at once, point at one to see its list. A long list scrolls with the mouse wheel, and a thin bar at its right shows where you are. Turn it on on the **Rolls** page or on the **Tweaks** page. The one roll window shows the same by itself, so this panel stays away while that is on.
 - **A Real reminder** (off by default). At level 60, after you kill a dungeon boss of level 52 or more that drops a Tarnished Undermine Real (the Sunken Temple, Blackrock Depths, Blackrock Spire, Dire Maul, Scholomance, Stratholme, Blackmaw Hold, Shaper's Terrace), an icon shows until you loot the Real, so you never leave it on the corpse. It goes as soon as the Real is in your currencies or you closed a loot window that held it, or you looted that boss and it had no Real, at the latest after 5 minutes, and a click on it hides it. A boss that already gave you a Real today is skipped, and at the cap of 250 it stays quiet. Turn it on in the hub's **Unlock frames** mode or on the **Tweaks** page, and place it there.
-- **On the Tweaks page.** Fast loot, the own loot window, the loot feed, the Real reminder, moving the rolls, who rolled what and the bind question alone are rows of the hub's **Tweaks** page too, while Loot is installed. The loot feed's row has a gear there: it opens the feed's settings (compact lines, no background, the number of lines, the width).
+- **On the Tweaks page.** Fast loot, the own loot window, the loot feed, the Real reminder, moving the rolls, all rolls in one window, who rolled what and the bind question alone are rows of the hub's **Tweaks** page too, while Loot is installed. The loot feed's row has a gear there: it opens the feed's settings (compact lines, no background, the number of lines, the width).
 - **Your best items stay yours.** Bind-on-pickup and better items are always yours to roll, unless you gave the item its own rule.
 - **Protected items** in the toolkit are never passed by a quality or type rule.
 
@@ -72,13 +75,13 @@ The panel shows what the game tells: the loot history (choices, Main spec or Off
 <details>
 <summary><b>Can it show its own roll frames with a timer?</b></summary>
 
-No. The game's roll frames already do this well, so the addon keeps them. It only adds the **Who rolled what** panel under them.
+Yes. Turn on **All rolls in one window** on the **Rolls** page. It is off at first, and then the game's own roll frames stay. With the game's gamepad interface on, the game's own frame stays too.
 </details>
 
 <details>
 <summary><b>Is it tested in the game?</b></summary>
 
-Not yet in WoW Forever itself. It is tested on a fake game client. If something does not work, tell us on GitHub.
+Not yet in WoW Forever itself. It is tested on a fake game client. The pictures are drawn from the addon's code, outside the game. If something does not work, tell us on GitHub.
 </details>
 
 ---

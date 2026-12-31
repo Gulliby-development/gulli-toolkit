@@ -40,33 +40,47 @@ function ns.RollersOn() return ns.db ~= nil and ns.db.rollers == true and not ns
 
 -- The name and class file of a unit; nil for a secret or missing answer.
 local function ask(unit)
-    local ok, name = pcall(UnitName, unit)
-    if not ok or name == nil or secret(name) then return nil end
+    local name = ns.Game.FullName(unit)
+    if not name then return nil end
     local ok2, _, class = pcall(UnitClass, unit)
     if not ok2 or secret(class) then class = nil end
     return name, class
 end
 
-local function classOf(name)
-    local want = short(name)
-    if not want then return nil end
-    local units = { "player" }
-    if IsInRaid and IsInRaid() then
-        for i = 1, 40 do units[#units + 1] = "raid" .. i end
-    else
-        for i = 1, 4 do units[#units + 1] = "party" .. i end
+-- The group as { name (whole, with its surname), class, self }, read at most once a second: after a boss
+-- a raid's choices come as hundreds of lines.
+local group, groupAt
+local function roster()
+    if group and now() - groupAt < 1 then return group end
+    local units, out = { "player" }, {}
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do units[#units + 1] = (raid and "raid" or "party") .. i end
+    local mine
+    for i, u in ipairs(units) do
+        local name, class = ask(u)
+        name = short(name)
+        if i == 1 then mine = name end
+        if name and (i == 1 or name ~= mine) then out[#out + 1] = { name = name, class = class, self = i == 1 } end
     end
-    for _, u in ipairs(units) do
-        local n, class = ask(u)
-        if n and short(n) == want then return class end
-    end
-    return nil
+    group, groupAt = out, now()
+    return out
 end
 
-local function me()
-    local n = ask("player")
-    return n
+-- The one name a player is kept by, and their group entry. The chat may leave the surname out: then it
+-- is the only member with that first name; two of them stay the first name alone.
+local function keyOf(name)
+    name = short(name)
+    if not name then return nil end
+    local found, many
+    for _, m in ipairs(roster()) do
+        if m.name == name then return name, m end
+        if ns.Game.SameName(m.name, name) then found, many = m, found ~= nil end
+    end
+    if found and not many then return found.name, found end
+    return name
 end
+
+local function me() return ns.Game.FullName("player") end
 
 ---- The list of each roll ------------------------------------------------------------------
 
@@ -75,6 +89,7 @@ function ns.RollerStart(rollID)
     if rollID == nil then return nil end
     local link = GetLootRollItemLink and GetLootRollItemLink(rollID)
     local r = { id = itemId(link), link = link, at = now(), by = {} }
+    group = nil
     rolls[rollID] = r
     for k, x in pairs(rolls) do
         if now() - x.at > ns.ROLLERS_KEEP then rolls[k] = nil end
@@ -84,14 +99,23 @@ end
 
 function ns.RollerEnd(rollID) rolls[rollID] = nil end
 function ns.RollerData(rollID) return rolls[rollID] end
+function ns.RollerAll() return rolls end
 
--- The open roll of an item: the oldest one that has no choice from this name yet, else the newest.
-local function rollFor(id, name)
+-- Whoever shows the choices: the panel under the game's frames or the window in their place.
+local function reading() return ns.RollersOn() or (ns.RollWindowOn ~= nil and ns.RollWindowOn()) end
+
+-- The open roll of an item: the oldest one that has no choice from this name yet (for a number
+-- rolled: the oldest without this name's number), else the newest.
+local function rollFor(id, name, rolled)
     if not id then return nil end
     local best, bestKey, any, anyKey
+    local who = keyOf(name)
     for k, r in pairs(rolls) do
-        if r.id == id then
-            if not (name and r.by[short(name)]) and (not best or r.at < best.at) then best, bestKey = r, k end
+        if r.id == id and not r.over then
+            local e = who and r.by[who]
+            local free = not e or e.choice == "wait"
+            if rolled then free = e and not e.roll end
+            if free and (not best or r.at < best.at) then best, bestKey = r, k end
             if not any or r.at > any.at then any, anyKey = r, k end
         end
     end
@@ -102,7 +126,7 @@ end
 -- Notes one player's choice (need, greed, transmog, disenchant, pass, wait) on a roll; a known
 -- choice is never taken back to "wait", and spec ("main", "off") and roll stay once known.
 local function note(r, name, choice, class, spec, roll, self)
-    local key = short(name)
+    local key, member = keyOf(name)
     if not r or not key then return nil end
     local e = r.by[key]
     if not e then
@@ -110,13 +134,15 @@ local function note(r, name, choice, class, spec, roll, self)
         r.by[key] = e
     end
     if choice and not (choice == "wait" and e.choice and e.choice ~= "wait") then e.choice = choice end
-    e.class = class or e.class or classOf(key)
+    e.class = class or e.class or member and member.class
     e.spec = spec or e.spec
     e.roll = roll or e.roll
-    if self then e.self = true end
-    if key == short(me()) then e.self = true end
+    if self or member and member.self then e.self = true end
     return e
 end
+
+function ns.RollerNote(...) return note(...) end
+ns.RollerMe, ns.RollerKey, ns.RollerAsk, ns.RollerGroup = me, keyOf, ask, roster
 
 ---- The loot chat ------------------------------------------------------------------------------
 
@@ -159,10 +185,10 @@ function ns.RollerChat(msg)
             local f = {}
             for k = 3, #l do f[l[k]] = a[k - 2] end
             local name = f.name or me()
-            local r = rollFor(itemId(f.item), f.name and name or nil)
+            local r = rollFor(itemId(f.item), name, f.roll ~= nil)
             if r then
                 local e = note(r, name, l[2], nil, nil, tonumber(f.roll), f.name == nil)
-                ns.RollersPaint()
+                ns.RollersSoon()
                 return e
             end
             return nil
@@ -216,7 +242,10 @@ function ns.RollerHistory(encounterID, key)
             note(r, ri.isSelf and (me() or name) or name, choice, class, spec, roll, ri.isSelf)
         end
     end
-    ns.RollersPaint()
+    local won = type(info.winner) == "table" and info.winner.playerName
+    if won and not secret(won) and ns.RollWindowWon then ns.RollWindowWon(r, info.winner.isSelf and me() or won, true) end
+    if not secret(info.allPassed) and info.allPassed and ns.RollWindowWon then ns.RollWindowWon(r, nil, true) end
+    ns.RollersSoon()
     return r
 end
 
@@ -241,6 +270,15 @@ function ns.RollerRows(r)
         return a.name < b.name
     end)
     return list, counts
+end
+
+-- What stands at the right of a name: the number rolled, else the spec, else that we wait.
+function ns.RollerRight(e)
+    if e.roll then return tostring(e.roll) end
+    if e.spec == "main" then return L.SPEC_MAIN end
+    if e.spec == "off" then return L.SPEC_OFF end
+    if e.choice == "wait" then return L.ROLLERS_WAIT end
+    return ""
 end
 
 ---- The panel ----------------------------------------------------------------------------------
@@ -274,6 +312,8 @@ local function classHex(class)
     if c and c.r then return string.format("|cff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255) end
     return "|cffe8e0d0"
 end
+
+ns.RollerIcon, ns.RollerHex = setIcon, classHex
 
 local function makeRow(i)
     local r = CreateFrame("Frame", nil, frame)
@@ -397,7 +437,9 @@ end
 
 -- Draws the panel for the roll under the mouse, else the lowest roll; hides it when off or idle.
 function ns.RollersPaint()
-    if not ns.RollersOn() and not sample then
+    local window = ns.RollWindowOn ~= nil and ns.RollWindowOn()
+    if ns.RollWindowPaint then ns.RollWindowPaint() end
+    if (not ns.RollersOn() or window) and not sample then
         if frame then frame:Hide() end
         return nil
     end
@@ -446,12 +488,7 @@ function ns.RollersPaint()
             classIcon(row.class, e.class)
             local label = (e.self or (you and e.name == short(you))) and L.YOU or e.name
             row.name:SetText(classHex(e.class) .. label .. "|r")
-            local right = ""
-            if e.roll then right = tostring(e.roll)
-            elseif e.spec == "main" then right = L.SPEC_MAIN
-            elseif e.spec == "off" then right = L.SPEC_OFF
-            elseif e.choice == "wait" then right = L.ROLLERS_WAIT end
-            row.right:SetText(right)
+            row.right:SetText(ns.RollerRight(e))
         end
     end
     local rest = #list - n - offset
@@ -476,6 +513,15 @@ function ns.RollersPaint()
     return r, list, counts
 end
 
+-- Draws once for a burst of choices, a moment after the first.
+local soon
+function ns.RollersSoon()
+    if soon then return end
+    if not (C_Timer and C_Timer.After) then ns.RollersPaint(); return end
+    soon = true
+    C_Timer.After(0.1, function() soon = nil; ns.RollersPaint() end)
+end
+
 -- The mouse wheel over the panel: one row a step, within the list.
 function ns.RollersScroll(delta)
     offset = offset - (delta or 0)
@@ -488,7 +534,7 @@ function ns.RollersOffset() return offset end
 
 -- Unlock mode: a sample under the roll frames' place while the switch is on.
 function ns.MoveRollers(on)
-    sample = (on and ns.db and ns.db.rollers) and sampleRoll() or nil
+    sample = (on and ns.db and ns.db.rollers and not (ns.RollWindowOn and ns.RollWindowOn())) and sampleRoll() or nil
     ns.RollersPaint()
 end
 
@@ -499,21 +545,28 @@ end
 
 ---- Events -------------------------------------------------------------------------------------
 
+-- A roll starts: called by Core before our own rule answers it, so the answer finds its roll.
+function ns.RollerBegin(rollID)
+    if ns.RollWindowSync then ns.RollWindowSync() end
+    if not reading() then return end
+    local r = ns.RollerStart(rollID)
+    local mine = r and me()
+    if mine then note(r, mine, "wait", nil, nil, nil, true) end
+    if ns.RollWindowStart then ns.RollWindowStart(rollID, r) end
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.RollersPaint() end)
+    else ns.RollersPaint() end
+end
+
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "CHAT_MSG_LOOT",
+for _, e in ipairs({ "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "CHAT_MSG_LOOT",
                      "LOOT_HISTORY_UPDATE_DROP" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a1, a2)
-    if not ns.RollersOn() then return end
-    if event == "START_LOOT_ROLL" then
-        ns.RollerStart(a1)
-        local mine = me()
-        if mine then note(rolls[a1], mine, "wait", nil, nil, nil, true) end
-        if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.RollersPaint() end)
-        else ns.RollersPaint() end
-    elseif event == "CANCEL_LOOT_ROLL" then
-        ns.RollerEnd(a1)
+    if not reading() then return end
+    if event == "CANCEL_LOOT_ROLL" then
+        -- the window keeps the item to its end: the others still choose, and somebody wins it
+        if ns.RollWindowOn() then ns.RollWindowClosed(a1) else ns.RollerEnd(a1) end
         ns.RollersPaint()
     elseif event == "CANCEL_ALL_LOOT_ROLLS" then
         wipe(rolls)

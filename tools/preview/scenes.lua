@@ -566,6 +566,15 @@ history = { open = function(ns) ns.Toggle(); ns.ShowPage(4) end },
 -- Who rolled what: the sample the Unlock mode shows under the roll frames.
 rollers = { spec = { db = { rollers = true } }, crop = "GulliLootRollers",
     open = function(ns) ns.MoveRollers(true) end },
+-- One window for all rolls: the sample the Unlock mode shows.
+rollwindow = { spec = { db = { rollWindow = true } }, crop = "GulliLootRolls",
+    open = function(ns) ns.MoveRollWindow(true) end },
+-- The same as in a fight for loot, without the handle of the Unlock mode (the picture of the docs).
+rollwindowdoc = { spec = { db = { rollWindow = true } }, crop = "GulliLootRolls",
+    open = function(ns) ns.MoveRollWindow(true); ns.RollWindowFrame():SetMoving(false) end },
+-- Real rolls: Need refused with its reason, Transmog in place of Greed.
+rollwindowcant = { spec = { db = { rollWindow = true, on = false }, rolls = { { 7, 3, true, false, true, true }, { 8, 4, true } } },
+    crop = "GulliLootRolls", open = function(ns, W) W.Fire("START_LOOT_ROLL", 1); W.Fire("START_LOOT_ROLL", 2) end },
 }
 
 for _, k in ipairs({ "pickup", "items", "history" }) do
