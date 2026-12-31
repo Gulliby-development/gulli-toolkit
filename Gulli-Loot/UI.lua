@@ -307,7 +307,7 @@ local function buildRolls(page, width)
             rollers,
             stepper(page, "rollScale", L.OPT_ROLL_SCALE, L.OPT_ROLL_SCALE_D, function() return ns.db.rollScale or 100 end,
                 10, 70, 150, function(v) return L.PCT:format(v) end),
-            rawget(ns, "alone") and { L.OPT_ROLLWIN_H, L.OPT_ROLLWIN_H_D, icon = "Interface\\Icons\\INV_Misc_Note_06",
+            rawget(ns, "alone") and { L.OPT_ROLLWIN_H, L.OPT_ROLLWIN_H_D, icon = "Interface\\Icons\\INV_Misc_Note_05",
                 control = S.HeightStepper(page, ns.ROLLWIN_HEIGHT) } or nil,
         } },
     })
@@ -340,7 +340,7 @@ local function buildPickup(page, width)
         switch("window", L.OPT_WINDOW, L.OPT_WINDOW_D),
         switch("soloConfirm", L.OPT_SOLO, L.OPT_SOLO_D),
         -- the window's height: in the hub's Unlock mode, so here only while it stands alone
-        rawget(ns, "alone") and { L.OPT_LOOT_H, L.OPT_LOOT_H_D, icon = "Interface\\Icons\\INV_Misc_Note_06",
+        rawget(ns, "alone") and { L.OPT_LOOT_H, L.OPT_LOOT_H_D, icon = "Interface\\Icons\\INV_Misc_Note_05",
             control = S.HeightStepper(page, ns.LOOT_HEIGHT) } or nil,
     } } })
     st:Add(pc, ph)
