@@ -73,7 +73,7 @@ Commands: `/gft add <item link, id or name> [goal]`, `/gft gold [goal in gold]`,
 <details>
 <summary><b>I craft. How does that count?</b></summary>
 
-What you craft is not new loot, so it does not count toward a farm goal. The estimate counts only what crafting adds: the end product, less the reagents it used. Reagents you bought at the auction house in this session count at the price you paid; the others at what they would bring. So 300 ore bought and made into bars adds only the difference, and bars made into a sword and sold to a vendor count once, as the sword. The **Session** tab shows it in the **Crafting** row, and the list shows what was crafted and what was used. A new session does not know what you paid before it.
+What you craft is not new loot, so it does not count toward a farm goal. What you loot from a mob or a chest right after a craft is still loot. The estimate counts only what crafting adds: the end product, less the reagents it used. Reagents you bought at the auction house in this session count at the price you paid; the others at what they would bring. So 300 ore bought and made into bars adds only the difference, and bars made into a sword and sold to a vendor count once, as the sword. The **Session** tab shows it in the **Crafting** row, and the list shows what was crafted and what was used. A new session does not know what you paid before it.
 </details>
 
 <details>

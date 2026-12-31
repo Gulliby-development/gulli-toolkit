@@ -438,23 +438,94 @@ end
 function ns.OnCast(what, spell)
     local t = now()
     if what == "start" then
-        if ns.IsCraft(spell) then ns.crafting = true end
+        if ns.IsCraft(spell) then ns.crafting, ns.craftSpell = true, spell end
         return
     end
-    if ns.crafting or (what == "done" and ns.IsCraft(spell)) then
+    local done = what == "done" and ns.IsCraft(spell)
+    if done then ns.craftSpell = spell end
+    if ns.crafting or done then
         ns.crafting = nil
         ns.craftUntil = math.max(ns.craftUntil or 0, t + CRAFT_WAIT)
     end
 end
 
--- A loot window that opens for a craft (a disenchant) belongs to it until it closes.
-function ns.OnLoot(open)
-    if open then
-        if ns.Crafting() then ns.craftLoot = true end
-    elseif ns.craftLoot then
-        ns.craftLoot = nil
-        ns.craftUntil = math.max(ns.craftUntil or 0, now() + CRAFT_WAIT)
+-- What the open loot window holds: source -> { item id -> count }, a source the game does not tell
+-- as "?", and whether one of the sources stands in the world (a corpse, a chest, a node).
+local WORLD = { Creature = true, Vehicle = true, GameObject = true }
+local function lootHeld()
+    local held, world = {}, false
+    local function hold(src, id, n)
+        held[src] = held[src] or {}
+        held[src][id] = (held[src][id] or 0) + n
     end
+    local n = GetNumLootItems and GetNumLootItems()
+    for slot = 1, not secret(n) and tonumber(n) or 0 do
+        local link = GetLootSlotLink and GetLootSlotLink(slot)
+        local id = not secret(link) and type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        local all = GetLootSlotInfo and select(3, GetLootSlotInfo(slot))
+        all = not secret(all) and tonumber(all) or 1
+        local got = GetLootSourceInfo and { pcall(GetLootSourceInfo, slot) } or {}
+        local told
+        for i = 2, got[1] and #got or 0, 2 do
+            local guid, count = got[i], got[i + 1]
+            if not secret(guid) and type(guid) == "string" then
+                told = true
+                if WORLD[guid:match("^%a+")] then world = true end
+                if id then hold(guid, id, not secret(count) and tonumber(count) or all) end
+            end
+        end
+        if id and not told then hold("?", id, all) end
+    end
+    return held, world
+end
+
+-- A loot window belongs to the craft until it closes only when the craft was a spell that opens one
+-- (CONVERT), one window a cast, and nothing in it comes from the world. A corpse, a chest or a node
+-- looted right after a craft is farming: what it holds is owed to the bags as loot (ns.owed, by
+-- source), and it never makes the crafting last longer.
+local OWED_WAIT = 3 -- the bags may tell after the window closed
+local windows = 0
+function ns.OnLoot(open)
+    local t = now()
+    ns.owed = ns.owed or {}
+    for src, o in pairs(ns.owed) do
+        if not o.till then o.till = t + OWED_WAIT elseif t > o.till then ns.owed[src] = nil end
+    end
+    if open then
+        local held, world = lootHeld()
+        if not world and ns.Crafting() and ns.craftSpell and ns.CONVERT[ns.craftSpell] then
+            ns.craftLoot = true
+            return
+        end
+        ns.craftLoot = nil
+        for src, items in pairs(held) do
+            if src == "?" then src = "?" .. windows end
+            -- the same window told again: a slot already cleared may still be on its way to the bags
+            local o = ns.owed[src] or { items = {} }
+            for id, n in pairs(items) do o.items[id] = n end
+            o.till = nil
+            ns.owed[src] = o
+        end
+        return
+    end
+    windows = windows + 1
+    if ns.craftLoot then
+        ns.craftLoot, ns.craftSpell = nil, nil
+        ns.craftUntil = math.max(ns.craftUntil or 0, t + CRAFT_WAIT)
+    end
+end
+
+-- How many of the d that came in are owed by a loot window; they are taken off what it owes.
+local function takeOwed(id, d)
+    local got = 0
+    for _, o in pairs(ns.owed or {}) do
+        local n = o.items[id]
+        if n and got < d and not (o.till and now() > o.till) then
+            local take = math.min(n, d - got)
+            o.items[id], got = n - take, got + take
+        end
+    end
+    return got
 end
 
 function ns.Crafting()
@@ -462,17 +533,23 @@ function ns.Crafting()
 end
 
 -- The bags changed: what went up counts, unless something else moved it. While crafting, what
--- came in is made and what went out is used, also at a vendor or the auction house.
+-- came in is made, but for the loot of a corpse or a chest, and what went out is used, also at a
+-- vendor or the auction house.
 function ns.OnBags(t)
     if CursorHasItem and CursorHasItem() then return end -- an item in the hand comes back later
     local cur = ns.CountBags()
     local bank = ns.bankWas and ns.ReadBank()
     if ns.bankWas and not bank then ns.bankWas = nil end -- the game no longer gives the bank
     local came, left = changes(cur, bank)
+    local loot = {}
+    for id, d in pairs(came) do loot[id] = takeOwed(id, d) end
     if ns.Crafting() then
         -- a pause by hand takes nothing: neither what was made nor what it used
         local s = ns.s.paused ~= "manual" and ns.s or { made = {}, used = {} }
-        for id, d in pairs(came) do s.made[id] = (s.made[id] or 0) + d end
+        for id, d in pairs(came) do
+            if loot[id] > 0 then ns.Gain(id, loot[id], t) end
+            if d > loot[id] then s.made[id] = (s.made[id] or 0) + d - loot[id] end
+        end
         for id, d in pairs(left) do s.used[id] = (s.used[id] or 0) + d end
     elseif ns.Busy() then
         -- the auction's buys, for what crafting uses: what came in and (OnMoney) what it cost
@@ -1172,6 +1249,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         end
     end
     if event == "PLAYER_ENTERING_WORLD" then
+        ns.craftLoot, ns.owed = nil, nil -- no loot window lives through a loading screen
         -- a1: a real login; a2: a /reload. Only leaving the game ends the session.
         if ns.Skin.NewSession(a1, a2, ns.s.seen) then ns.Start() else ns.Mark() end
         ns.GoldLook(true)
