@@ -433,7 +433,10 @@ QueryAuctionItems
 QuestGetAutoAccept
 QuestInfoRewardsFrame
 QuestLogPushQuest
+QuestMapFrame
 QuestTextContrast
+QuestUtils_IsQuestBonusObjective
+QuestUtils_IsQuestWorldQuest
 QuestieLoader
 RAID_CLASS_COLORS
 RETRIEVING_DATA

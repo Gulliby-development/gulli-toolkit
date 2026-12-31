@@ -16,6 +16,8 @@ ns.DEFAULTS = {
     -- the dungeon map inside the game's world map (M), off until proven in the game
     -- (owner's request of 2026-12-02: off by default, marked alpha)
     worldMap = false,
+    -- the player's arrow on the dungeon map (owner's request of 2026-12-31: on at first, everywhere)
+    arrow = true,
     -- the run tracker shows by itself inside a dungeon (owner's decision of 2026-12-02: on at
     -- first, the one frame of the journal that is; it is on the screen only inside a dungeon)
     runTracker = true,
@@ -50,6 +52,16 @@ function ns.Reset()
     if ns.Refresh then ns.Refresh() end
     if ns.RefreshTracker then ns.RefreshTracker() end
     if ns.RefreshRun then ns.RefreshRun(true) end
+end
+
+-- The arrow found out that the game does not let it see the player's place (Locate.lua): one line in
+-- the chat, once for each version of the game; the setting says it all the time.
+function ns.OnBlind()
+    local version = GetBuildInfo and select(2, GetBuildInfo())
+    version = tostring(version)
+    if not (ns.db and ns.Get("arrow")) or ns.db.arrowTold == version then return end
+    ns.db.arrowTold = version
+    print("|cff9ad0ffGulli-DungeonPrep|r: " .. L.LOC_BLIND)
 end
 
 function ns.Hidden(id) return ns.db and ns.db.hidden and ns.db.hidden[id] == true end
@@ -1541,6 +1553,7 @@ function ns.Pause(on)
     if on then
         if ns.guide and ns.StopGuide then ns.StopGuide() end
         if ns.WorldMapOff then ns.WorldMapOff() end
+        if ns.LocateStop then ns.LocateStop() end
         if ns.FillAssign then ns.FillAssign(nil) end
         if ns.RunLeave then ns.RunLeave() end
     else
@@ -1559,11 +1572,11 @@ local SAVED = {
     values = { wish = "boolean", hidden = "boolean", notes = "string", kills = "number", slain = "number",
                models = "number", health = "number", ctype = "number", names = "string", raidMaps = "number",
                wing = "string", tacOpen = "boolean", drops = "table", reals = "table", rooms = "table",
-               gates = "table", tacAssign = "table", slainSeen = "string" },
+               gates = "table", tacAssign = "table", slainSeen = "string", floorZ = "table" },
     -- and what the inner tables hold
     inner = { drops = "number", reals = "number", rooms = "table", gates = "table", tacAssign = "string" },
     plain = { tracker = "string", sort = "string", raidSort = "string", shelf = "string",
-              trackerMax = "number", inDemand = "table" },
+              trackerMax = "number", inDemand = "table", sightClosed = "string", arrowTold = "string" },
     points = { "trackerPoint", "runPoint" },
 }
 local function only(t, kind)
@@ -1625,9 +1638,8 @@ local function onEvent(self, event, a1, ...)
         -- the lifetime kill count starts from the loot counts of older versions (Journal.lua)
         if ns.MigrateSlain then ns.MigrateSlain() end
         ns.db.trackerLocked = nil
-        -- the player arrow is gone (owner's decision of 2026-12-06: the game gives no position
-        -- or distance inside a dungeon), and so are its switch and the floor heights it learned
-        ns.db.arrow, ns.db.floorZ = nil, nil
+        -- what the arrow of 3.0 to 3.5 left behind is dropped once: the new one starts switched on
+        if not ns.db.arrowV2 then ns.db.arrow, ns.db.floorZ, ns.db.arrowV2 = nil, nil, true end
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("SKILL_LINES_CHANGED")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -1839,6 +1851,10 @@ SlashCmdList.GULLIDUNGEONPREP = function(msg)
         for _, line in ipairs(ns.RunStatus()) do print("|cffffd100gdj run|r " .. line) end
         return
     end
+    if msg == "WHERE" and ns.LocateStatus then
+        for _, line in ipairs(ns.LocateStatus()) do print("|cffffd100gdj where|r " .. line) end
+        return
+    end
     if msg == "FONTS" and ns.FontDiag then
         ns.FontDiag(function(line) print("|cffffd100gdj fonts|r " .. line) end)
         return
@@ -1894,6 +1910,7 @@ ns.OPT_ICON = {
     warnEnter = "Interface\\Icons\\Ability_Warrior_BattleShout", wishAlert = "Interface\\Icons\\INV_Misc_Gem_Pearl_04",
     learn = "Interface\\Icons\\INV_Misc_Book_09",
     worldMap = "Interface\\Icons\\INV_Misc_Map08",
+    arrow = "Interface\\Icons\\INV_Misc_Spyglass_02",
     runTracker = "Interface\\Icons\\Ability_Hunter_SniperShot",
     runRares = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
     runHeight = "Interface\\Icons\\INV_Misc_Note_06",
