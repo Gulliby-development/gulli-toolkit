@@ -679,6 +679,21 @@ test("quest mob list: where the mobs live decides, from the data", function()
     C_Map.GetAreaInfo = was
 end)
 
+test("quest mob list: an invisible helper that counts an objective is no mob to look for", function()
+    Fake({ qlog = { { title = "Mount Hyjal", isHeader = true },
+                    { questID = 95316, obj = { { type = "monster", text = "Vessels disrupted: 0/1" },
+                                               { type = "monster", text = "Alchemy disrupted: 0/1" } } } } })
+    GetRealZoneText = function() return "Mount Hyjal" end
+    local ns = Load()
+    assert(ns.KILLS[95316], "the quest keeps its row, so its text is not taken for a mob's name")
+    eq(#ns.QuestMobList(), 0, "nothing to target")
+    for id, name in pairs(ns.NPC_NAME) do
+        if name:find("DNT", 1, true) or name:find("Credit") or name:find("Bomb Counter") or name:find("Invisible Trigger") then
+            error(id .. " is a helper of the game: " .. name)
+        end
+    end
+end)
+
 test("quest mob button: shows from the hub's switch while a quest needs a mob, clicks like the key", function()
     local reg
     GulliToolkit = { Register = function(t) reg = t end }
