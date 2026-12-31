@@ -580,3 +580,9 @@ strtrim
 time
 tinsert
 wipe
+C_CurveUtil
+UnitPowerPercent
+EquipItemByName
+GetInventoryItemCooldown
+C_StringUtil
+CustomAuraContainerAuraProcessingPolicy

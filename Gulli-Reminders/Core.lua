@@ -802,7 +802,7 @@ function ns.Extras(class)
     if class == "HUNTER" then e.ammo = true end
     if class == "WARLOCK" then e.shards = true end
     if ns.PET_SPELL[class] then e.pet = true end
-    if class == "HUNTER" then e.petSkills = true; e.petFeed = true; e.hawks = true end
+    if class == "HUNTER" then e.petSkills = true; e.petFeed = true; e.hawks = not ns.HawksMoved() end
     return e
 end
 
@@ -1537,6 +1537,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
     end
     if event == "PLAYER_DEAD" and ns.HawksGone then ns.HawksGone() end
     if event == "PLAYER_REGEN_DISABLED" and ns.HawksFightStart then ns.HawksFightStart() end
+    if event == "PLAYER_ENTERING_WORLD" then ns.DropHawkFrame() end
     if (event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD")
         and ns.RefreshHawks then ns.RefreshHawks() end
     if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_SPELLCAST_SUCCEEDED")
@@ -1629,6 +1630,8 @@ do
                       set = function(on) if ns.db then ns.SetPref("hawks", on and true or false) end end,
                       frame = function() return ns.HawkFrame and ns.HawkFrame() end }
     end
+    -- With Gulli Combat its bar is the one to place. Combat may load after this file.
+    function ns.DropHawkFrame() if ns.HawksMoved() then frames[2] = nil end end
     register({
         -- what Export / import of the hub carries: settings only, never data
         export = function() return { { db = "GulliRemindersDB", keys = ns.DEFAULTS, also = { "columnMax" } } } end,
@@ -1663,3 +1666,11 @@ do
         end,
     })
 end
+
+-- What other addons may ask (api 1): the hawk bar's switch and place, which Gulli Combat takes over
+-- once. A copy; nil before the settings are there.
+GulliReminders = { api = 1, HawkBar = function()
+    if not ns.db then return nil end
+    local p = ns.db.hawkPoint
+    return { shown = ns.db.hawks == true, point = type(p) == "table" and { p[1], p[2], p[3], p[4] } or nil }
+end }

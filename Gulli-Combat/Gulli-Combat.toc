@@ -1,0 +1,46 @@
+## Interface: 16001
+## Title: |cff9ad0ffGulli|r-Combat
+## Notes: What a fight needs on the screen, class by class: cooldowns, procs, swing and fight timers, boss debuffs, trinkets and weapons. /gcb
+## Notes-ruRU: Всё нужное в бою для каждого класса: восстановление, проки, таймеры удара и боя, дебаффы босса, аксессуары и оружие. /gcb
+## Notes-deDE: Was ein Kampf auf dem Bildschirm braucht, für jede Klasse: Abklingzeiten, Procs, Schlag- und Kampftimer, Boss-Debuffs, Schmuck und Waffen. /gcb
+## Notes-esES: Lo que un combate necesita en pantalla para cada clase: reutilizaciones, procs, golpe, tiempo, jefe, abalorios y armas. /gcb
+## Notes-esMX: Lo que un combate necesita en pantalla para cada clase: reutilizaciones, procs, golpe, tiempo, jefe, abalorios y armas. /gcb
+## Notes-frFR: Ce qu'il faut à l'écran en combat, pour chaque classe : recharges, procs, coups, durée, boss, bijoux et armes. /gcb
+## Notes-ptBR: O que um combate precisa na tela para cada classe: recargas, procs, golpes, tempo, chefe, berloques e armas. /gcb
+## Notes-zhCN: 战斗中屏幕上需要的一切，按职业划分：冷却、触发、攻击与战斗计时、首领减益、饰品和武器。 /gcb
+## Notes-zhTW: 战斗中屏幕上需要的一切，按职业划分：冷却、触发、攻击与战斗计时、首领减益、饰品和武器。 /gcb
+## Author: Gulliby
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\Gulli-Combat\icon
+## OptionalDeps: Gulli-Toolkit, Gulli-Reminders
+## X-Gulli-Module: Combat
+## SavedVariables: GulliCombatDB
+## SavedVariablesPerCharacter: GulliCombatCharDB
+## AddonCompartmentFunc: GulliCombat_Toggle
+## Category: Gulli
+## X-License: GPL-3.0
+
+Game.lua
+Locales.lua
+Core.lua
+Skin.lua
+Rules\Spells.lua
+Rules\Extra.lua
+Rules\Track.lua
+Rules\Rules.lua
+Rules\Swing.lua
+Rules\Seals.lua
+Rules\Sounds.lua
+Rules\Adapter.lua
+Rules\classes\PALADIN.lua
+Frames.lua
+Kit.lua
+Auras.lua
+Fight.lua
+Swing.lua
+Block.lua
+Hawks.lua
+Tank.lua
+Boss.lua
+Gear.lua
+UI.lua

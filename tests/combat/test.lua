@@ -1,0 +1,346 @@
+-- Run from the repository root: lua5.1 tests/combat/test.lua
+local W = dofile("tests/combat/wow.lua")
+local test, eq = W.test, W.eq
+
+local EVERY = setmetatable({}, { __index = function() return true end })
+local RET = { class = "PALADIN", tree = 3, spells = EVERY }
+local function with(base, more)
+    local t = {}
+    for k, v in pairs(base) do t[k] = v end
+    for k, v in pairs(more or {}) do t[k] = v end
+    return t
+end
+local function on(...)
+    local db = {}
+    for _, k in ipairs({ ... }) do db["show_" .. k] = true end
+    return db
+end
+local function all()
+    return on("cooldowns", "debuffs", "procs", "power", "swing", "fight", "hawks", "tank", "boss", "trinkets", "weapons")
+end
+
+test("every language has every text", function()
+    Fake({})
+    W.CheckLocales(Load())
+end)
+
+test("every frame starts hidden, and nothing is built for a hidden one", function()
+    Fake(RET)
+    local ns = Load()
+    W.Fight()
+    for _, o in ipairs(ns.FRAMES) do
+        eq(ns.Shown(o.key), false, o.key)
+        eq(ns.BuiltFrame(o.key), nil, o.key .. " is not built")
+    end
+    eq(#W.containers, 0)
+end)
+
+test("every frame has its name, its tip, its icon and a place", function()
+    Fake({})
+    local ns = Load()
+    for _, o in ipairs(ns.FRAMES) do
+        assert(ns.Text("FR_" .. o.key:upper()), o.key .. " name")
+        assert(ns.Text("FR_" .. o.key:upper() .. "_TIP"), o.key .. " tip")
+        assert(ns.OPT_ICON[o.key], o.key .. " icon")
+        eq(#o.at, 4, o.key)
+    end
+end)
+
+test("a broken save starts with the defaults", function()
+    Fake(with(RET, { db = { scale = "big", at = { fight = { 1, 2 }, swing = "x" }, cvars = 5, show_fight = "yes", combatOnly = {} },
+                     cdb = { weapons = "sword", fight = "now" } }))
+    local ns = Load()
+    eq(ns.db.scale, 100)
+    eq(ns.db.at.fight, nil)
+    eq(ns.db.at.swing, nil)
+    eq(ns.db.show_fight, false)
+    eq(ns.db.combatOnly, true)
+    eq(ns.Gear.Set(1), nil)
+end)
+
+test("a whole fight with every answer hidden raises no error", function()
+    for _, class in ipairs({ "PALADIN", "WARRIOR", "HUNTER", "PRIEST", "ROGUE", "DRUID", "SHAMAN", "MAGE", "WARLOCK" }) do
+        for tree = 1, 3 do
+            Fake({ class = class, tree = tree, hide = true, db = all(), target = { boss = true }, boss = true,
+                   spells = setmetatable({}, { __index = function() return true end }),
+                   worn = { [13] = 901, [14] = 902, [16] = 11, [17] = 12 },
+                   cdb = { weapons = { { 11, 12 }, { 21 } } } })
+            local ns = Load()
+            W.Fight()
+            for _, e in ipairs({ "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "PLAYER_TARGET_CHANGED", "PLAYER_TOTEM_UPDATE",
+                                 "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED" }) do W.Fire(e) end
+            W.Fire("UNIT_POWER_FREQUENT", "player", "MANA")
+            W.Fire("PLAYER_SWING", 3, 0)
+            W.Fire("PLAYER_SWING", W.Hidden(), W.Hidden())
+            W.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", W.Hidden(), W.Hidden())
+            W.Fire("ENCOUNTER_START", W.Hidden(), W.Hidden())
+            for _, o in ipairs(ns.FRAMES) do ns.RefreshFrame(o.key) end
+            W.Peace()
+        end
+    end
+    eq(#(W.blocked or {}), 0)
+end)
+
+test("the fight timer counts, names the boss, stays a moment and goes", function()
+    Fake({ db = on("fight") })
+    local ns = Load()
+    eq(ns.Fight.View(), nil)
+    W.Fight()
+    W.now = W.now + 75
+    eq(ns.Fight.View().text, "1:15")
+    W.Fire("ENCOUNTER_START", 1, "Onyxia")
+    eq(ns.Fight.View().sub, "Onyxia")
+    eq(ns.Fight.View().text, "0:00", "the boss has a time of its own")
+    W.now = W.now + 3700
+    eq(ns.Fight.View().text, "1:01:40")
+    W.Peace()
+    W.now = W.now + 2
+    eq(ns.Fight.View().done, true)
+    eq(ns.Fight.View().text, "1:01:40")
+    W.now = W.now + 4
+    eq(ns.Fight.View(), nil)
+end)
+
+test("a reload in a fight goes on counting", function()
+    Fake({ db = on("fight"), cdb = { fight = 99940 }, combat = true })
+    local ns = Load()
+    eq(ns.Fight.View().text, "1:00")
+end)
+
+test("the pull countdown comes from the game, DBM and BigWigs, never in a fight", function()
+    Fake({ db = on("fight") })
+    local ns = Load()
+    assert(W.prefixes:find("BigWigs"))
+    W.Fire("START_PLAYER_COUNTDOWN", "guid", 10, 10)
+    eq(ns.Fight.View().text, "10")
+    W.now = W.now + 8
+    eq(ns.Fight.View().now, true)
+    W.Fire("CANCEL_PLAYER_COUNTDOWN")
+    eq(ns.Fight.View(), nil)
+    eq(ns.Fight.ReadPull("D5", "Bob\t1\tPT\t12\t249"), 12)
+    eq(ns.Fight.ReadPull("BigWigs", "P^Pull^7"), 7)
+    eq(ns.Fight.ReadPull("D5", "V\t3"), nil)
+    W.Fire("START_PLAYER_COUNTDOWN", "guid", W.Hidden(), W.Hidden())
+    eq(ns.Fight.View(), nil, "a hidden time starts nothing")
+    W.Fire("CHAT_MSG_ADDON", "D5", "PT\t9", "WHISPER", "Stranger")
+    eq(ns.Fight.View(), nil, "a stranger starts nothing")
+    W.Fight()
+    W.Fire("START_PLAYER_COUNTDOWN", "guid", 10, 10)
+    eq(ns.Fight.View().pull, nil)
+end)
+
+test("a swing fills the line, a late one waits, and a seal leaves copies", function()
+    Fake(with(RET, { db = on("swing") }))
+    local ns = Load()
+    W.Fight()
+    W.Cast(20375)
+    W.Fire("PLAYER_SWING", 3, 0)
+    W.now = W.now + 1.5
+    local v = ns.Swing.View()
+    eq(v.bars[1].frac, 0.5)
+    eq(v.marks, 1)
+    eq(v.seal, "icon20375")
+    W.now = W.now + 2
+    eq(ns.Swing.View().bars[1].frac, 1)
+    W.now = W.now + 5
+    eq(ns.Swing.View().bars[1].frac, 0)
+    W.Fire("PLAYER_SWING", 3, 0)
+    W.now = W.now + 0.1
+    W.Fire("PLAYER_SWING", 3, 0)
+    eq(ns.Swing.View().marks, 2, "an extra attack leaves no copy")
+end)
+
+test("the game's swing bars rest only while ours show", function()
+    Fake(with(RET, { db = with(on("swing"), { hideGame = true }) }))
+    local ns = Load()
+    eq(W.cvars.showSwingTimer, "0")
+    ns.Pause(true)
+    eq(W.cvars.showSwingTimer, "1", "paused")
+    ns.Pause(false)
+    eq(W.cvars.showSwingTimer, "0")
+    ns.SetPref("show_swing", false)
+    eq(W.cvars.showSwingTimer, "1", "switched off")
+end)
+
+test("cooldowns show what the character knows, and the game draws the time", function()
+    Fake(with(RET, { db = on("cooldowns") }))
+    local ns = Load()
+    eq(ns.BuiltFrame("cooldowns"), nil, "nothing outside a fight")
+    W.Fight()
+    ns.RefreshFrames()
+    local f = ns.BuiltFrame("cooldowns")
+    eq(f:IsShown(), true)
+    local key = ns.ShowNow().cooldowns[1].key
+    eq(rawget(f.cells[1].cd, "_duration").spell, ns.Rules.Game.Rank(key))
+    W.Peace()
+    eq(f:IsShown(), false)
+    Fake(with(RET, { db = on("cooldowns"), spells = {} }))
+    eq(#Load().RowsOf("cooldowns", 3), 0, "a spell not learned has no icon")
+end)
+
+test("your effects are drawn by the game, and by our clock where it refuses", function()
+    Fake(with(RET, { db = on("debuffs"), target = {} }))
+    local ns = Load()
+    local e = ns.Block.Effects()
+    eq(#W.containers, #e)
+    eq(W.containers[1].filter, "HARMFUL|PLAYER")
+    eq(W.containers[1].unit, "target")
+    assert(W.containers[1].ids[ns.Rules.RANKS[e[1].key][1]])
+end)
+
+test("the rules rest while no frame needs them", function()
+    Fake(with(RET, { db = on("fight") }))
+    local ns = Load()
+    eq(ns.ShowNow(), nil)
+    ns.SetPref("show_cooldowns", true)
+    assert(ns.ShowNow())
+    ns.SetPref("show_cooldowns", false)
+    eq(ns.ShowNow(), nil)
+end)
+
+test("the boss row asks the game for each debuff on the target and the boss frame", function()
+    Fake({ db = on("boss"), target = { boss = true } })
+    local ns = Load()
+    eq(#W.containers, 2 * #ns.BOSS_EFFECTS)
+    eq(ns.Boss.Unit(), "target")
+    W.target = { friend = true }
+    eq(ns.Boss.Unit(), nil)
+    W.boss = true
+    eq(ns.Boss.Unit(), "boss1", "a healer sees the boss")
+    W.Fight()
+    ns.RefreshFrame("boss")
+    eq(rawget(ns.BuiltFrame("boss").rows.boss1, "_alpha"), 1)
+    eq(rawget(ns.BuiltFrame("boss").rows.target, "_alpha"), 0)
+end)
+
+test("a frame of the game's icons switched on in a fight comes after it", function()
+    Fake({ db = {}, target = { boss = true } })
+    local ns = Load()
+    W.Fight()
+    ns.SetPref("show_boss", true)
+    eq(ns.BuiltFrame("boss"), nil)
+    W.Peace()
+    assert(ns.BuiltFrame("boss"))
+    assert(#W.containers > 0)
+end)
+
+test("the tank timer shows a tank himself and a healer the tanks", function()
+    Fake({ class = "WARRIOR", tree = 3, db = on("tank") })
+    local ns = Load()
+    eq(table.concat(ns.Tank.Units(), " "), "player")
+    eq(W.containers[1].unit, "player")
+    Fake({ class = "PRIEST", tree = 2, db = on("tank"), group = { party1 = "DAMAGER", party2 = "TANK" } })
+    ns = Load()
+    eq(table.concat(ns.Tank.Units(), " "), "party2")
+    Fake({ class = "MAGE", tree = 2, db = on("tank") })
+    eq(#Load().Tank.Units(), 0)
+end)
+
+test("a trinket is changed at once out of a fight and waits for the end of one", function()
+    Fake({ db = on("trinkets"), worn = { [13] = 901, [14] = 902 }, bags = { [903] = 1, [11] = 1 } })
+    local ns = Load()
+    eq(#ns.Gear.Trinkets(), 1, "only trinkets")
+    W.Fight()
+    ns.Gear.Pick(13, 903)
+    eq(#W.equipped, 0)
+    ns.Gear.Pick(14, 903)
+    eq(ns.queue[13], nil, "one trinket waits for one slot")
+    W.Peace()
+    W.now = W.now + 1; W.RunTimers()
+    eq(W.equipped[1], "903@14")
+    eq(ns.queue[14], nil)
+    ns.Gear.Pick(13, 902)
+    eq(W.equipped[2], "902@13")
+end)
+
+test("the weapon button turns to the other set on each press, also in a fight", function()
+    Fake({ db = on("weapons"), worn = { [16] = 11, [17] = 12 }, cdb = { weapons = { { 11, 12 }, { 21 } }, weaponKey = "SHIFT-F" } })
+    local ns = Load()
+    local b = ns.BuiltFrame("weapons").button
+    eq(W.bindings["SHIFT-F"], "GulliCombatWeapons")
+    eq(b:GetAttribute("gc-next"), 2)
+    eq(b:GetAttribute("gc-set1"), "/equipslot 16 item:11\n/equipslot 17 item:12")
+    W.Fight()
+    local press = assert(loadstring("local self = ... " .. rawget(b, "_wrapped")))
+    W.SecureRun(function() press(b) end)
+    eq(b:GetAttribute("macrotext"), "/equipslot 16 item:21")
+    W.SecureRun(function() press(b) end)
+    eq(b:GetAttribute("macrotext"), "/equipslot 16 item:11\n/equipslot 17 item:12")
+    W.Peace()
+    ns.Gear.SaveSet(2)
+    eq(ns.Gear.Set(2)[1], 11)
+end)
+
+test("the hawk bar takes over Reminders' switch and place once", function()
+    local HUNTER = { class = "HUNTER", tree = 1, spells = { [1293241] = true } }
+    Fake(with(HUNTER, { reminders = { hawks = true, hawkPoint = { "CENTER", "CENTER", 10, 20 } } }))
+    local ns = Load()
+    eq(ns.Shown("hawks"), true)
+    eq(ns.db.at.hawks[3], 10)
+    ns.SetPref("show_hawks", false)
+    local db = ns.db
+    Fake(with(HUNTER, { db = db, reminders = { hawks = true } }))
+    eq(Load().Shown("hawks"), false, "only once")
+    Fake(with(HUNTER, { reminders = { hawks = true, hawkPoint = { "CENTER", 5 } } }))
+    eq(Load().db.at.hawks, nil, "a broken place is dropped")
+    eq(GulliCombat.HasHawks(), true)
+end)
+
+test("a hawk cast shows with its time, and a third takes the oldest's place", function()
+    Fake({ class = "HUNTER", tree = 1, spells = { [1293241] = true }, db = on("hawks") })
+    local ns = Load()
+    W.Cast(1293241); W.now = W.now + 5
+    W.Cast(1293241); W.now = W.now + 5
+    eq(ns.HawkView().count, 2)
+    eq(ns.HawkView().slots[2].left, 8)
+    W.Cast(1293241)
+    eq(ns.HawkView().slots[2].left, 13)
+    W.Fire("PLAYER_DEAD")
+    eq(ns.HawkView().count, 0)
+end)
+
+test("a paused module shows nothing, hears nothing and gives everything back", function()
+    Fake(with(RET, { db = with(all(), { hideGame = true, soundProc = true, soundDrop = true }), target = { boss = true } }))
+    local ns = Load()
+    W.Fight(); ns.RefreshFrames(); W.Peace()
+    ns.Pause(true)
+    for _, o in ipairs(ns.FRAMES) do
+        local f = ns.BuiltFrame(o.key)
+        if f then eq(f:IsShown(), false, o.key) end
+    end
+    for _, c in ipairs(W.containers) do eq(rawget(c, "on"), false, "a container rests") end
+    W.Fight()
+    W.Fire("PLAYER_SWING", 3, 0)
+    eq(ns.Rules.Swings.Left(0, W.now), nil)
+    W.Peace()
+end)
+
+test("the Unlock mode shows every frame the character has, and nothing of it stays", function()
+    Fake(with(RET, { db = {} }))
+    local ns = Load()
+    ns.Move(true)
+    local n = 0
+    for _, fr in ipairs(ns.hubFrames) do
+        n = n + 1
+        eq(fr.frame():IsShown(), true, fr.key)
+    end
+    assert(n >= 6)
+    ns.Move(false)
+    for _, fr in ipairs(ns.hubFrames) do eq(fr.frame():IsShown(), false, fr.key) end
+end)
+
+test("the window opens with and without the hub", function()
+    Fake(RET)
+    local ns = Load()
+    ns.Toggle()
+    assert(ns.Parts().frames, "alone the switches are here")
+    Fake(RET)
+    GulliToolkit = { Register = function() end, Unlock = function() W.unlocked = true end }
+    ns = Load()
+    ns.Toggle()
+    eq(ns.Parts().frames, nil)
+    ns.Parts().unlock._OnClick(ns.Parts().unlock)
+    eq(W.unlocked, true)
+end)
+
+W.finish()

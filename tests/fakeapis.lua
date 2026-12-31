@@ -128,4 +128,13 @@ function A.InstanceLimit(st)
     }
 end
 
+-- Gulli Reminders: the hawk bar's switch and place.
+function A.Reminders(db)
+    if not db then GulliReminders = nil; return end
+    GulliReminders = { api = 1, HawkBar = function()
+        local p = db.hawkPoint
+        return { shown = db.hawks == true, point = p and { p[1], p[2], p[3], p[4] } or nil }
+    end }
+end
+
 return A
