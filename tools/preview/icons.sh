@@ -34,9 +34,11 @@ done
   low=$(echo "$n" | tr 'A-Z' 'a-z')
   [ -s "$dir/icons/$low.png" ] && continue
   # the WoW Forever client has the whole retail icon set: an icon the classic branch lacks
-  # (a faction's crest, an achievement) comes from the forever branch
+  # (a faction's crest, an achievement) comes from the forever branch; the game reads names
+  # in any case but this address does not, and a few files there are named in capitals (#1539)
   curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/classic/ICONS/$n.PNG" 2>/dev/null ||
-    curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/ICONS/$n.PNG" ||
+    curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/ICONS/$n.PNG" 2>/dev/null ||
+    curl -fsS -o "$dir/icons/$low.png" "https://raw.githubusercontent.com/Gethe/wow-ui-textures/forever/ICONS/$(echo "$n" | tr 'a-z' 'A-Z').PNG" ||
     { rm -f "$dir/icons/$low.png"; echo "no icon: $n" >&2; }
 done
 # the journal's dungeon pictures (Dungeon Journal's banners) and each addon's own art as PNG
