@@ -3162,15 +3162,610 @@ test("the map's free look: the wheel zooms round the cursor, a drag moves it, bo
     eq(ns.mapFree, nil, "so does Whole floor")
 end)
 
-test("the player arrow is gone: no switch, no locator, and an old save drops what it kept", function()
-    Fake({ db = { arrow = true, floorZ = { SCHOLO = { [3] = { 95, 99 } } }, keys = false } })
+-- A player inside an instance where the game gives no position, only its navigation mark: `at` is
+-- where the player stands (world x, y, z), `cam` the camera (yaw, pitch, zoom). The mark of the
+-- tracked flight master is drawn where that camera shows it. spec.refuse: node -> true for a pin the
+-- game does not track; spec.quest, spec.waypoint, spec.pin: what the player tracked before;
+-- spec.direct: the position the game gives; spec.speed: how fast the player runs.
+local function inside(ns, inst, at, spec)
+    spec = spec or {}
+    local P = ns.Data.pos
+    local K = { pin = spec.pin, quest = spec.quest, waypoint = spec.waypoint, sets = 0, alpha = {}, spec = spec }
+    K.cam = spec.cam or { yaw = 1.2, pitch = 0.25, zoom = 12 }
+    W.track = K
+    IsInInstance = function() return true, "party" end
+    GetInstanceInfo = function() return "Dungeon", "party", 1, "", 5, 0, false, inst end
+    UnitPosition = function() if spec.direct then return spec.direct[1], spec.direct[2] end end
+    GetPlayerFacing = function() return spec.facing end
+    GetUnitSpeed = function() return spec.speed or 0 end
+    UnitIsDeadOrGhost = function() return spec.dead or false end
+    GetBuildInfo = function() return "1.60.1", spec.build or "71619", "", spec.interface or 16001 end
+    GetCVar = function(n) if n == "cameraFov" then return "90" end end
+    GetCameraZoom = function() return K.cam.zoom end
+    -- the game's clock in milliseconds: about two hundred steps of the solver a frame, as on a computer
+    local clock = 0
+    debugprofilestop = function() clock = clock + 0.01; return clock end
+    GameTooltip.IsShown = function() return false end
+    Enum = Enum or {}
+    Enum.NavigationState = { Occluded = 1, InRange = 2 }
+    SuperTrackedFrame = { SetTargetAlphaForState = function(_, st, a) K.alpha[st] = a end }
+    local function told() ns.Told("SUPER_TRACKING_CHANGED") end
+    local function only(k, v) K.pin, K.quest, K.waypoint = nil, nil, nil; K[k] = v
+        if k == "waypoint" and v then W.way = W.way or { map = 1, x = 0.5, y = 0.5 } end
+        told()
+    end
+    if spec.waypoint then W.way = { map = 1, x = 0.5, y = 0.5 } end
+    K.only = only
+    C_SuperTrack = {
+        SetSuperTrackedMapPin = function(kind, id)
+            K.sets = K.sets + 1
+            if not (spec.refuse and spec.refuse[id]) then only("pin", { kind, id }) end
+        end,
+        GetSuperTrackedMapPin = function() if K.pin then return K.pin[1], K.pin[2] end end,
+        ClearSuperTrackedMapPin = function() K.pin = nil; told() end,
+        GetHighestPrioritySuperTrackingType = function()
+            return K.pin and 6 or K.waypoint and 1 or K.quest and 0 or nil
+        end,
+        GetSuperTrackedQuestID = function() return K.quest end,
+        SetSuperTrackedQuestID = function(q) only("quest", q) end,
+        IsSuperTrackingUserWaypoint = function() return K.waypoint == true end,
+        SetSuperTrackedUserWaypoint = function(on) only("waypoint", on or nil) end,
+    }
+    WorldFrame = { GetWidth = function() return 1365 end, GetHeight = function() return 768 end,
+        GetCenter = function() return 682.5, 384 end, GetEffectiveScale = function() return 1 end }
+    -- where the camera shows the tracked flight master, and whether that is off the screen
+    local function mark()
+        local n = K.pin and K.pin[1] == 2 and P.nodes[K.pin[2]]
+        if not n then return nil end
+        local c = K.cam
+        return ns.SightView.Project({ at[1], at[2], at[3], c.yaw, c.pitch },
+            { xw = n[1], yw = n[2], zw = n[3], zoom = c.zoom }, ns.SightView.Geometry())
+    end
+    local nav = { GetSize = function() return 16 end, GetEffectiveScale = function() return 1 end }
+    nav.GetCenter = function() if spec.hidden then return W.secret, W.secret end return mark() end
+    C_Navigation = {
+        GetFrame = function() if K.pin and not spec.nomark then return nav end end,
+        HasValidScreenPosition = function() return true end,
+        WasClampedToScreen = function()
+            local x, y = mark()
+            local n, c = P.nodes[K.pin[2]], K.cam
+            local ahead = (n[1] - at[1]) * math.cos(c.yaw) + (n[2] - at[2]) * math.sin(c.yaw) > 0
+            return not (ahead and x and x > 0 and x < 1365 and y > 0 and y < 768)
+        end,
+    }
+    -- the frame of the measuring, once it is built
+    function ns.Driver()
+        for _, f in ipairs(W.frames) do if rawget(f, "Rest") then return f end end
+    end
+    function ns.Told(event, ...)
+        local f = ns.Driver()
+        if f and rawget(f, "_OnEvent") then f:GetScript("OnEvent")(f, event, ...) end
+    end
+end
+
+-- Runs the game for `secs` seconds: a frame of the measuring every 1/30 s, the map asks every 0.1 s.
+local function walk(ns, v, secs, each)
+    local u, w, face, how
+    for i = 1, math.floor(secs * 30) do
+        W.now = W.now + 1 / 30
+        if each then each(1 / 30) end
+        local f = ns.Driver()
+        local run = f and rawget(f, "_OnUpdate")
+        if run then run(f, 1 / 30) end
+        if i % 3 == 0 then u, w, face, how = ns.PlayerOnFloor(v, W.now) end
+    end
+    return u, w, face, how
+end
+
+-- A spot of a floor's frame as a world point: by the box of the game's map, else by our drawing's fit.
+local function spot(ns, v, u, w)
+    local g = v.geo
+    if g then
+        local det = g[2] * g[6] - g[3] * g[5]
+        local a, b = u - g[4], w - g[7]
+        return (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det, g[1]
+    end
+    local box = ns.Data.pos.floors[v.map]
+    return box[3] - w * (box[3] - box[2]), box[5] - u * (box[5] - box[4]), box[1]
+end
+
+local function near(a, b, d) return a and math.abs(a - b) < d end
+local function saidBlind(ns)
+    local n = 0
+    for _, line in ipairs(W.printed) do if line:find(ns.L.LOC_BLIND, 1, true) then n = n + 1 end end
+    return n
+end
+
+test("where am I: every map has a floor in the world, and flight masters to look at for both sides", function()
+    for _, side in ipairs({ "Alliance", "Horde" }) do
+        Fake({ faction = side })
+        local ns = Load()
+        local n = 0
+        for key in pairs(ns.Data.map) do
+            local view = ns.MapView(key, {})
+            local x, y, inst
+            for f, v in ipairs(view) do
+                assert(v.geo or ns.Data.pos.floors[v.map], key .. " floor " .. f .. " lies nowhere in the world")
+                x, y, inst = spot(ns, v, 0.5, 0.5)
+            end
+            inside(ns, inst, { x, y, 0 })
+            ns.PlayerWorld(W.now)
+            eq(ns.LocateWhy(), nil)
+            assert(ns.Driver() and rawget(ns.Driver(), "_OnUpdate"), key .. ": the measuring starts for " .. side)
+            ns.LocateStop()
+            n = n + 1
+        end
+        assert(n > 25, "all the maps")
+    end
+end)
+
+test("where am I: the mark of the flight masters finds the player in a classic and in a Forever dungeon", function()
+    for _, key in ipairs({ "SFK", "DALARAN" }) do
+        for i, cam in ipairs({ { yaw = 1.2, pitch = 0.25, zoom = 12 }, { yaw = -2.4, pitch = 0.6, zoom = 25 } }) do
+            Fake({})
+            local ns = Load()
+            local view = ns.MapView(key, {})
+            local v = view[1]
+            local x, y, inst = spot(ns, v, 0.45, 0.55)
+            inside(ns, inst, { x, y, 60 }, { cam = cam, quest = 4242 })
+            assert(ns.CanLocate(view), "the map of the dungeon the player is in")
+            local u, w, face, how = walk(ns, v, 5)
+            assert(near(u, 0.45, 0.01) and near(w, 0.55, 0.01),
+                ("%s, camera %d: %s, %s"):format(key, i, tostring(u), tostring(w)))
+            eq(how, "measured")
+            assert(face, "the way the camera looks turns the arrow")
+            if not v.geo then assert(math.cos(face - cam.yaw) > 0.99, "the right way") end
+            ns.LocateStop()
+            eq(W.track.pin, nil, "our pin goes")
+            eq(W.track.quest, 4242, "the quest the player tracked comes back")
+        end
+    end
+end)
+
+test("where am I: the arrow goes with the player, and leaves when the place gets old", function()
+    Fake({})
     local ns = Load()
-    eq(ns.DEFAULTS.arrow, nil, "no setting")
-    eq(ns.db.arrow, nil, "the old switch is dropped")
-    eq(ns.db.floorZ, nil, "and the floor heights it learned")
-    eq(ns.db.keys, false, "other settings stay")
-    eq(ns.LocateStop, nil); eq(ns.Data.pos, nil)
-    for _, floors in pairs(ns.Data.map) do eq(floors.geo, nil, "no geo in the map data") end
+    local v = ns.MapView("SFK", {})[1]
+    local x, y, inst = spot(ns, v, 0.45, 0.55)
+    local at = { x, y, 60 }
+    local spec = { facing = 1.5 }
+    inside(ns, inst, at, spec)
+    local _, _, face = walk(ns, v, 4)
+    eq(face, 1.5, "the game's own facing, where it gives one, turns the arrow")
+    spec.facing = nil
+    -- runs north for six seconds
+    spec.speed = 7
+    local u, w = walk(ns, v, 6, function(dt) at[1] = at[1] + 7 * dt end)
+    local box = ns.Data.pos.floors[v.map]
+    local _, now = ns.WorldToFloor(box, at[1], at[2])
+    assert(near(u, 0.45, 0.02) and near(w, now, 0.02), ("it follows: %s, %s against %s"):format(tostring(u), tostring(w), now))
+    -- the mark is gone: the last place is worth nothing once the player walked on
+    spec.nomark = true
+    eq(walk(ns, v, 3), nil, "no old place")
+    -- the player stands and turns the camera
+    spec.nomark, spec.speed = nil, 0
+    walk(ns, v, 3)
+    W.track.cam.yaw = W.track.cam.yaw + 2
+    _, _, face = walk(ns, v, 4)
+    assert(math.cos(face - W.track.cam.yaw) > 0.99, "it turns with the camera")
+end)
+
+test("where am I: what the player tracks is theirs", function()
+    for _, spec in ipairs({ { quest = 4242 }, { waypoint = true }, { pin = { 2, 9999 } }, { pin = { 1, 77 } }, {} }) do
+        Fake({})
+        local ns = Load()
+        local v = ns.MapView("SFK", {})[1]
+        local x, y, inst = spot(ns, v, 0.5, 0.5)
+        inside(ns, inst, { x, y, 60 }, spec)
+        local pin, quest, waypoint = spec.pin, spec.quest, spec.waypoint
+        local function back(when)
+            local K = W.track
+            eq(K.pin and K.pin[2], pin and pin[2], "the pin " .. when)
+            eq(K.quest, quest, "the quest " .. when); eq(K.waypoint, waypoint, "the waypoint " .. when)
+            eq(K.alpha[2], 1, "the game's mark shows " .. when)
+        end
+        walk(ns, v, 1)
+        eq(W.track.alpha[2], 0, "the game's mark hides while it jumps")
+        ns.LocateStop(); back("when the map closes")
+        walk(ns, v, 1)
+        W.combat = true
+        ns.Told("PLAYER_REGEN_DISABLED"); back("when a fight starts")
+        local sets = W.track.sets
+        walk(ns, v, 1); eq(W.track.sets, sets, "nothing is tracked in a fight")
+        W.combat = false
+        walk(ns, v, 1)
+        ns.Told("PLAYER_LOGOUT"); back("at the logout")
+    end
+end)
+
+test("where am I: a flight master the player picks stays, a waypoint gone meanwhile is not asked for, another module gets the tracking back", function()
+    local hud = GulliHUD
+    local function fresh(spec)
+        Fake({})
+        GulliHUD = {}
+        local ns = Load()
+        local v = ns.MapView("SFK", {})[1]
+        local x, y, inst = spot(ns, v, 0.5, 0.5)
+        inside(ns, inst, { x, y, 60 }, spec)
+        walk(ns, v, 1)
+        return ns, v
+    end
+    -- the player clicks a flight master that is another one of ours
+    local ns, v = fresh({ quest = 1 })
+    local seen, pick, last = {}, nil, nil
+    for _ = 1, 40 do walk(ns, v, 0.1); seen[W.track.pin[2]] = true end
+    last = W.track.pin[2]
+    for _ = 1, 300 do if W.track.pin[2] == last then walk(ns, v, 0.04) end end
+    for id in pairs(seen) do if id ~= last and id ~= W.track.pin[2] then pick = id end end
+    W.track.only("pin", { 2, pick })
+    ns.LocateStop()
+    eq(W.track.pin and W.track.pin[2], pick, "the player's flight master stays"); eq(W.track.quest, nil)
+    -- a guide ended while we measured
+    ns, v = fresh({ waypoint = true })
+    W.way = nil
+    ns.LocateStop()
+    eq(W.track.waypoint, nil, "no waypoint, nothing to track")
+    -- Gathering asks for it before it notes the player's tracking
+    ns, v = fresh({ quest = 7 })
+    eq(W.track.quest, nil)
+    GulliHUD.trackingBack()
+    eq(W.track.quest, 7, "given back at once"); eq(W.track.pin, nil)
+    GulliHUD.trackingBack()
+    eq(W.track.quest, 7, "and once")
+    GulliHUD = hud
+end)
+
+test("where am I: something tracked meanwhile stays, a refused flight master makes way", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local v = ns.MapView("SFK", {})[1]
+    local x, y, inst = spot(ns, v, 0.5, 0.5)
+    local refuse = {}
+    local spec = { quest = 1, refuse = refuse }
+    inside(ns, inst, { x, y, 60 }, spec)
+    walk(ns, v, 0.5)
+    refuse[W.track.pin[2]] = true
+    local u, w = walk(ns, v, 5)
+    assert(near(u, 0.5, 0.01) and near(w, 0.5, 0.01), "found without it")
+    -- a guide sets a waypoint: it stays, and we keep away for a moment
+    W.track.only("waypoint", true)
+    local sets = W.track.sets
+    walk(ns, v, 2)
+    eq(W.track.waypoint, true, "the waypoint stays"); eq(W.track.sets, sets, "nothing is tracked over it")
+    eq(W.track.alpha[2], 1, "and its mark shows")
+    walk(ns, v, 5)
+    assert(W.track.sets > sets, "then it measures again")
+    ns.LocateStop()
+    eq(W.track.waypoint, true, "and gives the waypoint back")
+    -- the game takes none of them
+    for id in pairs(P.nodes) do refuse[id] = true end
+    walk(ns, v, 20)
+    eq(ns.LocateWhy(), "blind"); eq(W.track.waypoint, true, "nothing was taken away")
+end)
+
+test("where am I: where the game shows no mark or hides it, there is no arrow, no error and one line in the chat", function()
+    for name, bad in pairs({ nomark = "nomark", hidden = "hidden" }) do
+        Fake({})
+        local ns = Load()
+        W.secret = {}
+        issecretvalue = function(v) return v == W.secret end
+        local v = ns.MapView("SFK", {})[1]
+        local x, y, inst = spot(ns, v, 0.5, 0.5)
+        local spec = { quest = 4242, [bad] = true }
+        inside(ns, inst, { x, y, 60 }, spec)
+        eq(walk(ns, v, 40), nil, name .. ": no arrow")
+        eq(ns.LocateWhy(), "blind", name)
+        eq(W.track.quest, 4242, "the quest comes back"); eq(W.track.pin, nil)
+        eq(saidBlind(ns), 1, "one chat line says why")
+        local sets = W.track.sets
+        walk(ns, v, 10)
+        eq(W.track.sets, sets, "it does not try again at once")
+        -- a while later it does, without a second line
+        W.now = W.now + ns.LOC.BLIND
+        walk(ns, v, 40)
+        assert(W.track.sets > sets, "a while later it tries again")
+        eq(saidBlind(ns), 1, "no second line")
+        assert(table.concat(ns.LocateStatus(), "\n"):find("off (blind", 1, true), "/gdj where says so")
+    end
+end)
+
+test("where am I: a client that closed the calls to addons is never asked", function()
+    Fake({})
+    local ns = Load()
+    local v = ns.MapView("SFK", {})[1]
+    local x, y, inst = spot(ns, v, 0.5, 0.5)
+    inside(ns, inst, { x, y, 60 }, { interface = 16002, quest = 5 })
+    eq(walk(ns, v, 2), nil)
+    eq(ns.LocateWhy(), "closed"); eq(W.track.sets, 0, "nothing is tracked")
+    -- closed without a new number: the game tells once, and this build is left alone
+    inside(ns, inst, { x, y, 60 }, { build = "71999", quest = 5 })
+    walk(ns, v, 1)
+    assert(W.track.sets > 0)
+    ns.Told("ADDON_ACTION_FORBIDDEN", "Gulli-Loot", "C_Navigation.GetFrame()")
+    eq(ns.LocateWhy(), nil, "another addon's fault is not ours")
+    ns.Told("ADDON_ACTION_FORBIDDEN", "Gulli-DungeonPrep", "C_Navigation.GetFrame()")
+    eq(ns.LocateWhy(), "closed"); eq(W.track.quest, 5, "the quest comes back")
+    local sets = W.track.sets
+    W.now = W.now + 5000
+    walk(ns, v, 2); eq(W.track.sets, sets, "never again on this build")
+    GetBuildInfo = function() return "1.60.1", "72000", "", 16001 end
+    walk(ns, v, 1); assert(W.track.sets > sets, "a new build is asked again")
+    C_Navigation = nil
+    ns.LocateStop()
+    eq(ns.LocateWhy(), "closed"); eq(ns.PlayerWorld(W.now), nil)
+end)
+
+test("where am I: nothing is tracked outside, for the dead, while paused or with a quest open beside the map", function()
+    Fake({})
+    local ns = Load()
+    local v = ns.MapView("SFK", {})[1]
+    local x, y, inst = spot(ns, v, 0.5, 0.5)
+    local spec = { dead = true, quest = 5 }
+    inside(ns, inst, { x, y, 60 }, spec)
+    walk(ns, v, 1); eq(W.track.sets, 0, "dead")
+    spec.dead = false
+    ns.paused = true
+    walk(ns, v, 1); eq(W.track.sets, 0, "paused")
+    ns.paused = nil
+    walk(ns, v, 1); assert(W.track.sets > 0)
+    -- the quest log beside the world map closes its quest at every change of the tracking
+    local open = true
+    WorldMapFrame = { IsShown = function() return true end }
+    QuestMapFrame = { DetailsFrame = { IsShown = function() return open end } }
+    local sets = W.track.sets
+    walk(ns, v, 1); eq(W.track.sets, sets, "a quest is open: nothing changes")
+    ns.LocateStop(); eq(W.track.quest, nil, "also not given back yet")
+    open = false
+    walk(ns, v, 0.1); ns.LocateStop()
+    eq(W.track.quest, 5, "given back once it closed")
+    WorldMapFrame, QuestMapFrame = nil, nil
+    ns.Pause(true); eq(W.track.quest, 5)
+    ns.paused = nil
+    IsInInstance = function() return false end
+    sets = W.track.sets
+    eq(walk(ns, v, 1), nil); eq(W.track.sets, sets, "no tracking outside")
+end)
+
+test("where am I: on our own drawing of Lower Blackrock Spire the arrow stands at the boss", function()
+    Fake({})
+    local ns = Load()
+    local P = ns.Data.pos
+    local view = ns.MapView("LBRS", {})
+    -- Overlord Wyrmthalak where ForeverDungeonRoutes puts him on the game's map 255
+    local box = P.floors[255]
+    local at = { box[3] - 0.6093 * (box[3] - box[2]), box[5] - 0.5758 * (box[5] - box[4]), 100 }
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { at[1], at[2] }, facing = 0 })
+    assert(ns.CanLocate(view), "our own floors can show the arrow")
+    eq(ns.LocateFloor(view), 5, "their levels lie over each other, so the floor whose way is nearest wins")
+    local v = view[5]
+    local boss
+    for _, s in ipairs(v.stops) do if s.npc == 9568 then boss = s end end
+    local u, w, face = walk(ns, v, 0.2)
+    assert(u and math.abs(u - boss.x) < 0.06 and math.abs(w - boss.y) < 0.06,
+        ("near the boss: %s, %s against %s, %s"):format(tostring(u), tostring(w), boss.x, boss.y))
+    assert(math.abs(face) < 0.3, "north is up on the drawing too")
+end)
+
+test("where am I: on our own drawings every boss's place opens the map on that boss's floor", function()
+    Fake({})
+    local ns = Load()
+    local miss, n = {}, 0
+    for key, m in pairs(ns.Data.map) do
+        if m.geo then
+            local view = ns.MapView(key, {})
+            for f, v in ipairs(view) do
+                local g = v.geo
+                for _, s in ipairs(g and v.stops or {}) do
+                    -- the world point the drawing puts at this stop
+                    local det = g[2] * g[6] - g[3] * g[5]
+                    local a, b = s.x - g[4], s.y - g[7]
+                    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+                    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+                    n = n + 1
+                    local got = ns.LocateFloor(view)
+                    if got ~= f then miss[#miss + 1] = ("%s %d npc %s: %s"):format(key, f, tostring(s.npc), tostring(got)) end
+                end
+            end
+        end
+    end
+    assert(n > 10, "the drawings have stops")
+    eq(#miss, 0, table.concat(miss, "; "))
+end)
+
+test("where am I: in the Vault of the Ravenian the Scholomance map opens on its floor", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10507 then floor, stop = f, s end end
+    end
+    assert(floor and floor > 1, "The Ravenian stands on a lower floor")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+    eq(ns.LocateFloor(view), floor, "not the first floor")
+    eq(ns.MapFloor(view), floor)
+end)
+
+test("where am I: the map follows the player from floor to floor, a floor picked by its tab stays", function()
+    Fake({})
+    local ns = Load()
+    journal(ns)
+    ns.Set("arrow", true)
+    local box = ns.Data.pos.floors[250]
+    -- a spot of ForeverDungeonRoutes' rebuilt spire maps (frame of map 250) as a world point
+    local function at(u, w) return { box[3] - w * (box[3] - box[2]), box[5] - u * (box[5] - box[4]) } end
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    ns.NoteWing("UBRS")
+    ns.home, ns.selected = false, "UBRS"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    eq(page.drawn.key, "UBRS")
+    local function tick(secs) for _ = 1, math.floor(secs / 0.1) do W.now = W.now + 0.1; ns.MapPlaceMe() end end
+    tick(1.5)
+    eq(ns.mapFloor, 1, "at the door: floor 1")
+    -- Rend's arena (Blackrock Stadium)
+    local rend = at(0.4842, 0.2551)
+    UnitPosition = function() return rend[1], rend[2] end
+    local f, sure = ns.LocateFloor(page.drawn.view)
+    eq(f, 3, "Rend's arena is floor 3")
+    assert(sure, "and that is sure")
+    tick(0.5)
+    eq(ns.mapFloor, 1, "not before it held a moment")
+    tick(1)
+    eq(ns.mapFloor, 3, "the map went to floor 3")
+    eq(page.drawn.floor, 3, "and drew it")
+    assert(page.canvas.me:IsShown(), "the arrow shows there")
+    -- the player looks at floor 2 by its tab: it stays, without an arrow
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "a floor picked by its tab stays")
+    assert(not page.canvas.me:IsShown(), "no arrow on a floor the player is not on")
+    -- the Beast's hall: the player's floor changed, the map follows again
+    local beast = at(0.6349, 0.3102)
+    UnitPosition = function() return beast[1], beast[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 4, "the Beast's floor")
+    -- a floor picked before the first place is found stays as well
+    ns.MapFollowReset()
+    ns.MapShowFloor(2); ns.Refresh()
+    tick(2)
+    eq(ns.mapFloor, 2, "picked before the place was found: it stays")
+    UnitPosition = function() return rend[1], rend[2] end
+    tick(1.5)
+    eq(ns.mapFloor, 3, "until the player changes floors")
+end)
+
+test("where am I: where two drawn floors lie over each other, the height learned on each tells them apart", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("SCHOLO", {})
+    local floor, stop
+    for f, v in ipairs(view) do
+        for _, s in ipairs(v.stops) do if s.npc == 10504 then floor, stop = f, s end end
+    end
+    eq(floor, 4, "Lord Alexi Barov's hall is floor 4")
+    local g = view[floor].geo
+    local det = g[2] * g[6] - g[3] * g[5]
+    local a, b = stop.x - g[4], stop.y - g[7]
+    local x, y = (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det
+    inside(ns, g[1], { 0, 0, 0 }, { direct = { x, y } })
+    UnitPosition = function() return x, y, 82 end
+    local f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4)
+    assert(not sure, "floor 3's way runs over the same spot: not sure without heights")
+    -- heights seen where each floor was sure
+    ns.NoteFloorZ("SCHOLO", 3, 95); ns.NoteFloorZ("SCHOLO", 3, 99)
+    ns.NoteFloorZ("SCHOLO", 4, 80); ns.NoteFloorZ("SCHOLO", 4, 84)
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 4); assert(sure, "the height says floor 4")
+    UnitPosition = function() return x, y, 97 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    eq(f, 3); assert(sure, "the height says floor 3")
+    UnitPosition = function() return x, y, 90 end
+    f, sure = ns.LocateFloor(view, "SCHOLO")
+    assert(not sure, "a height between the two tells nothing")
+end)
+
+test("where am I: at the door of Upper Blackrock Spire the map opens on floor 1 at its way in", function()
+    Fake({})
+    local ns = Load()
+    local view = ns.MapView("UBRS", {})
+    -- where the instance puts a player who comes in (map 229)
+    inside(ns, 229, { 0, 0, 0 }, { direct = { 78.4, -226 } })
+    eq(ns.LocateFloor(view), 1, "the first floor, not the second one over it")
+    eq(ns.MapFloor(view), 1)
+    local u, w = ns.GeoToFloor(view[1].geo, 78.4, -226)
+    local s = view[1].start
+    local d = math.sqrt(((u - s[1]) * 1503) ^ 2 + ((w - s[2]) * 1002) ^ 2)
+    assert(d < 60, ("the arrow stands at the drawn way in, %d pixels off"):format(d))
+    -- along the ways of the first two floors, which lie over each other, each floor stays its own
+    for f = 1, 2 do
+        local g = view[f].geo
+        local det = g[2] * g[6] - g[3] * g[5]
+        for _, sg in ipairs(view[f].segs) do
+            local pts = sg.pts
+            for i = 1, #pts - 3, 2 do
+                local a, b = (pts[i] + pts[i + 2]) / 2 - g[4], (pts[i + 1] + pts[i + 3]) / 2 - g[7]
+                inside(ns, 229, { 0, 0, 0 }, { direct = { (a * g[6] - g[3] * b) / det, (g[2] * b - a * g[5]) / det } })
+                eq(ns.LocateFloor(view), f, "floor " .. f .. " half way along its route")
+            end
+        end
+    end
+end)
+
+test("where am I: where the game gives the position, it is used as is and nothing is tracked", function()
+    Fake({})
+    local ns = Load()
+    local v = ns.MapView("RFC", {})[1]
+    local box = ns.Data.pos.floors[v.map]
+    inside(ns, box[1], { 0, 0, 0 }, { direct = { box[3], box[5] } })
+    local u, w, _, how = walk(ns, v, 0.2)
+    eq(how, "game")
+    assert(math.abs(u) < 1e-9 and math.abs(w) < 1e-9, "the frame's top left")
+    eq(W.track.sets, 0, "no pin set")
+end)
+
+test("where am I: a camera that turns, standing and running, never sends the arrow away", function()
+    for _, speed in ipairs({ 0, 7 }) do
+        Fake({})
+        local ns = Load()
+        local v = ns.MapView("SFK", {})[1]
+        local x, y, inst = spot(ns, v, 0.45, 0.55)
+        local at, cam = { x, y, 60 }, { yaw = 1.2, pitch = 0.25, zoom = 12 }
+        local spec = { speed = speed, cam = cam }
+        inside(ns, inst, at, spec)
+        walk(ns, v, 4)
+        local seen, turned = 0, 0
+        walk(ns, v, 5, function(dt)
+            turned = turned + dt
+            at[1] = at[1] + speed * dt
+            if turned > 1 and turned < 3 then cam.yaw = cam.yaw + math.rad(90) * dt end
+            local wx, wy = ns.LastPlace(W.now)
+            if wx then
+                seen = seen + 1
+                local off = math.sqrt((wx - at[1]) ^ 2 + (wy - at[2]) ^ 2)
+                assert(off < (speed == 0 and 3 or 16), ("speed %d: %.1f yards off after %.1f s"):format(speed, off, turned))
+            end
+        end)
+        assert(seen > 75, "the arrow stays most of the time: " .. seen)
+    end
+end)
+
+test("where am I: the Map tab shows the arrow at once, a floor of another wing and a hidden tab stop the measuring", function()
+    -- a save of the first arrow (3.0 to 3.5) starts the new one switched on, once
+    Fake({ db = { arrow = false, floorZ = { SCHOLO = { [3] = { 95, 99 } } }, keys = false } })
+    local ns = Load()
+    eq(ns.Get("arrow"), true, "on at first"); eq(ns.db.floorZ, nil, "the old heights go"); eq(ns.db.keys, false)
+    journal(ns)
+    local v = ns.MapView("DM", {})[1]
+    local x, y, inst = spot(ns, v, 0.75, 0.75)
+    inside(ns, inst, { x, y, 20 }, { quest = 9 })
+    ns.home, ns.selected = false, "DM"
+    ns.Toggle(); ns.ShowTab(5); ns.Refresh()
+    local page = ns.MapPage()
+    local me = page.canvas.me
+    local function tick(secs) walk(ns, v, secs, function() ns.MapPlaceMe() end) end
+    tick(5)
+    assert(me:IsShown(), "the arrow shows")
+    local px, py = ns.MapAt(page.drawnCam, 0.75, 0.75)
+    assert(near(me.at[1], px, 0.02 * ns.MAP_PIC_W) and near(me.at[2], py, 0.02 * ns.MAP_PIC_H), "where the player stands")
+    assert(me.arrow:IsShown() and not me.dot:IsShown(), "an arrow, since the way is known")
+    -- another wing's map
+    page.otherWing = true
+    ns.MapPlaceMe()
+    assert(not me:IsShown()); eq(W.track.quest, 9, "the quest comes back")
+    page.otherWing = nil
+    tick(1)
+    eq(W.track.quest, nil, "measuring")
+    page:GetScript("OnHide")()
+    eq(W.track.quest, 9, "the page hid: measuring stops")
+    ns.Set("arrow", false)
+    ns.MapPlaceMe()
+    assert(not me:IsShown()); eq(W.track.quest, 9, "switched off: nothing is tracked")
 end)
 
 test("the dungeon map in the world map: off by default, on M inside a dungeon, the game's map back", function()
@@ -4037,7 +4632,7 @@ test("the map's wing picker shows another wing's map, in the journal and on M; t
     eq(ns.selected, "STRATU", "the journal is on that wing")
     eq(ns.CurrentDungeon().key, "STRATL", "the tracker's wing stays")
     eq(ns.db.wing and ns.db.wing.Stratholme, wing, "and it is no pick of the wing to guess")
-    assert(page.wingBack:IsShown(), "the way back shows")
+    assert(page.wingBack:IsShown() and page.otherWing == true, "the way back shows, and no arrow is drawn there")
     assert(page.wingBack.text:GetText():find(ns.L.WING_LIVING, 1, true), "it names the player's wing")
     page.wingBack:GetScript("OnClick")(page.wingBack)
     eq(page.drawn.key, "STRATL", "back on the player's wing")

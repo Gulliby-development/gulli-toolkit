@@ -1742,6 +1742,13 @@ S.dungeonprep = {
         ns.NoteRunKill(644); ns.NoteRunKill(1763)
         ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.mapFloor = 1; ns.Refresh()
     end },
+    -- The player's arrow in the Deadmines, looking north-east.
+    maparrow = { spec = dpSpec, open = function(ns)
+        ns.CanLocate = function() return true end
+        ns.LocateFloor = function() return 1, true, 0 end
+        ns.PlayerOnFloor = function() return 0.5, 0.45, math.rad(-45) end
+        ns.home = false; ns.selected = "DM"; ns.Toggle(); ns.ShowTab(5); ns.Refresh(); ns.MapPlaceMe()
+    end },
     -- Rhahk'Zor killed, Sneed's Shredder next.
     mapnext = { spec = dpSpec, open = function(ns)
         ns.NoteRunKill(644)
