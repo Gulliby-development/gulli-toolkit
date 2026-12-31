@@ -103,6 +103,7 @@ LISTS = [
     ("Gulli-Gathering/Yields.lua", r"ns\.SCARCE\s*=", "keys"),
     ("Gulli-SimpleMacros/Data.lua", r"ns\.ITEMS\s*=", "nth:1"),
     ("Gulli-CraftProfit/Scan.lua", r"ns\.TOOL_ITEMS\s*=", "nth:1"),
+    ("Gulli-CraftProfit/Scan.lua", r"ns\.STATIONS\s*=", "nth:1"),
     ("Gulli-MyBisList/Core.lua", r"ns\.ENCH_ITEM\s*=", "values"),
     ("Gulli-CraftsmansWrit/Core.lua", r"ns\.POUCH\s*=", "values"),
 ]

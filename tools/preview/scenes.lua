@@ -1121,6 +1121,31 @@ local function cpCooking(title)
 end
 S.craftprofit.rankquest = cpCooking("STOP_RANK_QUEST")
 S.craftprofit.rankbuy = cpCooking("STOP_AH_BUY")
+-- A craft stop whose recipe needs a camp station: `state` is where the station is.
+local function cpStation(state)
+    local base = S.craftprofit.default.spec
+    local spec = {}
+    for k, v in pairs(base) do spec[k] = v end
+    spec.items = {}
+    for id, it in pairs(base.items) do spec.items[id] = it end
+    spec.items[279945] = { name = "Sewing Machine", sell = 1, bags = (state == "bags" or state == "cd") and 1 or 0 }
+    spec.prof = { name = base.prof.name, skill = base.prof.skill, cap = base.prof.cap, recipes = {} }
+    for i, r in ipairs(base.prof.recipes) do
+        local x = {}
+        for k, v in pairs(r) do x[k] = v end
+        if r.id ~= 101 then x.places = { { "Sewing Machine", state == "near" } } end
+        spec.prof.recipes[i] = x
+    end
+    return { spec = spec, before = S.craftprofit.default.before, open = function(ns, W)
+        S.craftprofit.default.open(ns, W)
+        if state == "cd" then C_Item.GetItemCooldown = function() return GetTime() - 60, 3600, 1 end end
+        for i, n in ipairs(ns.view.route) do if n.kind == "craft" and not n.prep then ns.Select(i); break end end
+    end }
+end
+S.craftprofit.station = cpStation("bags")
+S.craftprofit.stationnear = cpStation("near")
+S.craftprofit.stationmissing = cpStation("missing")
+S.craftprofit.stationcd = cpStation("cd")
 S.craftprofit.legs = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
     open = function(ns, W) S.craftprofit.default.open(ns, W); ns.SelectLeg(2) end }
 S.craftprofit.nolimit = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
