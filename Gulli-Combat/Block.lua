@@ -47,9 +47,10 @@ ns.Frame{ key = "cooldowns", at = { "CENTER", "CENTER", 0, -140 }, size = { row(
         if not (sample or ns.BlockShows()) then return nil end
         local now, list = ns.ShowNow(), {}
         for _, x in ipairs(now and now.cooldowns or {}) do if #list < B.MAX then list[#list + 1] = x end end
-        if #list == 0 then
+        if #list == 0 and (sample or not now) then
             for i, x in ipairs(ns.RowsOf("cooldowns", B.MAX)) do list[i] = { key = (R.Item(x)), lit = true } end
         end
+        if #list == 0 then return nil end
         return { list = list }
     end,
     build = function(f)
@@ -71,18 +72,56 @@ ns.Frame{ key = "cooldowns", at = { "CENTER", "CENTER", 0, -140 }, size = { row(
         end
     end }
 
+-- Rows of cells the game draws in: one row for every tree of the talent tab, at the same place, and
+-- only the one of the moment is seen (by its alpha: a fight allows no more).
+local TREES = 2
+local function rows(f, n, make)
+    f.rows = {}
+    for t = 1, TREES do
+        local r = CreateFrame("Frame", nil, f)
+        r:SetAllPoints(f)
+        r.cells = {}
+        for i = 1, n do r.cells[i] = make(r) end
+        f.rows[t] = r
+    end
+end
+local function turn(f)
+    local now, trees = ns.TreeNow(), ns.TabTrees()
+    local at = 1
+    for t, tree in ipairs(trees) do if tree == now then at = t end end
+    for t, r in ipairs(f.rows) do r:SetAlpha(t == at and 1 or 0) end
+    return f.rows[at]
+end
+
 -- Your effects ---------------------------------------------------------------------------------------
 
--- The cells: { key, target }, the effects on the target first.
-function B.Effects()
+-- The ids of an effect, with its stand-in (Bane of Doom in the place of Bane of Agony).
+local function idsOf(key, alt)
     local out = {}
-    for _, x in ipairs(ns.RowsOf("dots", B.DOTS)) do out[#out + 1] = { key = (R.Item(x)), target = true } end
-    for _, x in ipairs(ns.RowsOf("buffs", B.EFFECTS - #out)) do out[#out + 1] = { key = (R.Item(x)) } end
+    for _, k in ipairs({ key, alt }) do for _, id in ipairs(R.RANKS[k] or {}) do out[#out + 1] = id end end
     return out
 end
 
+-- The cells of a tree: { key, ids, target, everyone }, the effects on the target first.
+function B.Effects(tree)
+    local out = {}
+    for _, x in ipairs(ns.RowsOf("dots", B.DOTS, tree)) do
+        local key, o = R.Item(x)
+        out[#out + 1] = { key = key, ids = idsOf(key, o.alt), target = true, everyone = o.everyone }
+    end
+    for _, x in ipairs(ns.RowsOf("buffs", B.EFFECTS - #out, tree)) do
+        local key, o = R.Item(x)
+        out[#out + 1] = { key = key, ids = idsOf(key, o.alt) }
+    end
+    return out
+end
+local function any(fn)
+    for _, tree in ipairs(ns.TabTrees()) do if fn(tree) then return true end end
+    return false
+end
+
 ns.Frame{ key = "debuffs", at = { "CENTER", "CENTER", 0, -96 }, size = { row(B.EFFECTS), B.ICON }, quiet = true, step = 0.1,
-    there = function() return #B.Effects() > 0 end,
+    there = function() return any(function(tree) return #B.Effects(tree) > 0 end) end,
     view = function(sample)
         if not (sample or ns.BlockShows()) then return nil end
         local now, state = ns.ShowNow(), {}
@@ -93,23 +132,27 @@ ns.Frame{ key = "debuffs", at = { "CENTER", "CENTER", 0, -96 }, size = { row(B.E
     end,
     relay = function(f)
         if not f then return end
-        local list = ns.Shown("debuffs") and not ns.paused and B.Effects() or {}
-        for i, b in ipairs(f.cells) do
-            local e = list[i]
-            ns.Auras.Watch(b, e and { ids = R.RANKS[e.key], unit = e.target and "target" or "player",
-                filter = e.target and "HARMFUL|PLAYER" or "HELPFUL", size = B.ICON })
+        local on, trees = ns.Shown("debuffs") and not ns.paused, ns.TabTrees()
+        for t, r in ipairs(f.rows) do
+            local list = on and trees[t] and B.Effects(trees[t]) or {}
+            if not ns.InCombat() then lay({ cells = r.cells, at = f }, #list, true) end
+            for i, b in ipairs(r.cells) do
+                local e = list[i]
+                if e then b:SetIcon(ns.KeyIcon(e.key)) end
+                ns.Auras.Watch(b, e and { ids = e.ids, unit = e.target and "target" or "player",
+                    filter = not e.target and "HELPFUL" or e.everyone and "HARMFUL" or "HARMFUL|PLAYER", size = B.ICON })
+            end
         end
     end,
     build = function(f)
-        icons(f, B.EFFECTS)
+        rows(f, B.EFFECTS, function(r) return S.HudIcon(CreateFrame("Frame", nil, r), B.ICON) end)
     end,
     paint = function(f, v)
-        if not ns.InCombat() and f.many ~= #v.list then f.many = #v.list; lay(f, f.many, true) end
+        local r = turn(f)
         for i, e in ipairs(v.list) do
-            local b = f.cells[i]
+            local b = r.cells[i]
             -- where the game draws no cell, our own clock says what it knows from the casts
             local x = not ns.Auras.Drawn(b) and v.state[e.key] or nil
-            b:SetIcon(ns.KeyIcon(e.key))
             b:SetDone(not (x and x.left))
             b:SetMid(x and x.left and tostring(math.ceil(x.left)) or "", x and x.state == "low" and S.WARN or S.TEXT)
             b:SetCount(x and (x.stacks or 1) > 1 and x.stacks or "")
@@ -117,66 +160,68 @@ ns.Frame{ key = "debuffs", at = { "CENTER", "CENTER", 0, -96 }, size = { row(B.E
     end }
 
 -- Procs ------------------------------------------------------------------------------------------------
--- First the effects on you the game draws (a cell each, for good), then the spells that can be
--- used now and the ones that wait for much or little of the resource.
+-- On the left the effects on you the game draws (a cell each, for good), on the right the spells
+-- that can be used now and the ones that wait for much or little of the resource.
 
-function B.Procs() return ns.RowsOf("procs", B.PROCS) end
+function B.Procs(tree) return ns.RowsOf("procs", B.PROCS, tree) end
 
 ns.Frame{ key = "procs", at = { "CENTER", "CENTER", 0, -52 }, size = { row(B.PROCS + B.LIT), B.ICON }, quiet = true, step = 0.1,
-    there = function() return #B.Procs() + #ns.RowsOf("lit", 1) + #ns.RowsOf("gates", 1) > 0 end,
+    there = function()
+        return any(function(tree)
+            return #B.Procs(tree) + #ns.RowsOf("lit", 1, tree) + #ns.RowsOf("gates", 1, tree) > 0
+        end)
+    end,
     view = function(sample)
         if not (sample or ns.BlockShows()) then return nil end
         local now, lit = ns.ShowNow(), {}
         for _, x in ipairs(now and now.lit or {}) do lit[#lit + 1] = { key = x.key } end
         for _, x in ipairs(now and now.gates or {}) do lit[#lit + 1] = { key = x.key, gate = x } end
-        local procs = B.Procs()
         if sample and #lit == 0 then
             for _, x in ipairs(ns.RowsOf("lit", B.LIT)) do lit[#lit + 1] = { key = (R.Item(x)) } end
             for _, x in ipairs(ns.RowsOf("gates", B.LIT - #lit)) do lit[#lit + 1] = { key = x.key } end
         end
-        return { procs = procs, lit = lit, sample = sample }
+        return { procs = B.Procs(), lit = lit, sample = sample }
     end,
     relay = function(f)
         if not f then return end
-        local list = ns.Shown("procs") and not ns.paused and B.Procs() or {}
-        for i, b in ipairs(f.cells) do
-            local p = list[i]
-            ns.Auras.Watch(b, p and { ids = R.RANKS[p.buff], unit = "player", filter = "HELPFUL", size = B.ICON,
-                atleast = p.atleast, icon = ns.KeyIcon(p.shows), ring = true })
+        local on, trees = ns.Shown("procs") and not ns.paused, ns.TabTrees()
+        for t, r in ipairs(f.rows) do
+            local list = on and trees[t] and B.Procs(trees[t]) or {}
+            for i, b in ipairs(r.cells) do
+                local p = list[i]
+                if p then b.pic:SetIcon(ns.KeyIcon(p.shows)) end
+                ns.Auras.Watch(b, p and { ids = R.RANKS[p.buff], unit = "player", filter = "HELPFUL", size = B.ICON,
+                    atleast = p.atleast, icon = ns.KeyIcon(p.shows), ring = true })
+            end
         end
     end,
     build = function(f)
-        f.cells = {}
-        for i = 1, B.PROCS do
+        rows(f, B.PROCS, function(r)
             -- a cell holds the game's container, so it never hides itself; the sample picture is a child
-            local b = CreateFrame("Frame", nil, f)
+            local b = CreateFrame("Frame", nil, r)
             b:SetSize(B.ICON, B.ICON)
             b.pic = CreateFrame("Frame", nil, b)
             S.HudIcon(b.pic, B.ICON)
             b.pic:SetPoint("CENTER")
             b.pic:SetState("ok")
-            f.cells[i] = b
-        end
+            return b
+        end)
         f.lit = {}
         for i = 1, B.LIT do
             local b = CreateFrame("Frame", nil, f)
             S.HudIcon(b, B.ICON)
             b:SetState("ok")
+            b:SetPoint("LEFT", f, "CENTER", B.GAP / 2 + (i - 1) * (B.ICON + B.GAP), 0)
             f.lit[i] = b
+        end
+        for _, r in ipairs(f.rows) do
+            for i, b in ipairs(r.cells) do b:SetPoint("RIGHT", f, "CENTER", -B.GAP / 2 - (i - 1) * (B.ICON + B.GAP), 0) end
         end
     end,
     paint = function(f, v)
-        if not ns.InCombat() and f.many ~= #v.procs then
-            f.many = #v.procs
-            local all = {}
-            for i = 1, f.many do all[i] = f.cells[i] end
-            for _, b in ipairs(f.lit) do all[#all + 1] = b end
-            lay({ cells = all, at = f }, #all)
-        end
-        for i, b in ipairs(f.cells) do
-            local p = v.procs[i]
-            b.pic:SetShown(v.sample and p ~= nil or false)
-            if p then b.pic:SetIcon(ns.KeyIcon(p.shows)) end
+        local r = turn(f)
+        for _, row in ipairs(f.rows) do
+            for i, b in ipairs(row.cells) do b.pic:SetShown(v.sample and row == r and v.procs[i] ~= nil or false) end
         end
         for i, b in ipairs(f.lit) do
             local x = v.lit[i]
@@ -193,7 +238,7 @@ ns.Frame{ key = "procs", at = { "CENTER", "CENTER", 0, -52 }, size = { row(B.PRO
 -- The resource of the tree: its name in R.Game.POWER, and whether it has combo points.
 function B.Power()
     local tree = ns.TreeNow()
-    local kind = tree and tree.resource
+    local kind = tree and (tree.resource or tree.mana and "mana")
     if not (kind and COLOR[kind]) then return nil end
     return kind, tree.points == "combo"
 end
@@ -306,7 +351,7 @@ function B.Sounds()
             if ns.db[drop and "soundDrop" or "soundProc"] then add(x.ids, x.unit, x.on, drop and B.SOUND.drop or B.SOUND.proc) end
         end
         if ns.db.soundDrop then
-            for _, e in ipairs(B.Effects()) do if e.target then add(R.RANKS[e.key], "target", "removed", B.SOUND.drop) end end
+            for _, e in ipairs(B.Effects()) do if e.target and not e.everyone then add(e.ids, "target", "removed", B.SOUND.drop) end end
         end
     end
     for key, sound in pairs(sounds) do

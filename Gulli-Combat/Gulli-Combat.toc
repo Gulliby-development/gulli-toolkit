@@ -32,7 +32,15 @@ Rules\Swing.lua
 Rules\Seals.lua
 Rules\Sounds.lua
 Rules\Adapter.lua
+Rules\classes\DRUID.lua
+Rules\classes\HUNTER.lua
+Rules\classes\MAGE.lua
 Rules\classes\PALADIN.lua
+Rules\classes\PRIEST.lua
+Rules\classes\ROGUE.lua
+Rules\classes\SHAMAN.lua
+Rules\classes\WARLOCK.lua
+Rules\classes\WARRIOR.lua
 Frames.lua
 Kit.lua
 Auras.lua

@@ -5,7 +5,6 @@
 
 local _, ns = ...
 local R = ns.Rules
-local S = ns.Skin
 
 local USERS = { "cooldowns", "debuffs", "procs", "power", "swing" }
 
@@ -21,7 +20,7 @@ local function heard(_, event, ...)
     R.Game.OnEvent(event, ...)
     cache = nil
     if event == "PLAYER_SWING" then ns.RefreshFrame("swing")
-    elseif event == "UPDATE_SHAPESHIFT_FORM" then S.AfterCombat("combat-form", function() ns.Relay() end) end
+    elseif event == "UPDATE_SHAPESHIFT_FORM" then ns.RefreshFrames() end
 end
 
 local function wake()
@@ -69,6 +68,16 @@ function ns.ShowNow()
     return cache or nil
 end
 
+-- Every tree of the talent tab: one, and for a druid's Feral the cat and the bear. What the game
+-- draws is made for all of them before a fight, since the form may change in one.
+function ns.TabTrees()
+    local out, tab, class = {}, ns.Tree(), R.CLASSES[ns.Class() or ""]
+    for _, tree in ipairs(class and tab and class.trees or {}) do
+        if tree.tab == tab then out[#out + 1] = tree end
+    end
+    return out
+end
+
 -- A row of a tree's list the character has: known, with its talent, not switched off. What the game
 -- does not tell counts as there.
 local G = R.Game
@@ -77,11 +86,14 @@ local function has(x)
     if not R.RANKS[o.buff or key] then return false end
     if o.pref and G.Pref(o.pref) == false then return false end
     if o.talent and G.Talent(o.talent) == 0 then return false end
+    if o.known == false then return true end
     return G.Known(o.known or o.shows or key) ~= false
 end
--- The rows of one list of the tree that the character has, at most `max`: the cells of a frame.
-function ns.RowsOf(list, max)
-    local tree, out = ns.TreeNow(), {}
+-- The rows of one list of a tree (the one of the moment when left out) that the character has, at
+-- most `max`: the cells of a frame.
+function ns.RowsOf(list, max, tree)
+    tree = tree or ns.TreeNow()
+    local out = {}
     for _, x in ipairs(tree and tree[list] or {}) do
         if #out < max and has(x) then out[#out + 1] = x end
     end

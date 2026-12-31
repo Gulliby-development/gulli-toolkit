@@ -85,6 +85,7 @@ local function weaponRow(parent, width, i)
     r:SetSize(width, 34)
     r.name = S.Text(r, 13)
     r.name:SetPoint("LEFT", 4, 0)
+    r.name:SetWordWrap(false)
     r.name:SetText(L.SET:format(i))
     r.icons = {}
     for k = 1, 2 do
@@ -94,7 +95,7 @@ local function weaponRow(parent, width, i)
     r.none = S.Text(r, 12, S.MUTED)
     r.none:SetPoint("LEFT", 90, 0)
     r.none:SetText(L.SET_NONE)
-    r.save = S.Button(r, 170, 28)
+    r.save = S.Button(r, 200, 28)
     r.save:SetPoint("RIGHT", -4, 0)
     r.save:SetText(L.SET_SAVE)
     r.save:SetScript("OnClick", function() ns.Gear.SaveSet(i); ns.Refresh() end)
@@ -154,10 +155,15 @@ local function build()
         { L.SEC_LOOK, { toggle("combatOnly"), toggle("countdown"), toggle("hideGame"),
                         { L.OPT_SCALE, L.OPT_SCALE_TIP, control = scale, icon = ns.OPT_ICON.scale } } },
         { L.SEC_SOUND, { toggle("soundProc"), toggle("soundDrop") } },
-        { L.SEC_WEAPONS, { { L.OPT_WEAPONKEY, L.OPT_WEAPONKEY_TIP, control = ns.KeyButton(p), icon = ns.OPT_ICON.weaponKey, wide = true } }, L.WEAPONS_HINT },
+        { L.SEC_WEAPONS, { { L.OPT_WEAPONKEY, L.OPT_WEAPONKEY_TIP, control = ns.KeyButton(p), icon = ns.OPT_ICON.weaponKey, wide = true } } },
     })
     st:Add(card, h)
     parts.settings, parts.scale = card, scale
+    local hint = S.Text(p, 12, S.MUTED)
+    hint:SetWidth(width - 10)
+    hint:SetJustifyH("LEFT")
+    hint:SetText(L.WEAPONS_HINT)
+    st:Add(hint, 32)
     parts.sets = {}
     for i = 1, 2 do
         parts.sets[i] = weaponRow(p, width - 10, i)

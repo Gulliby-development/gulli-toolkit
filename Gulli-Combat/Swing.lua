@@ -99,7 +99,7 @@ ns.Frame{ key = "swing", at = { "CENTER", "CENTER", 0, -230 }, size = { W, 24 },
         for i, m in ipairs(f.marks) do
             m:SetShown(v.marks ~= nil)
             local c = i <= (v.marks or 0) and (full and S.GOOD or S.GOLD) or S.EDGE
-            m:SetVertexColor(c[1], c[2], c[3], 1)
+            m:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
         end
     end }
 

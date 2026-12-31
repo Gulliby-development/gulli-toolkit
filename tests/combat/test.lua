@@ -178,14 +178,69 @@ test("cooldowns show what the character knows, and the game draws the time", fun
     eq(#Load().RowsOf("cooldowns", 3), 0, "a spell not learned has no icon")
 end)
 
-test("your effects are drawn by the game, and by our clock where it refuses", function()
-    Fake(with(RET, { db = on("debuffs"), target = {} }))
+test("your effects are asked for as yours, a shared one from anybody", function()
+    Fake({ class = "WARLOCK", tree = 1, spells = EVERY, db = on("debuffs"), target = {} })
     local ns = Load()
-    local e = ns.Block.Effects()
-    eq(#W.containers, #e)
-    eq(W.containers[1].filter, "HARMFUL|PLAYER")
-    eq(W.containers[1].unit, "target")
-    assert(W.containers[1].ids[ns.Rules.RANKS[e[1].key][1]])
+    local list = ns.Block.Effects()
+    eq(#W.containers, #list)
+    for i, e in ipairs(list) do
+        eq(W.containers[i].filter, not e.target and "HELPFUL" or e.everyone and "HARMFUL" or "HARMFUL|PLAYER", e.key)
+        for _, id in ipairs(e.ids) do assert(W.containers[i].ids[id], e.key) end
+    end
+    Fake(with(RET, { db = on("debuffs"), target = {} }))
+    ns = Load()
+    eq(W.containers[1].filter, "HARMFUL", "a Judgement counts from any paladin")
+end)
+
+test("where the game refuses a container our own clock tells the effect", function()
+    Fake({ class = "WARLOCK", tree = 1, spells = EVERY, db = on("debuffs"), target = {} })
+    C_AddOns.LoadAddOn = function() return false end
+    local ns = Load()
+    W.Fight()
+    local e = ns.Block.Effects()[1]
+    W.Cast(ns.Rules.RANKS[e.key][1])
+    ns.RefreshFrame("debuffs")
+    local b = ns.BuiltFrame("debuffs").rows[1].cells[1]
+    assert((tonumber(b.mid:GetText()) or 0) > 0, "seconds left: " .. tostring(b.mid:GetText()))
+end)
+
+test("every tree of every class has its cooldowns, its resource and known keys", function()
+    for _, class in ipairs({ "PALADIN", "WARRIOR", "HUNTER", "PRIEST", "ROGUE", "DRUID", "SHAMAN", "MAGE", "WARLOCK" }) do
+        for tab = 1, 3 do
+            Fake({ class = class, tree = tab, spells = EVERY, target = {}, db = all() })
+            local ns = Load()
+            local what = class .. " " .. tab
+            assert(#ns.TabTrees() > 0, what .. " has a tree")
+            for _, tree in ipairs(ns.TabTrees()) do
+                assert(#ns.RowsOf("cooldowns", 3, tree) > 0, what .. " cooldowns")
+                for _, l in ipairs({ "cooldowns", "dots", "buffs", "lit" }) do
+                    for _, x in ipairs(tree[l] or {}) do
+                        local key = ns.Rules.Item(x)
+                        assert(ns.Rules.RANKS[key], what .. " " .. l .. " " .. tostring(key))
+                    end
+                end
+                for _, x in ipairs(tree.procs or {}) do assert(ns.Rules.RANKS[x.buff] and ns.Rules.RANKS[x.shows], what) end
+            end
+            assert(ns.Block.Power(), what .. " resource")
+        end
+    end
+end)
+
+test("a druid's form turns the row the game draws in, also in a fight", function()
+    Fake({ class = "DRUID", tree = 2, spells = EVERY, form = 1, target = {}, db = on("debuffs", "power") })
+    local ns = Load()
+    eq(ns.TreeNow().key, "cat")
+    eq(select(2, ns.Block.Power()), true, "combo points")
+    W.Fight()
+    ns.RefreshFrame("debuffs")
+    local r = ns.BuiltFrame("debuffs").rows
+    eq(rawget(r[1], "_alpha"), 1)
+    GetShapeshiftFormID = function() return 5 end
+    W.Fire("UPDATE_SHAPESHIFT_FORM")
+    eq(ns.TreeNow().key, "bear")
+    eq(rawget(r[1], "_alpha"), 0)
+    eq(rawget(r[2], "_alpha"), 1)
+    eq((ns.Block.Power()), "rage")
 end)
 
 test("the rules rest while no frame needs them", function()

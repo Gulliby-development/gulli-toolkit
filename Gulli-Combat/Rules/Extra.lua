@@ -29,6 +29,9 @@ local more = {
     swipe = { 779 },
     enrage = { 5229 },
     bash = { 5211, 6798, 8983 },
+    -- Paladin: what a Judgement leaves on the target (Light, Wisdom, the Crusader, Justice; ids from BossData.lua)
+    judgementDebuff = { 20185, 20344, 20345, 20346, 25752, 28775, 20186, 20354, 20355, 25757,
+        20188, 20300, 20301, 20302, 20303, 21183, 25942, 456496, 20184, 25944, 25945 },
     -- Hunter
     bestialWrath = { 19574 },
     feignDeath = { 5384 },

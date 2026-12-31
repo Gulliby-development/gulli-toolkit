@@ -137,6 +137,16 @@ function G.TargetType()
     local ok, _, id = pcall(UnitCreatureType, "target")
     return ok and number(told(id)) or nil
 end
+-- A fire totem of the player's stands (slot 1): nil when the game does not tell
+function G.FireTotem()
+    if not GetTotemInfo then return nil end
+    local ok, have, _, _, span = pcall(GetTotemInfo, 1)
+    if not ok then return nil end
+    have, span = told(have), number(told(span))
+    if have == false then return false end
+    if span then return span > 0 end
+    return nil
+end
 function G.Combat() return ask(UnitAffectingCombat, "player") == true end
 function G.Pref(name) return G.pref[name] end
 -- Pieces worn of a set the rules ask for
@@ -235,6 +245,10 @@ function G.Gate(frame, gate)
         if Enum and Enum.LuaCurveType then curve:SetType(Enum.LuaCurveType.Step) end
         for _, p in ipairs(R.CurvePoints(gate.below, gate.above)) do curve:AddPoint(p[1], p[2]) end
         curves[name] = curve
+    end
+    if gate.power == "health" then -- the target's
+        if not UnitHealthPercent then return false end
+        return (pcall(function() frame:SetAlpha(UnitHealthPercent("target", false, curve)) end))
     end
     return (pcall(function() frame:SetAlpha(UnitPowerPercent("player", G.POWER[gate.power], false, curve)) end))
 end

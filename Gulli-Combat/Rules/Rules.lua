@@ -55,11 +55,14 @@ function R.View(game, now)
     return s
 end
 
+-- How many of a list fit the block: the first ones the character has win.
+R.MAX = { cooldowns = 3, dots = 2 }
+
 local function item(x) if type(x) == "table" then return x.key, x end return x, {} end
 local function fits(s, key, x)
     if x.pref and s.Pref(x.pref) == false then return false end
     if x.talent and s.Talent(x.talent) == 0 then return false end
-    if s.Known(x.known or key) == false then return false end
+    if x.known ~= false and s.Known(x.known or key) == false then return false end
     return true
 end
 R.Item = item
@@ -81,17 +84,20 @@ function R.Show(tree, s)
     end
     for _, x in ipairs(tree.cooldowns or {}) do
         local key, o = item(x)
-        if fits(s, key, o) then
+        if #out.cooldowns < R.MAX.cooldowns and fits(s, key, o) then
             local lit
             if o.lit then lit = o.lit(s) else lit = s.Castable(key) and (o.self or s.enemy ~= false) end
             table.insert(out.cooldowns, { key = key, lit = lit and true or false })
         end
     end
     local function timers(list, to, target)
+        local used = 0
         for _, x in ipairs(list or {}) do
             local key, o = item(x)
+            if target and used >= R.MAX.dots then break end
             if fits(s, key, o) and not (o.when and not o.when(s)) then
-                local row = { key = key }
+                used = used + 1
+                local row = { key = key, everyone = o.everyone }
                 if o.game then
                     row.state = "game"
                 else
@@ -99,7 +105,7 @@ function R.Show(tree, s)
                     if left > 0 then
                         row.state = left <= (o.low or R.LOW) and "low" or "up"
                         row.left, row.total, row.stacks = left, total, T.Stacks(key, s.now)
-                    elseif not target or (s.enemy ~= false and s.combat) then
+                    elseif (not target or (s.enemy ~= false and s.combat)) and not (o.alt and s.Up(o.alt)) then
                         row.state = "missing"
                     end
                 end
@@ -123,7 +129,8 @@ function R.Show(tree, s)
     for _, x in ipairs(tree.missing or {}) do
         local key, o = item(x)
         if fits(s, key, o) then
-            local up = s.game.Has and s.game.Has(o.any or { key })
+            local up
+            if o.up then up = o.up(s) else up = s.game.Has and s.game.Has(o.any or { key }) end
             if up == false and not (o.when and not o.when(s)) then table.insert(out.missing, { key = key }) end
         end
     end
@@ -142,7 +149,8 @@ function R.Tree(class, tab, form)
     local pick
     for _, tree in ipairs(def.trees) do
         if tree.form and form and tree.form[form] then return tree end
-        if tree.tab == tab and not tree.form then pick = pick or tree end
+        -- Two trees of one tab (cat and bear): out of both forms the first one
+        if tree.tab == tab then pick = pick or tree end
     end
     return pick
 end

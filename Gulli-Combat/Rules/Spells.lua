@@ -263,6 +263,8 @@ R.RANKS = {
 }
 
 R.TALENTS = {
+    bestialWrath = { 19574, "Bestial Wrath" },
+    siphonLife = { 18265, "Siphon Life" },
     holyShield = { 20925, "Holy Shield" },
     holyShock = { 20473, "Holy Shock" },
     divineFavor = { 20216, "Divine Favor" },
