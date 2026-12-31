@@ -1146,6 +1146,41 @@ S.craftprofit.station = cpStation("bags")
 S.craftprofit.stationnear = cpStation("near")
 S.craftprofit.stationmissing = cpStation("missing")
 S.craftprofit.stationcd = cpStation("cd")
+-- Another recipe for a stretch: the list of them, a pick that is made, one that cannot be crafted.
+local function cpPick(how)
+    local base = S.craftprofit.default.spec
+    local spec = {}
+    for k, v in pairs(base) do spec[k] = v end
+    spec.items = {}
+    for id, it in pairs(base.items) do spec.items[id] = it end
+    spec.items[8] = { name = "Crimson Silk Vest", ah = 900, sell = 610, quality = 2, icon = "Interface\\Icons\\INV_Shirt_Red_01" }
+    spec.items[9] = { name = "Azure Silk Gloves", ah = 700, sell = 480, quality = 2, icon = "Interface\\Icons\\INV_Gauntlets_18" }
+    spec.prof = { name = base.prof.name, skill = base.prof.skill, cap = base.prof.cap, recipes = {
+        base.prof.recipes[1], base.prof.recipes[2], base.prof.recipes[3],
+        { id = 105, name = "Crimson Silk Vest", learned = true, diff = 1, grey = 205, out = 8, r = { [2] = 4, [5] = 2 } },
+        { id = 106, name = "Azure Silk Gloves", learned = true, diff = 0, grey = 190, out = 9, r = { [2] = 3, [3] = 2, [5] = 1 } },
+    } }
+    return { spec = spec, before = S.craftprofit.default.before, open = function(ns, W)
+        S.craftprofit.default.open(ns, W)
+        local function stop() for i, n in ipairs(ns.view.route) do if n.title == "STOP_CRAFT" then ns.Select(i); break end end end
+        stop()
+        if how == "list" then ns.ui.panel.pick.btn.run(); ns.Refresh(); return end
+        local st = ns.PickStretch()
+        local x = ns.StretchAlts(st, ns.view.prefs)[1]
+        ns.SetPick(x.rid, x.from, x.to)
+        if how == "stuck" then
+            local real = ns.CanGet
+            ns.CanGet = function(r, P) return r.name ~= ns.view.state.recipes[x.rid].name and real(r, P) end
+            ns.Recalc(false)
+            ns.CanGet = real
+            ns.Refresh()
+        end
+        stop()
+    end }
+end
+S.craftprofit.pick = cpPick("list")
+S.craftprofit.picked = cpPick("mine")
+S.craftprofit.pickstuck = cpPick("stuck")
 S.craftprofit.legs = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
     open = function(ns, W) S.craftprofit.default.open(ns, W); ns.SelectLeg(2) end }
 S.craftprofit.nolimit = { spec = S.craftprofit.default.spec, before = S.craftprofit.default.before,
