@@ -765,6 +765,7 @@ function ns.Why(state, P, st, known, best, cands, w, s0)
         for _, c in ipairs(others) do if c.cost < best.cost - 1 then cheaper = c; break end end
         -- a recipe that costs less gold lost on time: the route counts each craft (fewer crafts)
         if cheaper and w > 0 and cheaper.n > best.n + 1e-9 then why("FAST", cheaper.rid, best.cost - cheaper.cost)
+        elseif cheaper and cheaper.move > best.move then why("STATION", cheaper.rid, best.cost - cheaper.cost)
         elseif not cheaper then why("CHEAPEST", others[1].cost - best.cost) end
     end
     for i = 1, math.min(ns.WHY_ALTS, #others) do
@@ -899,7 +900,10 @@ local function planWith(state, P, allowed0)
                         once = once + toolCost / span
                         local c = { rid = rid, n = n, ch = ch, rc = rc, value = value, how = how, cost = cost, raw = raw,
                                     toolsNew = toolsNew,
-                                    score = raw + once + ((last and last.rid ~= rid) and ns.SWITCH or 0) }
+                                    -- setting up another camp station costs a little too, so the crafts
+                                    -- of one station stand together where the prices are close
+                                    move = r.station and acc.station and r.station ~= acc.station and ns.SWITCH or 0 }
+                        c.score = raw + once + ((last and last.rid ~= rid) and ns.SWITCH or 0) + c.move
                         cands[#cands + 1] = c
                         -- `only`: a run of one recipe; the others still make its intermediates
                         if (not P.only or P.only == rid) and (not best or c.score < best.score - 1e-9) then best = c end
@@ -910,6 +914,7 @@ local function planWith(state, P, allowed0)
             if not best then acc.warn = ns.WhyNone(state, s, allowed, P); break end
             best = pinned or best
             local r = state.recipes[best.rid]
+            acc.station = r.station or acc.station
             local why
             if split or not (last and last.rid == best.rid and last.to == s) then why = ns.Why(state, P, st, allowed, best, cands, w, s) end
             getTools(state, P, st, allowed, acc, r, s)
@@ -1584,6 +1589,38 @@ local function rankLines(state, rk)
     return ls
 end
 
+-- The crafts of the preparation in the order to make them: an ingredient before what it goes into,
+-- those of one camp station next to each other, the station the levelling starts at last.
+local function prepOrder(state, plan)
+    local left, makes = sortedIds(plan.prep), {}
+    for _, rid in ipairs(left) do
+        local r = state.recipes[rid]
+        if r and r.out then makes[r.out] = rid end
+    end
+    local first = plan.segs and plan.segs[1] and state.recipes[plan.segs[1].rid]
+    first = first and first.station
+    local out, done, here = {}, {}, nil
+    while #left > 0 do
+        local at, rank
+        for i, rid in ipairs(left) do
+            local r, ready = state.recipes[rid] or {}, true
+            for id in pairs(r.r or {}) do
+                local from = makes[id]
+                if from and from ~= rid and not done[from] then ready = false end
+            end
+            if ready then
+                local k = r.station and (r.station == here and 0 or r.station == first and 3 or 2) or 1
+                if not rank or k < rank then at, rank = i, k end
+            end
+        end
+        local rid = table.remove(left, at or 1) -- two recipes that make each other: as they come
+        done[rid] = true
+        here = (state.recipes[rid] or {}).station or here
+        out[#out + 1] = rid
+    end
+    return out
+end
+
 -- The stops in walking order: bank, auction, vendor, intermediates, then crafts split by the
 -- trainer visits they need, then selling. Each stop: { kind, title, lines, cost, from, to, segs }.
 function ns.Route(state, plan)
@@ -1623,7 +1660,7 @@ function ns.Route(state, plan)
     if #ah > 0 then push({ kind = "ah", title = "STOP_AH_BUY", lines = ah, cost = total(ah) }) end
     if #vend > 0 then push({ kind = "vendor", title = "STOP_VENDOR_BUY", lines = vend, cost = total(vend) }) end
     local prep = {}
-    for _, rid in ipairs(sortedIds(plan.prep)) do
+    for _, rid in ipairs(prepOrder(state, plan)) do
         prep[#prep + 1] = { recipe = rid, name = state.recipes[rid].name, n = ceil(plan.prep[rid]), src = "prep" }
     end
     -- the trainer teaches a recipe only once the skill reaches it: the visit sits before the

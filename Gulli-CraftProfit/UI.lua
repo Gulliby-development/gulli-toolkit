@@ -495,6 +495,7 @@ local WHY_ICON = {
     FROM_ah = ns.STOP_ICONS.ah, SELL_AH = ns.STOP_ICONS.ah, SELL_VENDOR = ns.STOP_ICONS.sell, SELL_DE = DE_ICON,
     COST = "Interface\\Icons\\INV_Misc_Coin_01", EARN = "Interface\\Icons\\INV_Misc_Coin_01", GAIN = "Interface\\Icons\\INV_Misc_Coin_01",
     CHEAPEST = "Interface\\Icons\\INV_Misc_Coin_03", BEST_RUN = "Interface\\Icons\\INV_Misc_Coin_03",
+    STATION = "Interface\\Icons\\Trade_Engineering",
     FAST = "Interface\\Icons\\INV_Misc_PocketWatch_01", RECIPE_trainer = ns.STOP_ICONS.trainer,
     RECIPE_vendor = "Interface\\Icons\\INV_Scroll_03", RECIPE_ah = "Interface\\Icons\\INV_Scroll_03",
     TOOL_get = "Interface\\Icons\\INV_Staff_Goldfeathered_01", TOOL_have = "Interface\\Icons\\INV_Staff_Goldfeathered_01",
@@ -528,7 +529,7 @@ function ns.WhyText(x)
     local t
     if key == "CHANCE" then t = L.WHY_CHANCE:format(x[2], num(("%.1f"):format(x[3])))
     elseif key:sub(1, 5) == "FROM_" or key:sub(1, 5) == "TOOL_" then t = L["WHY_" .. key]:format(whyItems(x[2]))
-    elseif key == "FAST" then t = L.WHY_FAST:format(recipeName(x[2]), S.MoneyText(math.floor(x[3] + 0.5)))
+    elseif key == "FAST" or key == "STATION" then t = L["WHY_" .. key]:format(recipeName(x[2]), S.MoneyText(math.floor(x[3] + 0.5)))
     elseif type(x[2]) == "number" then t = L["WHY_" .. key]:format(S.MoneyText(math.floor(x[2] + 0.5)))
     else t = L["WHY_" .. key] end
     local icon = WHY_ICON[key] or ns.view.state.icon or ns.STOP_ICONS.craft
@@ -843,6 +844,21 @@ function ns.EarnNote(plan, state)
     return table.concat(parts, " "), set
 end
 
+-- What a recipe has to stand at, for its stop: the camp station with where it is now, else only the
+-- names (an anvil, a forge). Returns the text, whether it stops the craft, and the station's state.
+function ns.PlaceText(rid)
+    local st = ns.view.state
+    local r = st and st.recipes[rid]
+    if not (r and r.places) then return nil end
+    local state, left
+    local station = ns.StationOf(r)
+    if station and not st.sim then state, left = ns.StationState(rid, station) end
+    if not state then return L.PLACE_ONLY:format(table.concat(r.places, ", ")), false, nil end
+    local name = (st.items[station] or {}).name or r.places[1]
+    if state == "cd" then return L.PLACE_CD:format(name, math.max(1, math.ceil(left / 60))), true, state end
+    return ns.Text("PLACE_" .. state):format(name), state == "bank" or state == "missing", state
+end
+
 -- What the stop's buttons do now. Returns { primary = { text, run, warn = true }, second =
 -- { text, run }, tools = { { text, run } } (one with `pin` shows that spot on the map), counter = { text, at, of, right }, hint, bad (the
 -- hint is a warning), pill = { text, colour }, vendor = the vendor's plan }. A button without
@@ -1008,11 +1024,20 @@ function ns.StopAction(i, aside)
             end
         end
         a.hint = done and L.HINT_MADE or (closed and L.HINT_CRAFT_OPEN or L.HINT_CRAFT)
+        -- a recipe made at a station or an anvil: which one, and where the station is now
+        local place, stops, state
+        if rid then place, stops, state = ns.PlaceText(rid) end
+        if place then
+            -- with the window closed and nothing known of the station, what the button does matters more
+            if state or not closed then a.hint, a.bad = place, stops end
+            if v.state.recipes[rid].station then a.place = { rid, place } end
+        end
         -- the batch the Make button started: a bar of the crafts made, the cast that runs moving in it
         local b = not done and ns.Batch()
         if b and ns.StopMakes(n, b.rid) then
             a.counter = { text = L.CRAFTED_OF:format(b.made, b.of), at = b.made, of = b.of, bar = true, cast = b.cast }
             a.primary, a.hint, a.count = { L.CRAFT_BUSY }, L.HINT_CRAFTING, nil
+            a.bad = false
         end
     elseif n.kind == "trainer" then
         local spot = stopPin(n, p)
@@ -1070,6 +1095,7 @@ local function detailRows(n, i, a)
                             text = color(c) .. r.name .. "|r" .. color(S.MUTED) .. " x" .. ns.Ceil(sg.n) .. "|r",
                             note = sg.from .. " - " .. sg.to .. (r.cd and (S.DOT .. L.CD_EVERY:format(ns.CdText(r.cd))) or ""),
                             right = L.CRAFTS_N:format(ns.Ceil(sg.n)) }
+        if r.places then row.note, row.noteShort = row.note .. S.DOT .. table.concat(r.places, ", "), row.note end
         craftMark(row, p and p.segs and p.segs[si], n, p, sg.rid)
         rows[#rows + 1] = row
         local ids = {}
@@ -1109,10 +1135,12 @@ local function detailRows(n, i, a)
         -- made in another profession of the character (bars by Smelting): name it
         local made = l.src == "prep" and l.recipe and st.recipes[l.recipe]
         if made and made.other then note = made.other end
+        local short
+        if made and made.places then short, note = note, (note ~= "" and note .. S.DOT or "") .. table.concat(made.places, ", ") end
         local right = l.price and S.MoneyText(l.price * l.n) or ""
         if l.price and (l.src == "ah" or l.src == "vendor") and l.n > 1 and not spot and not l.guess then note = L.EACH:format(S.MoneyText(l.price)) end
         local e = { id = l.id, rid = l.src == "prep" and l.recipe or nil, icon = icon, q = q,
-                    pin = spot and spot.zone and spot or nil, noteShort = spot and spot.who or nil,
+                    pin = spot and spot.zone and spot or nil, noteShort = spot and spot.who or short,
                     text = name .. color(S.MUTED) .. " x" .. l.n .. "|r" }
         local q1 = byLine[k]
         e.done = (p and p.lines[k] and p.lines[k].done) or (q1 and q1.done) or false
@@ -1252,6 +1280,7 @@ end
 local function makePanel(card, width)
     local p = { pips = {}, tools = {}, width = width }
     local pad = S.INSET
+    p.watch = CreateFrame("Frame", nil, card)
     p.icon = S.IconBox(card, 40)
     p.icon:SetPoint("TOPLEFT", pad, -pad)
     p.pill = statePill(card)
@@ -1386,9 +1415,21 @@ local function makePanel(card, width)
         local n = ns.view.route and ns.view.route[i]
         self.none:SetShown(not n)
         for _, x in ipairs(self.parts) do x:SetShown(n ~= nil) end
-        if not n then self.action = nil; setCount(nil); self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
+        if not n then self.action = nil; self.watch:SetScript("OnUpdate", nil); setCount(nil); self.bar:Hide(); self.bar:SetScript("OnUpdate", nil); return end
         local a = ns.StopAction(i, aside)
         self.action = a
+        -- the game tells nothing when the player walks up to a station: look once a second while
+        -- a stop that needs one is in sight
+        if a.place then
+            local t, was = 0, a.place[2]
+            self.watch:SetScript("OnUpdate", function(_, dt)
+                t = t + (tonumber(dt) or 0)
+                if t < 1 then return end
+                t = 0
+                local now = ns.PlaceText(a.place[1])
+                if now ~= was then was = now; ns.Refresh() end
+            end)
+        else self.watch:SetScript("OnUpdate", nil) end
         setCount(a.count)
         self.icon:SetIcon(stopIcon(n))
         self.title:SetText(stopKind(n))
@@ -1517,7 +1558,7 @@ function ns.SourceLabel(text)
 end
 
 -- The tooltip of a list row: the reagents with their cost, then where the recipe comes from.
-local function recipeTip(r)
+local function recipeTip(r, rid)
     local st, P = ns.view.state, ns.view.prefs
     local tip = { { r.name, 1, 1, 1 } }
     local known = {}
@@ -1536,6 +1577,16 @@ local function recipeTip(r)
         local it = st.items[id] or {}
         local have = (it.bags or 0) > 0
         tip[#tip + 1] = { L.TIP_TOOL:format(it.name or tostring(id)), have and L.TOOL_HAVE or L.TOOL_MISSING }
+    end
+    -- the station, anvil or other place it is made at; where the station is now is asked when the
+    -- tooltip shows
+    for _, name in ipairs(r.places or {}) do
+        local mine = not st.sim and ns.StationOf(r) and ns.StationId(name) == r.station
+        tip[#tip + 1] = { L.TIP_PLACE:format(name), mine and function()
+            local state, left = ns.StationState(rid, r.station)
+            if state == "cd" then return L.PLACE_S_cd:format(math.max(1, math.ceil(left / 60))) end
+            return state and ns.Text("PLACE_S_" .. state)
+        end or nil }
     end
     if r.src and r.src.text then tip[#tip + 1] = { (r.src.text:gsub("|n", "\n")), nil, nil, nil, true } end
     return tip
@@ -1595,7 +1646,7 @@ local function listRows(which)
                 cols = { ns.Brief(x.cost), ns.Brief(x.value), L["HOW_" .. x.how],
                          color(x.profit >= 0 and GOOD or BAD) .. ns.Brief(x.profit, true) .. "|r",
                          x.can > 0 and ("x" .. x.can) or "-" },
-                keys = { x.name, x.cost, x.value, x.how, x.profit, x.can }, tip = recipeTip(r) }
+                keys = { x.name, x.cost, x.value, x.how, x.profit, x.can }, tip = recipeTip(r, x.recipe) }
             cdTip(rows[#rows].tip, r)
             calcTip(rows[#rows].tip, x)
         end
@@ -1612,7 +1663,7 @@ local function listRows(which)
             local r = st.recipes[x.recipe]
             local where = (x.src == "text" and (ns.SourceLabel(x.text) or "-")) or L["WHERE_" .. x.src]
             local price = x.cost and ns.Brief(x.cost) or (x.src == "trainer" and "?" or "-")
-            local tip = recipeTip(r)
+            local tip = recipeTip(r, x.recipe)
             if x.who then
                 tip[#tip + 1] = { (x.src == "trainer" and L.TIP_TAUGHT or L.TIP_VENDOR):format(table.concat(x.who, ", ")), nil, nil, nil, true }
             end
@@ -1672,7 +1723,12 @@ local function showTip(r)
         if i == 2 and asItem then GameTooltip:AddLine(" ") end
         if i == 1 then if not asItem then GameTooltip:SetText(l[1], l[2], l[3], l[4]) end
         elseif l[5] then GameTooltip:AddLine(l[1], 0.8, 0.8, 0.8, true)
-        else GameTooltip:AddDoubleLine(l[1], l[2], 0.8, 0.8, 0.8, 1, 1, 1) end
+        else
+            local right = l[2]
+            if type(right) == "function" then right = right() end
+            if right then GameTooltip:AddDoubleLine(l[1], right, 0.8, 0.8, 0.8, 1, 1, 1)
+            else GameTooltip:AddLine(l[1], 0.8, 0.8, 0.8) end
+        end
     end
     GameTooltip:Show()
 end

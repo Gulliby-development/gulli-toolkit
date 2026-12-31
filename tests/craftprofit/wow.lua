@@ -273,6 +273,8 @@ function Fake(spec)
                     if r.id == id then
                         local out = {}
                         for _, t in ipairs(r.tools or {}) do out[#out + 1] = { name = t[1], met = t[2] and true or false, type = 1 } end
+                        -- `places`: { { name, met, type } }: a station, an anvil (0) or an area (2)
+                        for _, t in ipairs(r.places or {}) do out[#out + 1] = { name = t[1], met = t[2] and true or false, type = t[3] or 0 } end
                         return out
                     end
                 end
