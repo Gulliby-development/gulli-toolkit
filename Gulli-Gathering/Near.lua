@@ -28,6 +28,7 @@ local SCALE_MIN, SCALE_MAX = 0.6, 1.2
 local BRIGHT = 0.87
 -- a node nobody can name yet has no colour of its own
 local PLAIN = { 1, 0.84, 0.25 }
+local KEEP = 3 -- seconds between two looks at the settings
 local POLL, ARRIVE, BLEND, FLASH, LEAVE = 0.12, 0.45, 0.3, 0.5, 0.4
 -- a state shows once it held this long: no flicker at the edge of the reach
 local STATE_DELAY, LOCK_DELAY = 0.15, 0.6
@@ -96,6 +97,25 @@ local function giveSettings()
     local hold = shared()
     if hold then hold("gathering", nil) end
     if type(ns.db.nearSaved) == "table" then S.CVarRestore(STORE, ns.db.nearSaved) end
+end
+
+-- Without the toolkit, which keeps them itself: a setting that something else put back while the light runs is set
+-- again, but one the player changes in the game's options stays as it is.
+local KEEP_MAX, again = 20, {}
+local function keepSettings()
+    if shared() or G.InCombat() then return end
+    local options = SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown()
+    for name, s in pairs(store()) do
+        local cur = S.GetCVar(name)
+        if s.set and not s.back and not s.yours and cur ~= nil and cur ~= s.set and tonumber(cur) ~= tonumber(s.set) then
+            if options then
+                s.yours = true
+            elseif (again[name] or 0) < KEEP_MAX then
+                again[name] = (again[name] or 0) + 1
+                S.CVar(STORE, name, s.set, ns.db.nearSaved)
+            end
+        end
+    end
 end
 
 -- What is in front ---------------------------------------------------------------------------------------
@@ -595,18 +615,23 @@ function ns.NearApply()
     if not events then
         events = CreateFrame("Frame")
         events:Hide()
-        local since = 0
+        local since, kept = 0, 0
         events:SetScript("OnUpdate", function(_, elapsed)
-            since = since + (elapsed or 0)
+            since, kept = since + (elapsed or 0), kept + (elapsed or 0)
+            if kept >= KEEP then
+                kept = 0
+                keepSettings()
+            end
             if since < POLL then return end
             since = 0
             look()
         end)
         events:SetScript("OnEvent", onEvent)
     end
-    -- only at the start: a setting the player changes meanwhile stays
+    -- only at the start; keepSettings looks after them from then on
     if running then return end
     running, gate = true, nil
+    wipe(again)
     takeSettings()
     for _, event in ipairs(EVENTS) do
         if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event) then

@@ -2064,13 +2064,39 @@ end)
 
 test("the light: a setting the player changes while it runs stays", function()
     local ns = soft()
+    SettingsPanel = { IsShown = function() return true end }
     W.cvars.SoftTargetInteractRange = "25"
+    W.Frames(100)
+    SettingsPanel = nil
+    W.Frames(100)
     ns.NearApply()
     W.herb = 61
     W.Fire("SKILL_LINES_CHANGED")
     W.Pass(3)
     W.Frames(10)
     eq(W.cvars.SoftTargetInteractRange, "25", "the player's")
+end)
+
+test("the light: looks all around again after something else put the setting back", function()
+    local ns = soft()
+    eq(W.cvars.SoftTargetInteractArc, "2", "all around")
+    W.cvars.SoftTargetInteractArc = "0"
+    W.Frames(100)
+    eq(W.cvars.SoftTargetInteractArc, "2", "set again")
+    W.cvars.SoftTargetInteractArc = "2.000000"
+    W.Frames(100)
+    eq(W.cvars.SoftTargetInteractArc, "2.000000", "the same number is left alone")
+    W.cvars.SoftTargetInteractArc = "0"
+    W.combat = true
+    W.Frames(100)
+    eq(W.refused, nil, "not in a fight")
+    W.combat = false
+    W.Frames(100)
+    eq(W.cvars.SoftTargetInteractArc, "2", "after it")
+    ns.SetPref("near", false)
+    own(W.cvars, "given back")
+    W.Frames(100)
+    own(W.cvars, "and left alone")
 end)
 
 test("the light: with the toolkit the settings go through its one store", function()

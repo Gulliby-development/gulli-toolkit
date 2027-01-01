@@ -230,6 +230,38 @@ test("a module that holds the same settings: a fight, the player's own change, a
     assert(W.cvars.SoftTargetInteract == "1", "an odd wish")
 end)
 
+test("a setting something else put back is set again, one the player changes in the options stays", function()
+    local Q = reset()
+    Q.Enable(Q.Get)
+    GulliToolkit.HoldCVars("gathering", LIGHT)
+    local keeper
+    for _, f in ipairs(W.frames) do if f.events.CVAR_UPDATE then keeper = f end end
+    assert(keeper, "nobody listens")
+    local function change(name, value)
+        W.cvars[name] = value
+        keeper.scripts.OnEvent(keeper, "CVAR_UPDATE", name:lower(), value)
+    end
+    change("SoftTargetInteractArc", "0")
+    assert(W.cvars.SoftTargetInteractArc == "2", "it looks only straight ahead")
+    -- without an event: seen at the next loading screen
+    W.cvars.SoftTargetInteract = "1"
+    keeper.scripts.OnEvent(keeper, "PLAYER_ENTERING_WORLD")
+    assert(W.cvars.SoftTargetInteract == "3", "after a loading screen")
+    change("SomethingElse", "5")
+    -- an addon that never gives in is let win
+    for _ = 1, 100 do change("SoftTargetInteractRange", "5") end
+    assert(W.cvars.SoftTargetInteractRange == "5", "fights for ever")
+    SettingsPanel = { IsShown = function() return true end }
+    change("SoftTargetInteract", "0")
+    SettingsPanel = nil
+    keeper.scripts.OnEvent(keeper, "PLAYER_REGEN_ENABLED")
+    assert(W.cvars.SoftTargetInteract == "0", "the player's choice is overruled")
+    Q.Disable()
+    GulliToolkit.HoldCVars("gathering", nil)
+    assert(W.cvars.SoftTargetInteract == "0" and W.cvars.SoftTargetInteractArc == "0", "given back")
+    assert(not keeper.events.CVAR_UPDATE, "still listening")
+end)
+
 test("a broken store of saved settings is treated as empty", function()
     local Q = reset()
     GulliToolkitDB.sparkleSaved = "broken"

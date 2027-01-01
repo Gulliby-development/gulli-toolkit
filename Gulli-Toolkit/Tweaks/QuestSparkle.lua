@@ -127,6 +127,66 @@ end
 local OWN = "sparkle"
 local wants, set = {}, {}
 
+-- Something else may put a setting back while we need it: the game's own settings coming from the server
+-- after a login, another addon that gives back what it had. Then the light would look only straight
+-- ahead again. So they are set again, but never one the player changes in the game's options, and not
+-- for ever against an addon that keeps setting its own.
+Q.KEEP_MAX = 20
+local yours, again, keeper, keepDue = {}, {}, nil, false
+local function same(a, b) return a == b or tonumber(a) ~= nil and tonumber(a) == tonumber(b) end
+
+function Q.Keep()
+    keepDue = false
+    if ns.Game.InCombat() then
+        ns.Skin.AfterCombat("sparkleKeep", Q.Keep)
+        return
+    end
+    local options = SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown()
+    for name, value in pairs(set) do
+        local cur = getCVar(name)
+        if cur ~= nil and not yours[name] and not same(cur, value) then
+            if options then
+                yours[name] = true
+            elseif (again[name] or 0) < Q.KEEP_MAX then
+                again[name] = (again[name] or 0) + 1
+                setCVar(name, value)
+            end
+        end
+    end
+end
+local function keepSoon(wait)
+    if not (C_Timer and C_Timer.After) then return Q.Keep() end
+    if wait then return C_Timer.After(wait, function() Q.Keep() end) end
+    if keepDue then return end
+    keepDue = true
+    C_Timer.After(0, function() Q.Keep() end)
+end
+local function keep(on)
+    if not on then
+        if keeper then keeper:UnregisterAllEvents() end
+        return
+    end
+    if not keeper then
+        keeper = CreateFrame("Frame")
+        keeper:SetScript("OnEvent", function(_, event, name, value)
+            if event == "CVAR_UPDATE" then
+                -- the names come in any case; our own change says the same value
+                for ours, want in pairs(set) do
+                    if type(name) == "string" and ns.Game.Fold(ours) == ns.Game.Fold(name) and not same(value, want) then keepSoon() end
+                end
+            elseif event == "PLAYER_ENTERING_WORLD" then
+                keepSoon(1)
+                keepSoon(6)
+            else
+                keepSoon()
+            end
+        end)
+    end
+    for _, e in ipairs({ "CVAR_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_SOFT_INTERACT_CHANGED" }) do
+        keeper:RegisterEvent(e)
+    end
+end
+
 -- All wishes as one: the tweak's own value wins, but the greater range reaches for everybody.
 local function merged()
     local out = {}
@@ -160,16 +220,17 @@ local function settle()
         if cur ~= nil and set[name] ~= value then
             if saved[name] == nil then saved[name] = cur end
             if cur ~= value then setCVar(name, value) end
-            if getCVar(name) == value then set[name] = value end
+            if same(getCVar(name), value) then set[name] = value end
         end
     end
     for name, old in pairs(saved) do
         if want[name] == nil then
-            if set[name] == nil or getCVar(name) == set[name] then setCVar(name, old) end
-            saved[name], set[name] = nil, nil
+            if set[name] == nil or same(getCVar(name), set[name]) then setCVar(name, old) end
+            saved[name], set[name], yours[name], again[name] = nil, nil, nil, nil
         end
     end
     GulliToolkitDB.sparkleSaved = next(saved) and saved or nil
+    keep(next(want) ~= nil)
 end
 
 function Q.ApplyCVars(want)
