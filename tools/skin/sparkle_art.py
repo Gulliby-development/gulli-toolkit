@@ -18,6 +18,8 @@ import struct
 import numpy as np
 
 OUT = "Gulli-Toolkit/Art/Sparkle/"
+# Gathering lights herbs and ore the same way and works without the toolkit: its own copies, as Glow<Name>.tga
+COPY, COPIED = "Gulli-Gathering/Art/Glow", ("Soft", "Halo", "Wisp", "Ring", "Comet", "Flare")
 RING = 0.74  # the ring's radius as a share of the half width (0.37 of the width)
 
 
@@ -234,4 +236,6 @@ if __name__ == "__main__":
     for name, fn in ALL.items():
         pics[name] = fn()
         write_tga(OUT + name + ".tga", pics[name])
+        if name in COPIED:
+            write_tga(COPY + name + ".tga", pics[name])
     preview(pics)

@@ -898,6 +898,12 @@ function Q.PlateScale(plate)
     return math.max(Q.SCALE_MIN, math.min(Q.SCALE_MAX, ps / us))
 end
 
+-- Whether the light stands on this nameplate now: Gathering's own light on a herb or vein then stays away.
+function GulliToolkit.SparkleOn(plate)
+    local m = st.marker
+    return plate ~= nil and st.plate == plate and m ~= nil and m:IsShown() and not m.v.leaving
+end
+
 local function buildCross()
     if st.cross then return st.cross end
     local S = ns.Skin

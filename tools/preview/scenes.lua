@@ -2943,9 +2943,10 @@ local function gaRun(W, n)
     end
 end
 -- An herb or vein before the character: the light on it and the plate with the key.
-local function gaNear(o)
+local function gaNear(o, noProf)
     local spec = gaSpec({ key = "F", cvars = { SoftTargetInteract = "1", SoftTargetNameplateInteract = "0",
         SoftTargetIconInteract = "1", SoftTargetIconGameObject = "0", SoftTargetInteractRange = "10" } })
+    if noProf then spec.herb, spec.ore, spec.db = false, false, { noProf = true } end
     return { spec = spec, crop = "GaPreviewPlate", margin = 8, before = gaMoving, open = function(ns, W)
         CreateFrame("Frame", "GaPreviewPlate", UIParent):SetSize(420, 220)
         GaPreviewPlate:SetPoint("CENTER")
@@ -2967,6 +2968,11 @@ S.gathering = {
     near = gaNear({ name = "Goldthorn", guid = "GameObject-0-1-1-1-2046-1", cursor = "GatherHerbs", near = true }),
     nearfar = gaNear({ name = "Mithril Deposit", guid = "GameObject-0-1-1-1-2040-1", cursor = "Mine", near = false }),
     nearlow = gaNear({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", cursor = "UnableGatherHerbs", near = true }),
+    -- what gives the skill often, rarely and not at all any more, and a herb for a character without Herbalism
+    nearoften = gaNear({ name = "Liferoot", guid = "x", cursor = "GatherHerbs", near = true }),
+    nearrare = gaNear({ name = "Bruiseweed", guid = "x", cursor = "GatherHerbs", near = true }),
+    nearnever = gaNear({ name = "Peacebloom", guid = "x", cursor = "GatherHerbs", near = true }),
+    nearnoprof = gaNear({ name = "Goldthorn", guid = "x", cursor = "UnableGatherHerbs", near = true }, true),
     -- the circle in a cave, on a loop
     circle = { spec = gaSpec({ indoors = true, ground = false }), crop = "GulliGatheringCircle", margin = 60, before = gaMoving, open = function(ns, W)
         ns.Enter()

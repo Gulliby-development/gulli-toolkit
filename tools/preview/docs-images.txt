@@ -34,6 +34,7 @@ farmtrack/window.png farmtrack kinds
 fishing/bar.png fishing bar
 fishing/window.png fishing default
 gathering/book.png gathering book
+gathering/light.png gathering near
 gathering/next.png gathering next
 gathering/window.png gathering default
 groupbuffs/preview.png groupbuffs bar

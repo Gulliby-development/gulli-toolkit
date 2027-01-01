@@ -464,7 +464,7 @@ local function paintPanels(route, stops, following)
     top.line:Hide()
     for _, b in ipairs(top.buttons) do
         -- a kind the character does not gather has no marks to switch
-        local there = not b.show.kind or ns.KindThere(b.show.key)
+        local there = not b.show.kind or ns.KindThere(b.show.key) or ns.Extra(b.show.key)
         b:SetShown(there)
         if there then
             if kinds and not b.show.kind then

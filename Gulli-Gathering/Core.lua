@@ -34,12 +34,13 @@ ns.DEFAULTS = {
     worldMap = true, mapLoop = true, pins = true,        -- places on the world map and at the minimap
     high = false,                        -- also nodes the skill is too low for
     grey = true,                         -- also nodes that give no skill any more
+    noProf = false,                      -- also places and nodes of a profession the character lacks: ns.Extra
     hideMin = 10,                        -- minutes a place gathered just now stays dim, 0 never
     waypoint = true,                     -- the game's own marker on the loop's next place
     farmMount = false, farmSize = 65, farmAlpha = 30, farmShape = "round", farmCombat = "close",
     -- drawn on the ground, once the ground data is installed (Ground.lua)
     groundLoop = true, groundRings = true, groundPath = true, groundPrice = true,
-    live = false,                        -- look which places have something standing now (Live.lua moves the minimap)
+    live = true,                         -- look which places have something standing now (Live.lua moves the minimap)
     near = true,                         -- light up the herb or vein in front of the player, with its key (Near.lua)
     ping = false,                        -- a blue flash and a sound when one of what is gathered comes into reach (Ping.lua)
     circle = true,                       -- directions round the feet where the ground cannot be drawn (Circle.lua)
@@ -106,8 +107,24 @@ function ns.KindName(kind)
     local s = ns.Skill(kind)
     return s and s.name or L["KIND_" .. kind:upper()]
 end
+-- The profession's own name, also for a character who has not learned it.
+function ns.ProfName(kind)
+    local s = ns.Skill(kind)
+    if s and s.name then return s.name end
+    if C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName then
+        local ok, name = pcall(C_TradeSkillUI.GetTradeSkillDisplayName, ns.KINDS[kind].line)
+        if ok and readable(name) and type(name) == "string" and name ~= "" then return name end
+    end
+    return ns.KindName(kind)
+end
 -- Does the character gather herbs or ore at all? Without either the module shows both, to look at.
 function ns.Gathers() return ns.Skill("herb") ~= nil or ns.Skill("ore") ~= nil end
+-- Is there something to show near the player: it gathers, or wants to see it without a profession.
+function ns.Looks() return ns.Gathers() or ns.db ~= nil and ns.db.noProf == true end
+-- Herbs or ore the character cannot gather but wants to see: marks, rings and the light, never a loop or a number.
+function ns.Extra(kind)
+    return ns.db ~= nil and ns.db.noProf == true and kind ~= "skin" and ns.Skill(kind) == nil and ns.db[kind] ~= false
+end
 -- Can the places of a kind count: the character has the profession, or none at all.
 function ns.KindThere(kind) return ns.Skill(kind) ~= nil or not ns.Gathers() end
 -- Do the places of a kind count: there, and picked. One kind always does: a pick that leaves nothing
@@ -128,11 +145,11 @@ function ns.ToggleKind(kind)
 end
 -- The marks of a kind on the world map have a switch of their own: off there leaves the zones and loops alone.
 local ON_MAP = { herb = "mapHerb", ore = "mapOre" }
-function ns.MapKind(kind) return ns.KindOn(kind) and ns.db[ON_MAP[kind]] ~= false end
+function ns.MapKind(kind) return (ns.KindOn(kind) or ns.Extra(kind)) and ns.db[ON_MAP[kind]] ~= false end
 function ns.ToggleMapKind(kind)
-    if not (ns.db and ns.KindThere(kind)) then return end
+    if not (ns.db and (ns.KindThere(kind) or ns.Extra(kind))) then return end
     local on = ns.MapKind(kind)
-    if not on and not ns.KindOn(kind) then ns.db[kind] = true end
+    if not on and not ns.KindOn(kind) and not ns.Extra(kind) then ns.db[kind] = true end
     ns.SetPref(ON_MAP[kind], not on)
 end
 
@@ -265,7 +282,7 @@ end
 -- Does a node show at all: its kind counts, and the skill's filters let it through.
 function ns.Shows(node)
     local n = ns.NODES[node]
-    if not (n and ns.db and ns.KindOn(n[2])) then return false end
+    if not (n and ns.db and (ns.KindOn(n[2]) or ns.Extra(n[2]))) then return false end
     local band = ns.Band(node)
     if band == "high" then return ns.db.high == true end
     if band == "never" then return ns.GreyShows() end
@@ -620,9 +637,10 @@ function ns.SetPref(key, value)
     if key == "waypoint" and ns.LoopPin then ns.LoopPin() end
     if key:sub(1, 6) == "ground" and ns.GroundApply then ns.GroundApply() end
     if key == "live" and ns.LiveApply then ns.LiveApply() end
-    if key == "near" and ns.NearApply then ns.NearApply() end
-    if (key == "ping" or key == "near") and ns.PingApply then ns.PingApply() end
-    if key == "circle" and ns.CircleApply then ns.CircleApply() end
+    if key == "noProf" and ns.GroundApply then ns.GroundApply() end
+    if (key == "near" or key == "noProf") and ns.NearApply then ns.NearApply() end
+    if (key == "ping" or key == "near" or key == "noProf") and ns.PingApply then ns.PingApply() end
+    if (key == "circle" or key == "noProf") and ns.CircleApply then ns.CircleApply() end
     if key == "swap" or key == "swapEvery" then ns.ApplySwap() end
     if key:sub(1, 4) == "farm" and ns.FarmChanged then ns.FarmChanged(key) end
     ns.Changed(true)
@@ -849,6 +867,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3)
         ns.Skin.SavedTables(ns.cdb, "loop", "trainer", "ground")
         -- on at first until 1.2.0, so an older save holds a choice nobody made: off once for everybody
         if not ns.db.skinOff then ns.db.skinOff, ns.db.tellSkin = true, false end
+        -- off at first until 1.5.2: on once for everybody, and off again for good when the player says so
+        if not ns.db.liveOn then ns.db.liveOn, ns.db.live = true, true end
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         ns.Mend()
         for _, e in ipairs(EVENTS) do self:RegisterEvent(e) end
@@ -911,6 +931,7 @@ function GulliGathering_Toggle() ns.Toggle() end
 ns.OPT_ICON = {
     worldMap = "Interface\\Icons\\INV_Misc_Map_01", mapLoop = "Interface\\Icons\\Ability_TownWatch", pins = "Interface\\Icons\\INV_Misc_Map08",
     high = "Interface\\Icons\\INV_Misc_Flower_02", grey = "Interface\\Icons\\INV_Misc_Herb_07",
+    noProf = "Interface\\Icons\\INV_Misc_Eye_01",
     hideMin = "Interface\\Icons\\INV_Misc_PocketWatch_01", waypoint = "Interface\\Icons\\INV_Misc_Spyglass_03",
     groundLoop = "Interface\\Icons\\Ability_TownWatch", groundRings = "Interface\\Icons\\INV_Misc_Flower_02",
     groundPath = "Interface\\Icons\\Ability_Rogue_Sprint", groundPrice = "Interface\\Icons\\INV_Misc_Coin_02",

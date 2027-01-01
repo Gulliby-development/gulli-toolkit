@@ -290,7 +290,7 @@ local since = 0
 local function wanted()
 	if ns.paused or not ns.db or not ns.entered then return false end
 	local loop = K.LoopOn() and ns.Following()
-	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Gathers()) then return false end
+	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Looks()) then return false end
 	local _, _, instance, hidden = GroundRoute.Position()
 	if hidden then return running == true end -- (a fight hides the place: as it was, asked again after it)
 	local state = instance and K.Ground.State(instance)
@@ -337,7 +337,7 @@ function ns.GroundEnter()
 	ns.GroundLeftover()
 	if ns.paused or not ns.db then return end
 	local loop = K.LoopOn() and ns.cdb and ns.cdb.loop
-	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Gathers()) then return end
+	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Looks()) then return end
 	local _, _, instance = GroundRoute.Position()
 	if instance and K.Ground.State(instance) == "there" then K.Ground.Preload(instance) end
 end

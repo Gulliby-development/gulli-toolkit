@@ -142,7 +142,7 @@ local function look()
 end
 
 function ns.PingWanted()
-    return ns.entered and not ns.paused and ns.db ~= nil and ns.db.ping == true and ns.Gathers()
+    return ns.entered and not ns.paused and ns.db ~= nil and ns.db.ping == true and ns.Looks()
         and (ns.PING_ALONE or ns.db.near == true) or false
 end
 

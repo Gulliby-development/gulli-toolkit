@@ -173,7 +173,7 @@ end
 
 function ns.CircleWanted()
     return ns.entered and not ns.paused and ns.db ~= nil and ns.db.circle == true
-        and (ns.Gathers() or ns.Following()) or false
+        and (ns.Looks() or ns.Following()) or false
 end
 
 -- Starts or stops it: after entering the world, a setting, a pause, a loop, a profession learned.
