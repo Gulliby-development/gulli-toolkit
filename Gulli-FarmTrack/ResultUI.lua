@@ -1,5 +1,6 @@
--- The card at the end of a run (off at first): how long it took, what it brought, and how that
--- compares with the usual run of the same kind. ns.FinishRun calls ns.OnResult.
+-- The card at the end of a run (on at first, the switch `runCard`): how long it took, what it
+-- brought, and how that compares with the usual run of the same kind. ns.FinishRun calls
+-- ns.OnResult.
 
 local _, ns = ...
 local L = ns.L
@@ -9,7 +10,7 @@ local K = ns.Kit
 local W, H = 420, 150
 local KEY = "Interface\\Icons\\INV_Misc_Key_03"
 local STAY = 60
-local POINT = { "TOP", "TOP", 0, -160 }
+local POINT = { "TOP", "TOP", 0, -230 } -- under the first notice of the shared stack
 local card, shown, at
 
 -- "faster by 8%": a share against the usual run in words and colour; low says that less is better.
@@ -129,6 +130,11 @@ end
 
 function ns.OnResult(r)
     if not (ns.db and ns.db.runCard and type(r) == "table") then return end
+    -- Its mover's grip is made with a call the game refuses in a fight, so the first card waits.
+    if not card and S.InCombat() then
+        S.AfterCombat("farmResult", function() ns.OnResult(r) end)
+        return
+    end
     shown, at = r, GetTime()
     local mine = at
     ns.RefreshResult()
