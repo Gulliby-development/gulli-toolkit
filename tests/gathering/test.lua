@@ -386,13 +386,45 @@ test("a node left out of the loop shows nowhere, and comes back", function()
     eq(count(), ground, "back")
 end)
 
-test("the blue way back to a loop does not blink at the edge of it", function()
+test("the green way back to a loop does not blink at the edge of it", function()
     local ns = follow()
     local run = ns.Loop()
     local function way(off) run.off = off; return ns.Kit.WayTo() ~= nil end
     eq(way(35), false, "near the loop: none"); eq(way(41), true, "strayed off: back to it")
     eq(way(38), true, "stays"); eq(way(41), true, "stays"); eq(way(25), true, "until near the loop")
     eq(way(19), false, "back on it"); eq(way(35), false, "none again before the far limit")
+end)
+
+test("the way back is green, ends on the loop and stands still, whatever the blue one's switches say", function()
+    local ns, route = follow()
+    local run, K = ns.Loop(), ns.Kit
+    ns.SetPref("live", false); ns.SetPref("groundPath", false)
+    -- beside the loop, 60 yards to its side
+    local function aside(at)
+        local e, n, tx, ty = ns.Routes.PointAt(route, at)
+        local len = math.sqrt(tx * tx + ty * ty)
+        W.east, W.north = e - ty / len * 60, n + tx / len * 60
+        ns.LoopStep()
+    end
+    local was, changes, ways = nil, 0, 0
+    for at = 0, 100, 2 do
+        aside(at)
+        if run.off > 45 then
+            local east, north, key, color = K.WayTo()
+            ok(east, "a way"); eq(color, K.BACK, "green")
+            local _, off = ns.Routes.Locate(route, east, north)
+            ok(off < 0.5, "to the loop itself")
+            ways = ways + 1
+            if key ~= was then was, changes = key, changes + 1 end
+        end
+    end
+    ok(ways > 10, "strayed: " .. ways); ok(changes <= 5, "the end holds: " .. changes)
+    ns.SetPref("groundLoop", false)
+    eq(K.WayTo(), nil, "the loop is not drawn: no way back")
+    ns.SetPref("groundLoop", true)
+    ok(K.WayTo(), "and again")
+    ns.StopLoop()
+    eq(select(4, K.WayTo()), nil, "no loop, nothing green")
 end)
 
 test("the place the player is led to is blue", function()
@@ -1461,6 +1493,74 @@ test("the dots of the loop lie on the ground where the game's camera shows it", 
     end
 end)
 
+test("the lines on the ground: green back to the loop, blue to what is seen to stand, none to what is only known", function()
+    local ns, route, best = onGround({ db = { groundLoop = false, groundRings = false, groundPath = false, liveOn = true } }, 40)
+    local lines, make = {}, CreateFrame
+    CreateFrame = function(...)
+        local f = make(...)
+        rawset(f, "CreateLine", function()
+            local l = { SetThickness = function() end }
+            function l:SetColorTexture(r, g, b) self.color = { r, g, b } end
+            function l:SetStartPoint(_, _, x, y) self.from = { x, y } end
+            function l:SetEndPoint(_, _, x, y) self.to = { x, y } end
+            function l:Show() self.shown = true end
+            function l:Hide() self.shown = false end
+            lines[#lines + 1] = l
+            return l
+        end)
+        return f
+    end
+    local function count(color)
+        local n, other = 0, 0
+        for _, l in ipairs(lines) do
+            if l.shown then
+                if l.color[1] == color[1] and l.color[2] == color[2] and l.color[3] == color[3] then n = n + 1 else other = other + 1 end
+            end
+        end
+        return n, other
+    end
+    local K, grows = ns.Kit, nil
+    ns.Grows = function(p) return p == grows end
+    ns.Standing = function() return { grows } end
+    ns.db.groundLoop, ns.db.groundPath, ns.db.live = true, true, true
+    ns.StartLoop(best.map, best.which, best.loop)
+    -- 60 yards beside the loop, looking back at it
+    local e, n, tx, ty = ns.Routes.PointAt(route, 40)
+    local len = math.sqrt(tx * tx + ty * ty)
+    local function off(yards, back)
+        W.east, W.north = e - ty / len * yards, n + tx / len * yards
+        W.facing = math.atan2(-(ty / len) * back, -(tx / len) * back)
+        W.camera.yaw = W.facing
+    end
+    off(60, 1)
+    play(ns, 3, function(i) if i % 4 == 0 then ns.LoopStep() end end)
+    eq(W.errors[1], nil, "no error")
+    local green, other = count(K.BACK)
+    ok(green > 5, "green pieces: " .. green); eq(other, 0, "nothing else")
+    -- something grows in front: blue, and no green with it
+    for _, p in ipairs(ns.Routes.Places(route.map)) do
+        local d = math.sqrt((p.east - W.east) ^ 2 + (p.north - W.north) ^ 2)
+        local _, side = ns.Routes.Locate(route, p.east, p.north)
+        if d > 25 and d < 95 and side < 55 and ns.Listed(p.node, p.map) then grows = p break end
+    end
+    ok(grows, "a place near by")
+    W.facing = math.atan2(-(grows.east - W.east), grows.north - W.north)
+    W.camera.yaw = W.facing
+    play(ns, 3, function(i) if i % 4 == 0 then ns.LoopStep() end end)
+    local blue
+    blue, other = count(K.AIM)
+    ok(blue > 3, "blue pieces: " .. blue); eq(other, 0, "the old green is painted over")
+    -- no loop any more: blue to it, and nothing once it is only known
+    ns.StopLoop()
+    play(ns, 3)
+    blue, other = count(K.AIM)
+    ok(blue > 3, "without a loop: " .. blue); eq(other, 0, "only blue")
+    grows = nil
+    play(ns, 3)
+    eq(count(K.AIM), 0, "only known: no line")
+    eq(W.errors[1], nil, "no error")
+end)
+
 test("the dots stay on the loop while the player walks it and the camera turns", function()
     local ns, route, best = onGround(nil, 40)
     ns.StartLoop(best.map, best.which, best.loop)
@@ -1983,8 +2083,8 @@ test("without the profession: what the character gathers comes first, and nothin
             if has then
                 found = true
                 eq(ns.NODES[K.near[1].node][2], "ore", "the vein first")
-                local _, _, key = K.WayTo()
-                eq(key, K.near[1].key, "and led to")
+                K.WayTo()
+                ok(K.IsAim(K.near[1]), "and led to")
                 break
             end
         end
@@ -2246,6 +2346,16 @@ test("the circle comes in a cave and goes outside", function()
     eq(circle(ns), false, "outside again")
 end)
 
+test("the circle comes in a cave also with the rings off and nothing seen to stand", function()
+    local ns = onGround({ db = { groundRings = false, liveOn = true, live = true } })
+    eq(ns.GroundRunning(), true, "the drawing runs")
+    ns.Kit.GroundTrack.Sure = function() return false end
+    W.indoors = true
+    play(ns, 5)
+    eq(ns.Kit.nearGrows, nil, "nothing seen"); ok(ns.Kit.nearCount > 0, "places near")
+    eq(circle(ns), true, "the circle")
+end)
+
 test("short misses of the ground one after another do not bring the circle", function()
     local ns, _, best = onGround({ ground = false })
     ns.StartLoop(best.map, best.which, best.loop)
@@ -2496,7 +2606,13 @@ test("what the scanner sees growing near the loop is led to at once, and then th
     local before = run.next
     list.up[p] = true
     ns.LoopStep()
-    eq(run.next.place, p, "led there"); eq(ns.Kit.WayTo(), p.east, "the way on the ground too")
+    eq(run.next.place, p, "led there")
+    local east, _, _, color = ns.Kit.WayTo()
+    eq(east, p.east, "the way on the ground too"); eq(color, ns.Kit.AIM, "blue")
+    run.off = 90
+    ns.db.groundPath = false
+    eq(select(4, ns.Kit.WayTo()), ns.Kit.BACK, "without the blue way the green one leads back")
+    ns.db.groundPath = true
     for _ = 1, 20 do ns.LoopStep(); eq(run.next.place, p, "stays") end
     -- another only a little nearer changes nothing
     local q = spot(ns, route, function(o, d, off) return o ~= p and off < 55 and d < far(p) and d > far(p) - 35 end)
@@ -2579,19 +2695,25 @@ test("the way on the ground leads to what grows before what is nearer", function
     ok(K.nearCount >= 2, "places near by")
     local first = K.near[1].place
     list.last = K.near[K.nearCount].place
-    eq(K.WayTo(), first.east, "nothing known: the nearest")
+    eq(K.WayTo(), nil, "only known, not seen: no way")
+    ok(K.IsAim(K.near[1]), "still the place led to")
     list.grows = list.last
     K.NearStale()
     K.ReadNear(W.now)
     local east, north = K.WayTo()
     eq(east, list.last.east, "what grows")
     eq(north, list.last.north, "what grows")
+    eq(select(4, K.WayTo()), K.AIM, "blue")
+    ns.SetPref("live", false)
+    eq(K.WayTo(), nil, "never without the scanner")
+    ns.SetPref("live", true)
     list.grows = nil
     K.NearStale()
     K.ReadNear(W.now)
     -- gathered or gone: back to the nearest, unless the last one is hardly farther
     local e = K.near[K.nearCount]
-    if e.d > K.near[1].d + 25 then eq(K.WayTo(), first.east, "the nearest again") end
+    eq(K.WayTo(), nil, "no way any more")
+    if e.d > K.near[1].d + 25 then ok(K.IsAim({ key = K.near[1].key }) and K.near[1].place == first, "the nearest again") end
 end)
 
 -- Runs frames until the minimap is away for a look.

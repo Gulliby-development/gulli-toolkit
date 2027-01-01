@@ -640,7 +640,7 @@ function ns.SetPref(key, value)
     if key == "waypoint" and ns.LoopPin then ns.LoopPin() end
     if key:sub(1, 6) == "ground" and ns.GroundApply then ns.GroundApply() end
     if key == "live" and ns.LiveApply then ns.LiveApply() end
-    if key == "noProf" and ns.GroundApply then ns.GroundApply() end
+    if (key == "noProf" or key == "live") and ns.GroundApply then ns.GroundApply() end
     if (key == "near" or key == "noProf") and ns.NearApply then ns.NearApply() end
     if (key == "ping" or key == "near") and ns.PingApply then ns.PingApply() end
     if (key == "circle" or key == "noProf") and ns.CircleApply then ns.CircleApply() end
