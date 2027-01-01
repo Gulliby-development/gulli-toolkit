@@ -43,11 +43,11 @@ function ns.LoopRoute(l)
     local route = R.Get(l.map, l.which, l.loop)
     if not (route and l.off and next(l.off)) then return route end
     local counts = {}
-    for node in pairs(route.nodes) do if ns.Shows(node) and not l.off[node] then counts[#counts + 1] = node end end
+    for node in pairs(route.nodes) do if ns.Counts(node) and not l.off[node] then counts[#counts + 1] = node end end
     table.sort(counts)
     local key = l.map .. l.which .. l.loop .. ":" .. #R.Places(l.map) .. ":" .. table.concat(counts, ",")
     if cutBy ~= key then
-        cut, cutBy = R.Trim(route, REACH, function(p) return ns.Shows(p.node) and not l.off[p.node] end), key
+        cut, cutBy = R.Trim(route, REACH, function(p) return ns.Counts(p.node) and not l.off[p.node] end), key
     end
     return cut
 end
@@ -74,7 +74,7 @@ function ns.LoopStops(route, l)
     local out, mode = {}, ns.Mode()
     for _, s in ipairs(ns.AllStops(route)) do
         local p = s.place
-        if ns.Shows(p.node) and not (l.off and l.off[p.node]) and not (l.skip and l.skip[ns.PlaceKey(p)]) then
+        if ns.Counts(p.node) and not (l.off and l.off[p.node]) and not (l.skip and l.skip[ns.PlaceKey(p)]) then
             local near, found = SPOT * SPOT, nil
             for _, o in ipairs(out) do
                 local d = (o.east - p.east) ^ 2 + (o.north - p.north) ^ 2

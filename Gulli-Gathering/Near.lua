@@ -135,7 +135,7 @@ local function cursorOf(unit)
     return nil, not isSecret(texture) and texture ~= nil or not isSecret(atlas) and atlas ~= nil
 end
 
-local function takes(kind) return ns.Skill(kind) ~= nil or ns.Extra(kind) or ns.db.noProf == true and ns.KindOn(kind) end
+local function takes(kind) return ns.Skill(kind) ~= nil or ns.db.noProf == true and (ns.Extra(kind) or ns.KindOn(kind)) end
 
 -- The nearest known place within reach yards of what the character gathers, of one kind or one node if given: its
 -- node and how far it is. Kept for a moment.

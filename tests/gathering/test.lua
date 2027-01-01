@@ -1957,6 +1957,41 @@ test("without the profession: nothing near, until the player asks to see it", fu
     end
 end)
 
+test("without the profession: what the character gathers comes first, and nothing else changes", function()
+    -- a miner; herbs were switched off on another character
+    Fake({ herb = false, ore = 150, map = 1411, east = 0, north = 0, db = { herb = false, noProf = true, ping = true }, cvars = copy(W.SOFT) })
+    local ns = Enter()
+    local herb, vein = ns.NodeByName("Peacebloom"), ns.NodeByName("Copper Vein")
+    ok(ns.Shows(herb) and ns.MapKind("herb"), "the other character's pick does not hide them")
+    eq(ns.Listed(herb, 1411), false, "no flash and no sound")
+    eq(ns.Worth(herb, "any"), 0, "counts for nothing")
+    ok(ns.Worth(vein, "any") > 0, "a vein does")
+    local both = ns.Routes.Zone(1411).both
+    if both then
+        for _, s in ipairs(ns.LoopStops(ns.Routes.Get(1411, "both", 1), { map = 1411, which = "both", loop = 1, off = {} })) do
+            for _, p in ipairs(s.places) do eq(ns.NODES[p.node][2], "ore", "no stop for herbs") end
+        end
+    end
+    -- the way: a vein in sight wins over a nearer herb
+    local K, found = ns.Kit, false
+    for _, p in ipairs(ns.Routes.Places(1411)) do
+        if ns.NODES[p.node][2] == "herb" then
+            W.east, W.north = p.east, p.north
+            K.NearStale(); K.ReadNear(W.now)
+            local has = false
+            for i = 1, K.nearCount do has = has or ns.NODES[K.near[i].node][2] == "ore" end
+            if has then
+                found = true
+                eq(ns.NODES[K.near[1].node][2], "ore", "the vein first")
+                local _, _, key = K.WayTo()
+                eq(key, K.near[1].key, "and led to")
+                break
+            end
+        end
+    end
+    ok(found, "a herb with a vein in sight")
+end)
+
 test("the rings on the ground show without a profession when asked to", function()
     local ns = onGround(nil, 40)
     ns.StopLoop()

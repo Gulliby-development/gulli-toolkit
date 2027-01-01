@@ -121,10 +121,6 @@ end
 function ns.Gathers() return ns.Skill("herb") ~= nil or ns.Skill("ore") ~= nil end
 -- Is there something to show near the player: it gathers, or wants to see it without a profession.
 function ns.Looks() return ns.Gathers() or ns.db ~= nil and ns.db.noProf == true end
--- Herbs or ore the character cannot gather but wants to see: marks, rings and the light, never a loop or a number.
-function ns.Extra(kind)
-    return ns.db ~= nil and ns.db.noProf == true and kind ~= "skin" and ns.Skill(kind) == nil and ns.db[kind] ~= false
-end
 -- Can the places of a kind count: the character has the profession, or none at all.
 function ns.KindThere(kind) return ns.Skill(kind) ~= nil or not ns.Gathers() end
 -- Do the places of a kind count: there, and picked. One kind always does: a pick that leaves nothing
@@ -135,6 +131,13 @@ function ns.KindOn(kind)
     local other = OTHER[kind]
     return ns.db[kind] ~= false or not (ns.KindThere(other) and ns.db[other] ~= false)
 end
+-- Herbs or ore the character cannot gather but wants to see: marks, rings and the light, never a loop or a number.
+-- A pick made on another character, whose switch this one does not have, says nothing here.
+function ns.Extra(kind)
+    return ns.db ~= nil and ns.db.noProf == true and kind ~= "skin" and not ns.KindThere(kind)
+end
+-- Does a node count for loops and numbers: it shows, and not only to look at.
+function ns.Counts(node) return ns.Shows(node) and ns.KindOn(ns.NODES[node][2]) end
 -- A click on a kind: on or off, and the last one that goes off brings the other.
 function ns.ToggleKind(kind)
     local other = OTHER[kind]
@@ -294,7 +297,7 @@ function ns.CanGather(node) return ns.Band(node) ~= "high" end
 -- What one place of a node counts for in a mode, 0 when nothing: also for a node that does not show,
 -- since a loop has no stops at its places. "any" counts every place the same.
 function ns.Worth(node, mode)
-    if not (ns.Shows(node) and ns.CanGather(node)) then return 0 end
+    if not (ns.Counts(node) and ns.CanGather(node)) then return 0 end
     if mode == "any" then return 1 end
     if mode == "gold" then return ns.NodeGold(node) end
     if mode == "craft" then return ns.NodeNeed(node) and 1 or 0 end
@@ -639,7 +642,7 @@ function ns.SetPref(key, value)
     if key == "live" and ns.LiveApply then ns.LiveApply() end
     if key == "noProf" and ns.GroundApply then ns.GroundApply() end
     if (key == "near" or key == "noProf") and ns.NearApply then ns.NearApply() end
-    if (key == "ping" or key == "near" or key == "noProf") and ns.PingApply then ns.PingApply() end
+    if (key == "ping" or key == "near") and ns.PingApply then ns.PingApply() end
     if (key == "circle" or key == "noProf") and ns.CircleApply then ns.CircleApply() end
     if key == "swap" or key == "swapEvery" then ns.ApplySwap() end
     if key:sub(1, 4) == "farm" and ns.FarmChanged then ns.FarmChanged(key) end

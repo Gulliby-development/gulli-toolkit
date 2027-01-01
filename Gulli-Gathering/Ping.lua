@@ -31,7 +31,7 @@ end
 
 -- Is a node one the player gathers now: with a loop followed here one of its own that is not left out, else one that shows.
 function ns.Listed(node, map)
-    if not ns.Shows(node) or not ns.CanGather(node) or ns.LeftOut(node, map) then return false end
+    if not ns.Counts(node) or not ns.CanGather(node) or ns.LeftOut(node, map) then return false end
     local run = ns.Following() and ns.Loop()
     if run and run.route.map == map then return run.route.nodes[node] ~= nil end
     return true
@@ -142,7 +142,7 @@ local function look()
 end
 
 function ns.PingWanted()
-    return ns.entered and not ns.paused and ns.db ~= nil and ns.db.ping == true and ns.Looks()
+    return ns.entered and not ns.paused and ns.db ~= nil and ns.db.ping == true and ns.Gathers()
         and (ns.PING_ALONE or ns.db.near == true) or false
 end
 
