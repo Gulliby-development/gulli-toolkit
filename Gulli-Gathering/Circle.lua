@@ -51,7 +51,7 @@ function ns.CircleMarks()
     for i = 1, ns.Kit.nearCount do
         local e = ns.Kit.near[i]
         local live = ns.Grows(e.place) and true or false
-        if e.d <= REACH then near[#near + 1] = { place = e.place, live = live, rank = e.d - (live and LIVE_FIRST or 0) } end
+        if e.d <= REACH then near[#near + 1] = { place = e.place, live = live, rank = e.d - (live and LIVE_FIRST or 0) + (e.extra and REACH + LIVE_FIRST or 0) } end
     end
     table.sort(near, function(a, b) return a.rank < b.rank end)
     for _, e in ipairs(near) do
@@ -173,7 +173,7 @@ end
 
 function ns.CircleWanted()
     return ns.entered and not ns.paused and ns.db ~= nil and ns.db.circle == true
-        and (ns.Gathers() or ns.Following()) or false
+        and (ns.Looks() or ns.Following()) or false
 end
 
 -- Starts or stops it: after entering the world, a setting, a pause, a loop, a profession learned.

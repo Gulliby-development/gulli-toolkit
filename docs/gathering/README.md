@@ -25,10 +25,12 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **On both maps.** The places and the loop are on the zone map and at the minimap. At the minimap and on the farm map a place is an empty ring, so the game's yellow dot shows inside it when something grows there. A small bar of icons in the top right corner of the zone map shows or hides herbs, ore, the loop and what is above your skill. A place you gathered a moment ago stays pale (unless another one right beside it is still open) and out of the loop for ten minutes.
 - **Gold per hour.** The number counts all that a round brings: the herb or ore, the side herbs such as Swiftthistle, gems, stones and the scarce materials, each by its chance and its auction price. Your rank in the Legacy talent **Bountiful Harvest** counts too. The tooltip of a zone shows what the sum is made of, and the tooltip of a herb or vein shows its loot.
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, and the one you are led to has its price above. A blue way leads to the nearest one. Each part has its own switch.
-- **Light on the target.** The herb or vein in front of you gets a glow and sparks, and beside it stands the key that gathers it. Too far away, the plate says how far. Not enough skill, it says what you need.
+- **Light on the target.** Run up to an herb or a vein and it glows in the colour of your skill: orange, yellow, green, grey, or red when your skill is too low. Beside it stand the key that gathers it, its name and the skill it asks for. A small mark says the same as the colour: two arrows, one arrow, a dash, a padlock. Too far away, it also says how far. It is on from the start and works without Gulli Toolkit.
+
+  ![A herb with the light and its label](light.png)
 - **Sound for what you gather.** Off at first, in **Settings**. A blue flash and a sound when a herb or vein you gather now comes into reach. Each one rings once, and what you left out of the loop stays quiet.
 - **Directions in caves.** Where nothing can be drawn on the ground, a thin circle round your feet points to the nearest places, each with its distance.
-- **What grows now.** The addon can ask the minimap which of the known places have something standing at this moment. Those get a white glow on both maps, and the way on the ground and the circle lead there first. On a loop you are led to such a place beside it at once, and then back to the loop. Places it saw empty lose their ring on the ground for a while, and the loop skips stops where all is empty. It cannot look while you hold a mouse button, so run with the keys or autorun. This is off at first, because your minimap may flicker. Turn it on in **Settings**, **Finding**.
+- **What grows now.** The addon can ask the minimap which of the known places have something standing at this moment. Those get a white glow on both maps, and the way on the ground and the circle lead there first. On a loop you are led to such a place beside it at once, and then back to the loop. Places it saw empty lose their ring on the ground for a while, and the loop skips stops where all is empty. It cannot look while you hold a mouse button, so run with the keys or autorun. It is on from the start. Your minimap may flicker for a moment while it looks. If that disturbs you, turn it off in **Settings**, **Finding**.
 - **Farm map.** A key you set in Settings makes the minimap big and see-through, in the middle of the screen, so you see the road and the dots at once. It can open by itself when you mount. In a fight it hides or fades. A small cross closes it.
 - **Find Herbs and Find Minerals in turn.** The game can only search for one of them at a time. If you have both professions, the addon can change between them while you ride. This is off at first, because each change takes a global cooldown.
 - **Short reminders.** The search went off after a death. A trainer can teach you the next rank. And, when you switch it on, a looted body near you can be skinned. Each one has its own switch.
@@ -67,6 +69,13 @@ The map shows places where a herb or an ore can grow. Not all of them have somet
 <summary><b>"What grows now" does nothing, or my minimap flickers.</b></summary>
 
 The line **Right now** in **Settings** says what it waits for. It needs Find Herbs or Find Minerals on, a mouse that rests with no button held, and no fight. It waits in a town, in flight, in gamepad mode, with a rotating minimap and while the farm map is open. To look at a place, the addon moves the minimap away for a split second and shows a picture of it meanwhile, so you may see a short flicker. If that disturbs you, turn it off: everything else works without it. A game update can close this way at any time. The line then says so.
+</details>
+
+<details>
+<summary><b>Can I try it without Herbalism or Mining?</b></summary>
+
+Yes. Turn on **Settings**, **Without the profession**. Herbs and ore then show on the maps, on the ground and with the light in front of you, also for a character who has not learned to gather them. You do not need Find Herbs or Find Minerals for this. The light is red, since you cannot gather them yet. The switch is off from the start.
+
 </details>
 
 <details>

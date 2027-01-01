@@ -3,7 +3,7 @@
 so it never shows by colour alone (Always: two chevrons, Often: one, Rare: a dash), and Arrow, the way to
 the next stop; Loop, Lock and Off are the marks of the bar on the world map. GroundDot, GroundRing and GroundBeam are
 drawn on the ground (GroundDots.lua): a dot with a dark rim, a ring that glows a little, a column of light that fades
-upward. Halo is the light round a mark of something that stands there now, Star a glint over it, Circle the circle of
+upward. Halo is the light round a mark of something that stands there now, Circle the circle of
 directions round the player's feet, Empty nothing at all (a mask that hides the minimap, LiveMap.lua). White on clear,
 tinted by the addon. Standard library only. Run from the repository root:
 
@@ -116,14 +116,6 @@ def halo(x, y):
     return 255, smooth(0.25, 0.31, r) * max(0.0, 1 - max(0.0, r - 0.31) / 0.18) ** 1.6
 
 
-def star(x, y):
-    """A glint with four points."""
-    a, b = abs(x - 0.5) * 2, abs(y - 0.5) * 2
-    points = max(0.0, 1 - (a ** 0.55 + b ** 0.55))
-    core = max(0.0, 1 - ((a * a + b * b) ** 0.5) / 0.3) ** 2
-    return 255, min(1.0, 1.9 * points + 0.7 * core)
-
-
 def circle(x, y):
     """A circle on the ground seen from behind: flat, its line as thin all the way round, a dark rim."""
     wide, high = 256, 80
@@ -138,7 +130,6 @@ def circle(x, y):
 
 GROUND = {
     "Halo": (64, 64, halo),
-    "Star": (64, 64, star),
     "Circle": (256, 80, circle),
     "Empty": (8, 8, lambda x, y: (0, 0.0)),
     "GroundDot": (64, 64, ground_dot),

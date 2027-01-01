@@ -141,7 +141,7 @@ function ns.LoopGold(map, loop, off)
             own = own + places * ((ns.YIELDS[key] or { 1 })[1])
         end
     end
-    local function takes(node) return not (off and off[node]) and ns.Shows(node) and ns.CanGather(node) end
+    local function takes(node) return not (off and off[node]) and ns.Counts(node) and ns.CanGather(node) end
     -- what is up on one lap, and how long the lap takes with the stops at the player's part of it
     local up, lap = {}, loop[2] / ns.Speed()
     local standing = own > 0 and STANDING * loop[3] * (1 - lotus / raw) / own or 0

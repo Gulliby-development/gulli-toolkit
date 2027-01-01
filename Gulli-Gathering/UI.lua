@@ -883,7 +883,7 @@ local function buildSettings(p, h)
     p.data = data
     local card, ch = S.CompactCard(sheet.inner, W - 10, {
         { L.SET_MAP, {
-            row("worldMap"), row("mapLoop"), row("pins"), row("waypoint"), row("high"), row("grey"),
+            row("worldMap"), row("mapLoop"), row("pins"), row("waypoint"), row("high"), row("grey"), row("noProf"),
             values("hideMin", { 0, 5, 10, 15, 20, 30, 60 },
                 function(v) return v == 0 and L.NEVER or L.MINUTES:format(v) end),
         } },
