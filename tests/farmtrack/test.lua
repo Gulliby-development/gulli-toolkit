@@ -1718,8 +1718,9 @@ test("runs alone and in a group are kept apart, and a run is set beside the usua
     W.Fire("PLAYER_ENTERING_WORLD", true, false)
     local told = {}
     ns.OnResult = function(r) told[#told + 1] = r end
+    ns.SetPref("runCard", false)
     Run(ns, 600, 1000)
-    eq(#told, 0, "no card unless it is switched on")
+    eq(#told, 0, "no card while it is switched off")
     ns.SetPref("runCard", true)
     Run(ns, 660, 1200); Run(ns, 630, 1100)
     eq(#told, 2); eq(told[2].usual, nil, "two runs before it say nothing yet"); eq(told[2].runs, 3)
@@ -2050,10 +2051,46 @@ test("the map fits the way: never farther than whole, never past its edges", fun
     near(y, 100, "a low map stands in the middle")
 end)
 
-test("the run's card: off at first, its words, a broken place, a sample while frames are unlocked", function()
+test("a ghost in a city keeps the run, and a run ends by its timer with no event", function()
+    local st = { run = { t = 100 } }
+    Fake({ now = 0, items = FARM })
+    GulliInstanceLimit = { api = 1, Status = function() return {} end, Run = function() return st.run end }
+    local ns = Load()
+    local told = {}
+    ns.OnResult = function(r) told[#told + 1] = r end
+    local ZF = { name = "Zul'Farrak", id = 209 }
+    W.now = 100; W.Enter(ZF)
+    W.now = 200; W.Loot(JUNK, 1)
+    local entry = st.run
+    W.dead, W.resting, st.run = true, true, nil
+    W.now = 300; W.Enter(nil, "Stormwind City"); W.Fire("PLAYER_UPDATE_RESTING")
+    assert(ns.s.run, "the ghost's run goes on"); eq(#told, 0)
+    W.dead, W.resting, st.run = false, false, entry
+    W.now = 360; W.Enter(ZF); W.RunTimers()
+    assert(ns.s.run and not ns.s.run.leftAt, "the same run"); eq(#told, 0)
+    st.run = nil
+    W.now = 500; W.Enter(nil, "Tanaris"); eq(#told, 0)
+    W.now = 500 + ns.RUN_BACK + 1; W.RunTimers()
+    eq(#told, 1, "the timer ends it"); eq(ns.s.run, nil)
+    GulliInstanceLimit = nil
+end)
+
+test("the run's card: the first one is not built in a fight", function()
+    Fake({ now = 1000 }); local ns = Load()
+    local r = { name = "Zul'Farrak", runs = 1, sec = 480, copper = 5000, hour = 37500 }
+    W.combat = true
+    local before = #W.frames
+    ns.OnResult(r)
+    for i = before + 1, #W.frames do assert(not rawget(W.frames[i], "mover"), "nothing built in a fight") end
+    W.combat = false; W.Fire("PLAYER_REGEN_ENABLED")
+    assert(ns.ResultFrame():IsShown(), "it shows after the fight")
+end)
+
+test("the run's card: on at first, its words, a broken place, a sample while frames are unlocked", function()
     Fake({ now = 1000, db = { resultPoint = { 5, "x" } } })
     local ns = Load()
-    eq(ns.db.runCard, false, "off at first")
+    eq(ns.db.runCard, true, "on at first")
+    ns.SetPref("runCard", false)
     local r = { name = "Zul'Farrak", group = false, runs = 4, sec = 480, copper = 5000, hour = 37500, record = true,
                 usual = { sec = 600, copper = 4000 }, dSec = -0.2, dCopper = 0.25, dHour = 0.56 }
     local before = #W.frames
@@ -2073,6 +2110,21 @@ test("the run's card: off at first, its words, a broken place, a sample while fr
     assert(not f:IsShown(), "it goes by itself")
     ns.OnResult(r); assert(f:IsShown())
     ns.SetPref("runCard", false); assert(not f:IsShown(), "the switch takes it away")
+end)
+
+test("the run's card: older saves turn it on once, the player's own switch stays", function()
+    local db = { hudHidden = true, runCard = false } -- the default until 1.22.0
+    Fake({ db = db }); local ns = Load()
+    eq(ns.db.runCard, true, "on once after the update")
+    ns.SetPref("runCard", false)
+    Fake({ db = db }); ns = Load()
+    eq(ns.db.runCard, false, "switched off stays off after a reload")
+    ns.Reset()
+    eq(ns.db.runCard, true, "a reset gives the default back")
+    ns.SetPref("runCard", false)
+    Fake({ db = db }); ns = Load()
+    eq(ns.db.runCard, false, "and the old step does not run again after it")
+    Dark()
 end)
 
 test("what is kept can be cleared from the settings, with Undo", function()

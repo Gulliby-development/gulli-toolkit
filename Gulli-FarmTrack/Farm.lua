@@ -473,12 +473,29 @@ function ns.FinishRun(t, quiet)
     return true
 end
 
--- A run the player left ends once they rest in a city, or stayed out longer than RUN_BACK.
+-- A run the player left ends once they rest in a city, or stayed out longer than RUN_BACK. A ghost
+-- in a city (the Stockade's graveyard) is on the way back in, not resting.
 function ns.RunOutside(t)
     local s = ns.s
     local r = s and s.run
     if type(r) ~= "table" or not r.leftAt then return end
-    if isPlayerInCityOrResting(false) or t - r.leftAt > ns.RUN_BACK then ns.FinishRun(t) end
+    local rests = not isPlayerDeadOrGhost() and isPlayerInCityOrResting(false)
+    if rests or t - r.leftAt > ns.RUN_BACK then ns.FinishRun(t) end
+end
+
+-- No event comes when RUN_BACK is over, so one timer per leaving looks then.
+local waitsFor
+local function endLater(r, t)
+    if waitsFor == r.leftAt or not (C_Timer and C_Timer.After) then return end
+    local left = r.leftAt
+    waitsFor = left
+    C_Timer.After(math.max(1, left + ns.RUN_BACK + 1 - t), function()
+        if waitsFor == left then waitsFor = nil end
+        local now = ns.s and ns.s.run
+        if type(now) ~= "table" or now.leftAt ~= left then return end
+        ns.RunOutside(time())
+        if ns.Refresh then ns.Refresh() end
+    end)
 end
 
 -- Where the player is now against the run that goes on. Coming back into the same entry of
@@ -521,6 +538,7 @@ function ns.CheckRun(t, zk, name, inst)
         else
             ns.RunOutside(t)
         end
+        if s.run == r then endLater(r, t) end
     end
 end
 
