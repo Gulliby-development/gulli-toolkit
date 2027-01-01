@@ -678,20 +678,24 @@ local function smoothPlace(px, py, now)
 end
 
 -- A way to one place, K.WayTo's, farther than WAY.near yards and within K.PATH_RANGE (K.GroundPath searches it): a
--- line in WAY.color from the player's spot on it to the place, from points at whole multiples of WAY.step yards
+-- line in the target's colour from the player's spot on it to the place, from points at whole multiples of WAY.step yards
 -- counted from the way's start, so it lies still on the ground while the player walks along (the part behind the
 -- player is left out); it breaks where the ground is not known exactly. A way is looked for anew when the player
 -- strays WAY.leave yards from it, and the old one stays until the new one is found, up to WAY.lost yards off.
 -- line: yards wide, pixels at least and at most
 local WAY = { near = 15, leave = 12, lost = 40, step = 2, maxLines = 400, samples = {}, keep = {},
-	color = K.AIM, lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {} }
+	lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {}, colors = {} }
 linesUsed = 0
 function WAY.lineAt(i)
 	local l = WAY.lines[i]
 	if not l then
 		l = layer:CreateLine(nil, "BACKGROUND", nil, 1)
-		l:SetColorTexture(WAY.color[1], WAY.color[2], WAY.color[3], 0.85)
 		WAY.lines[i] = l
+	end
+	local color = WAY.color
+	if WAY.colors[i] ~= color then
+		l:SetColorTexture(color[1], color[2], color[3], 0.85)
+		WAY.colors[i] = color
 	end
 	return l
 end
@@ -766,7 +770,8 @@ drawPath = function(instance, px, py, pz)
 	local Path, G = K.GroundPath, K.Ground
 	local keep = WAY.keep
 	wipe(keep)
-	local east, north, key = K.WayTo()
+	local east, north, key, color = K.WayTo()
+	WAY.color = color
 	local tx, ty = east and -east, north
 	local d = tx and sqrt((tx - px) ^ 2 + (ty - py) ^ 2)
 	if d and d >= WAY.near and d <= K.PATH_RANGE then
@@ -1005,9 +1010,8 @@ local function draw()
 		t:Show()
 	end
 	if p.route then Dots.Ground(instance, px, py, show) end
-	if rings and not K.PathOn() then K.WayTo() end -- the way chooses the place, also where it is not drawn
 	if rings then drawRings(instance, px, py, pz, yaw, pitch) end
-	if K.PathOn() then drawPath(instance, px, py, pz) end
+	drawPath(instance, px, py, pz) -- (K.WayTo chooses the place led to, also where no way is drawn)
 	if n == 0 and ringsUsed == 0 then Dots.why = NONE_AHEAD end
 	return n
 end

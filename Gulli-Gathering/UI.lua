@@ -889,7 +889,7 @@ local function buildSettings(p, h)
         } },
         { L.SET_GROUND, {
             row("groundLoop", { when = ground }), row("groundRings", { when = ground }),
-            row("groundPath", { when = ground }),
+            row("groundPath", { when = function() return ground() and ns.db.live end }),
             row("groundPrice", { when = function() return ground() and ns.db.groundRings end }),
             { L.OPT_GROUNDDATA, L.TIP_GROUNDDATA, control = data, icon = ns.OPT_ICON.groundData, wide = true },
             row("circle"),
