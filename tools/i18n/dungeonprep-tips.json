@@ -791,6 +791,15 @@
   "ru": "Сначала убейте шесть духов троллей на балконах вокруг Jammal'an. Они пугают, поэтому подводите их к группе.",
   "zh": "先杀掉 Jammal'an 周围阳台上的六个巨魔灵魂。它们会恐惧，所以把它们拉回队伍。"
  },
+ "Five bosses of the raid each drop a shard: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner and Amethrax. Join the five shards into the Corrupted Gemstone, which starts the quest. You need Honored with The Watchers.": {
+  "de": "Fünf Bosse des Schlachtzugs lassen je einen Splitter fallen: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner und Amethrax. Fügt die fünf Splitter zum Corrupted Gemstone zusammen, der die Quest startet. Ihr braucht Wohlwollend bei The Watchers.",
+  "es": "Cinco jefes de la banda sueltan un fragmento cada uno: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner y Amethrax. Une los cinco fragmentos en la Corrupted Gemstone, que inicia la misión. Necesitas Honorable con The Watchers.",
+  "fr": "Cinq boss du raid donnent chacun un éclat : Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner et Amethrax. Assemblez les cinq éclats en Corrupted Gemstone, qui lance la quête. Il faut être Honoré auprès de The Watchers.",
+  "pl": "Z pięciu bossów rajdu wypada po jednym odłamku: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner i Amethrax. Połącz pięć odłamków w Corrupted Gemstone, od którego zaczyna się zadanie. Potrzebujesz reputacji Szanowany u The Watchers.",
+  "pt": "Cinco chefes da raide deixam um fragmento cada: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner e Amethrax. Junte os cinco fragmentos na Corrupted Gemstone, que inicia a missão. Você precisa de Honrado com The Watchers.",
+  "ru": "Пять боссов рейда роняют по одному осколку: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner и Amethrax. Соедините пять осколков в Corrupted Gemstone, с него начинается задание. Нужно уважение у The Watchers.",
+  "zh": "团队副本的五个首领各掉落一块碎片：Elder Tangleclaw、Well of Sorrow、Chillhowl、Khalith the Dreadspinner 和 Amethrax。把五块碎片合成 Corrupted Gemstone，由它开始任务。需要 The Watchers 声望达到尊敬。"
+ },
  "For shamans: Prate Cloudseer in Thousand Needles offers it after Call of Air.": {
   "de": "Für Schamanen: Prate Cloudseer in Thousand Needles bietet sie nach Call of Air an.",
   "es": "Para chamanes: Prate Cloudseer en Thousand Needles la ofrece después de Call of Air.",
@@ -3301,6 +3310,15 @@
   "pt": "A fonte de energia cai de Archaedas no fim.",
   "ru": "Источник энергии падает с Archaedas в конце.",
   "zh": "能量源在最后由 Archaedas 掉落。"
+ },
+ "The quartermaster of The Watchers in Winterspring sells the Intricate Filigree at Honored for 200 gold.": {
+  "de": "Der Rüstmeister von The Watchers in Winterspring verkauft die Intricate Filigree ab Wohlwollend für 200 Gold.",
+  "es": "El intendente de The Watchers en Winterspring vende la Intricate Filigree con Honorable por 200 de oro.",
+  "fr": "L'intendant de The Watchers à Winterspring vend la Intricate Filigree à partir d'Honoré pour 200 pièces d'or.",
+  "pl": "Kwatermistrz The Watchers w Winterspring sprzedaje Intricate Filigree od reputacji Szanowany za 200 sztuk złota.",
+  "pt": "O intendente de The Watchers em Winterspring vende a Intricate Filigree com Honrado por 200 de ouro.",
+  "ru": "Интендант The Watchers в Winterspring продаёт Intricate Filigree за 200 золотых, нужно уважение.",
+  "zh": "Winterspring 的 The Watchers 军需官在声望尊敬时出售 Intricate Filigree，售价 200 金币。"
  },
  "The quest shows only on the minimap; you need the Document Box in your bags.": {
   "de": "Die Quest zeigt sich nur auf der Minikarte; du brauchst die Document Box in den Taschen.",

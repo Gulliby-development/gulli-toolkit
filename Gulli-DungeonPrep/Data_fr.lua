@@ -666,6 +666,8 @@ text[96078]="Apportez les estampages des tablettes à Master Gadrin à Sen'jin V
 text[96087]="Procurez-vous Headmaster's Records auprès de Darkmaster Gandling, Grain Shipment Orders auprès de Baron Rivendare et Dathrohan's Correspondence auprès de Grand Crusader Saidan Dathrohan, puis apportez-les à Pix Xizzix à Booty Bay."
 text[96088]="Obtenez Ysera's Tear auprès de Shade of Eranikus dans le Sunken Temple, une Mark of Xavius de Varrox Bleakhoof à Blackmaw Hold et Freya's Sigil de Nanaya sur Shaper's Terrace, puis apportez-les à Pix Xizzix à Booty Bay."
 text[96264]="Vainquez Charlga Razorflank à Razorfen Kraul et découvrez les plans des huran."
+text[96265]="Apportez la Corrupted Gemstone à Thera Duskwhisper à Winterspring."
+text[96266]="Apportez 2 Arcanite Bars, une Greater Eternal Essence et une Intricate Filigree à Thera Duskwhisper à Winterspring."
 text[96332]="Entrez dans Alcaz Prison, tuez 15 Strashasz Soldiers et 8 Strashaz Enchantresses, et apportez la tête de Tidemistress Ca'zass à Sergeant Ulka."
 text[96334]="Entrez dans Alcaz Prison et récupérez 8 Blood Red Bandanas sur les gardes humains."
 text[96335]="Récupérez l'Alcaz Shackle Key sur The Questioner dans Alcaz Prison."
@@ -1122,6 +1124,8 @@ tips[95810]={h="Rendez-la à l'autre site de fouilles, Whelgar's Excavation Site
 tips[95925]={d="Utilisez le kit sur : le Pillar of Assimilation (zone du dernier boss, à l'est), l'Achromatic Crystal dans la fosse de goudron à l'est de l'entrée, les Western Gates derrière le titanosaure, le Regrowth Vestibule (temple nord de Vitrix) et le Stone Watcher à l'est des Western Gates."}
 tips[95926]={t="Anya Rince (niveau 52), tout près, peut attaquer."}
 tips[96088]={d="Sautez en bas vers les dragons, tuez-les tous sauf un groupe, puis les deux grands drakes avant le Shade. Combattez le dernier groupe sur lui : il se réveille après environ 30 secondes."}
+tips[96265]={t="Cinq boss du raid donnent chacun un éclat : Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner et Amethrax. Assemblez les cinq éclats en Corrupted Gemstone, qui lance la quête. Il faut être Honoré auprès de The Watchers."}
+tips[96266]={d="L'intendant de The Watchers à Winterspring vend la Intricate Filigree à partir d'Honoré pour 200 pièces d'or."}
 tips[96334]={d="Faibles chances ; des joueurs ont dû faire plusieurs passages."}
 tips[96335]={t="Ne tuez pas The Questioner avant, sinon la quête n'apparaît jamais.",d="Faibles chances.",h="Une fois libéré par le groupe, Mason Connery attend à l'entrée d'Alcaz Prison : rendez-lui la quête là-bas."}
 tips[96337]={h="Moonbrook est rempli de Defias. Si la Box ne propose rien, demandez à Nazgrel."}

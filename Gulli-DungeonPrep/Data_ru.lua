@@ -666,6 +666,8 @@ text[96078]="Отнесите оттиски табличек Master Gadrin в S
 text[96087]="Добудьте Headmaster's Records у Darkmaster Gandling, Grain Shipment Orders у Baron Rivendare и Dathrohan's Correspondence у Grand Crusader Saidan Dathrohan и принесите их Pix Xizzix в Booty Bay."
 text[96088]="Добудьте Ysera's Tear у Shade of Eranikus в Sunken Temple, Mark of Xavius у Varrox Bleakhoof в Blackmaw Hold и Freya's Sigil у Nanaya на Shaper's Terrace и отнесите их Pix Xizzix в Booty Bay."
 text[96264]="Победите Charlga Razorflank в Razorfen Kraul и узнайте о планах свинобразов."
+text[96265]="Отнесите Corrupted Gemstone Thera Duskwhisper в Winterspring."
+text[96266]="Принесите 2 Arcanite Bars, 1 Greater Eternal Essence и 1 Intricate Filigree Thera Duskwhisper в Winterspring."
 text[96332]="Войдите в Alcaz Prison, убейте 15 Strashasz Soldiers и 8 Strashaz Enchantresses и принесите голову Tidemistress Ca'zass Sergeant Ulka."
 text[96334]="Войдите в Alcaz Prison и соберите 8 Blood Red Bandanas с охранников-людей."
 text[96335]="Заберите Alcaz Shackle Key у The Questioner в Alcaz Prison."
@@ -1122,6 +1124,8 @@ tips[95810]={h="Сдавайте на другом раскопе, Whelgar's Exc
 tips[95925]={d="Используйте набор у: Pillar of Assimilation (зона последнего босса, восток), Achromatic Crystal в смоляной яме к востоку от входа, Western Gates за титанозавром, Regrowth Vestibule (северный храм Vitrix) и Stone Watcher к востоку от Western Gates."}
 tips[95926]={t="Anya Rince (уровень 52) рядом может напасть."}
 tips[96088]={d="Спрыгните к драконам, убейте всех, кроме одной группы, и двух больших драконов перед Shade. Последнюю группу бейте прямо на нём: он проснётся примерно через 30 секунд."}
+tips[96265]={t="Пять боссов рейда роняют по одному осколку: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner и Amethrax. Соедините пять осколков в Corrupted Gemstone, с него начинается задание. Нужно уважение у The Watchers."}
+tips[96266]={d="Интендант The Watchers в Winterspring продаёт Intricate Filigree за 200 золотых, нужно уважение."}
 tips[96334]={d="Шанс выпадения низкий; игрокам понадобилось несколько заходов."}
 tips[96335]={t="Не убивайте The Questioner до этого, иначе задание не появится.",d="Шанс выпадения низкий.",h="Когда группа его освободит, Mason Connery ждёт у входа в Alcaz Prison: сдайте задание ему там."}
 tips[96337]={h="Moonbrook полон Defias. Если Box ничего не предлагает, спросите Nazgrel."}

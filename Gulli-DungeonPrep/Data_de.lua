@@ -666,6 +666,8 @@ text[96078]="Bringt die Tafelabdrücke zu Master Gadrin in Sen'jin Village in Du
 text[96087]="Besorgt Headmaster's Records von Darkmaster Gandling, Grain Shipment Orders von Baron Rivendare und Dathrohan's Correspondence von Grand Crusader Saidan Dathrohan und bringt sie zu Pix Xizzix in Booty Bay."
 text[96088]="Beschafft Ysera's Tear vom Shade of Eranikus im Sunken Temple, ein Mark of Xavius von Varrox Bleakhoof in Blackmaw Hold und Freya's Sigil von Nanaya auf der Shaper's Terrace und bringt sie zu Pix Xizzix in Booty Bay."
 text[96264]="Besiegt Charlga Razorflank in Razorfen Kraul und findet die Pläne der Stacheleber heraus."
+text[96265]="Bringt den Corrupted Gemstone zu Thera Duskwhisper in Winterspring."
+text[96266]="Bringt 2 Arcanite Bars, eine Greater Eternal Essence und eine Intricate Filigree zu Thera Duskwhisper in Winterspring."
 text[96332]="Betretet Alcaz Prison, tötet 15 Strashasz Soldiers und 8 Strashaz Enchantresses und bringt den Kopf von Tidemistress Ca'zass zu Sergeant Ulka."
 text[96334]="Betretet Alcaz Prison und sammelt 8 Blood Red Bandanas von den menschlichen Wachen dort."
 text[96335]="Holt den Alcaz Shackle Key von The Questioner in Alcaz Prison."
@@ -1122,6 +1124,8 @@ tips[95810]={h="Gib sie an der anderen Grabungsstätte ab, Whelgar's Excavation 
 tips[95925]={d="Benutz das Set an: Pillar of Assimilation (Bereich des letzten Bosses, Osten), Achromatic Crystal in der Teergrube östlich des Eingangs, Western Gates hinter dem Titanosaurus, Regrowth Vestibule (nördlicher Tempel von Vitrix) und Stone Watcher östlich der Western Gates."}
 tips[95926]={t="Anya Rince (Stufe 52) in der Nähe kann angreifen."}
 tips[96088]={d="Spring zu den Drachen hinunter, töte alle bis auf eine Gruppe und dann die zwei großen Drachen vor dem Shade. Bekämpfe die letzte Gruppe direkt auf ihm: Er erwacht nach etwa 30 Sekunden."}
+tips[96265]={t="Fünf Bosse des Schlachtzugs lassen je einen Splitter fallen: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner und Amethrax. Fügt die fünf Splitter zum Corrupted Gemstone zusammen, der die Quest startet. Ihr braucht Wohlwollend bei The Watchers."}
+tips[96266]={d="Der Rüstmeister von The Watchers in Winterspring verkauft die Intricate Filigree ab Wohlwollend für 200 Gold."}
 tips[96334]={d="Geringe Dropchance; Spieler brauchten mehrere Läufe."}
 tips[96335]={t="Töte The Questioner nicht vorher, sonst erscheint die Quest nie.",d="Geringe Dropchance.",h="Sobald die Gruppe ihn befreit hat, wartet Mason Connery am Eingang von Alcaz Prison: gebt die Quest dort bei ihm ab."}
 tips[96337]={h="Moonbrook ist voller Defias. Bietet die Box nichts an, frag Nazgrel."}

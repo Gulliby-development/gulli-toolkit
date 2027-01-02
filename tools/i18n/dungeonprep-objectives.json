@@ -254,6 +254,15 @@
   ],
   "pl": "Przynieś 15 Skeletal Fragments do Apothecary Dithers w Bulwark w Western Plaguelands."
  },
+ "Bring 2 Arcanite Bars, a Greater Eternal Essence, and an Intricate Filigree for Thera Duskwhisper in Winterspring.": {
+  "de": "Bringt 2 Arcanite Bars, eine Greater Eternal Essence und eine Intricate Filigree zu Thera Duskwhisper in Winterspring.",
+  "es": "Lleva 2 Arcanite Bars, una Greater Eternal Essence y una Intricate Filigree a Thera Duskwhisper en Winterspring.",
+  "fr": "Apportez 2 Arcanite Bars, une Greater Eternal Essence et une Intricate Filigree à Thera Duskwhisper à Winterspring.",
+  "pl": "Przynieś 2 Arcanite Bar, 1 Greater Eternal Essence i 1 Intricate Filigree do Thera Duskwhisper w Winterspring.",
+  "pt": "Leve 2 Arcanite Bars, uma Greater Eternal Essence e uma Intricate Filigree para Thera Duskwhisper em Winterspring.",
+  "ru": "Принесите 2 Arcanite Bars, 1 Greater Eternal Essence и 1 Intricate Filigree Thera Duskwhisper в Winterspring.",
+  "zh": "把 2 块 Arcanite Bars、1 个 Greater Eternal Essence 和 1 个 Intricate Filigree 交给 Winterspring 的 Thera Duskwhisper。"
+ },
  "Bring 20 Sapphires of Aku'Mai to Je'neu Sancrea in Ashenvale.": {
   "_need": [
    "pl"
@@ -4018,6 +4027,15 @@
    "pl"
   ],
   "pl": "Zanieś Bloodpetal do Gregana Brewspewera w Feralas."
+ },
+ "Take the Corrupted Gemstone to Thera Duskwhisper in Winterspring.": {
+  "de": "Bringt den Corrupted Gemstone zu Thera Duskwhisper in Winterspring.",
+  "es": "Lleva la Corrupted Gemstone a Thera Duskwhisper en Winterspring.",
+  "fr": "Apportez la Corrupted Gemstone à Thera Duskwhisper à Winterspring.",
+  "pl": "Zanieś Corrupted Gemstone do Thera Duskwhisper w Winterspring.",
+  "pt": "Leve a Corrupted Gemstone para Thera Duskwhisper em Winterspring.",
+  "ru": "Отнесите Corrupted Gemstone Thera Duskwhisper в Winterspring.",
+  "zh": "把 Corrupted Gemstone 交给 Winterspring 的 Thera Duskwhisper。"
  },
  "Take the Elemental Shard Sample to Lotwil Veriatus. You recall Theodora saying that Lotwil was stationed in a camp to the east.": {
   "_need": [

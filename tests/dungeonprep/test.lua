@@ -1841,6 +1841,27 @@ test("a raid shows its own quests too with Chains only on: its pages have no swi
     end
 end)
 
+test("Secret of the Barrow Deeps: one chain from the raid, with its reward and its tips", function()
+    local function chain(done)
+        Fake({ level = 60, raceID = 2, faction = "Horde", className = "WARRIOR", done = done })
+        local ns = Load()
+        local q = ns.Quests("BARROW", 60)
+        for _, e in ipairs(q.take) do
+            for _, step in ipairs(e.members or {}) do
+                if step == 97252 then return ns, e.id end
+            end
+        end
+        return ns
+    end
+    local ns, id = chain({})
+    eq(id, 96265, "the gemstone starts it")
+    local d = ns.Data
+    eq(d.reward[97252][1], 277136, "Brooch of the Wardens")
+    assert(d.tips[96265].t and d.tips[96266].d, "where the shards and the filigree come from")
+    ns, id = chain({ [96265] = true })
+    eq(id, 96266, "then Thera Duskwhisper's list")
+end)
+
 test("the tier 1 token quests are for both factions, A Kingly Tribute in Dire Maul North", function()
     local QUESTS = { UBRS = { 98969, 98970, 98974 }, DMW = { 99008, 99010, 99015 }, DMN = { 99027, 99030, 99033 },
         SCHOLO = { 99036, 99039, 99042 }, SHAPERS = { 99019, 99020, 99025 } }
@@ -2546,6 +2567,8 @@ test("inside the dungeon: the data's flags, the stages of a quest's way, the tra
     eq(ns.Inside("MARA", 7068).work, false, "the shadowshard elementals stand before the portal")
     eq(ns.Inside("EXCAVATION", 95647).turnin, true, "handed in by the last boss")
     eq(ns.Inside("LORDAERON", 92415).take, true, "the letter lies deep in the dungeon")
+    eq(ns.Inside("BARROW", 96265).take, true, "the gemstone comes from the raid's bosses")
+    eq(ns.Inside("BARROW", 96266).take, false, "Thera Duskwhisper stands in Winterspring")
     -- The way of a quest in the log: taken, its work now, the hand-in waits.
     local function states(id)
         local out = {}
