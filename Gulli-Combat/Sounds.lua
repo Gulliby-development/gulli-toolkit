@@ -8,7 +8,7 @@ ns.OWN_SOUNDS = "Interface\\AddOns\\Gulli-Combat-Sounds\\"
 -- key -> sound file id of the game (the ids are stable, their paths are not)
 ns.SOUNDS = { alarm1 = 567436, alarm3 = 567458, warning = 567397, ready = 567478, level = 569593 }
 ns.SOUND_ORDER = { "", "alarm1", "alarm3", "warning", "ready", "level" }
-ns.SOUND_EVENTS = { "soundProc", "soundDrop", "soundNext", "soundCard", "soundMiss", "soundThreat" }
+ns.SOUND_EVENTS = { "soundProc", "soundDrop", "soundNext", "soundCard", "soundMiss", "soundThreat", "soundTank" }
 
 -- What to hand the game: { soundFileID } or { soundFileName }, nil for silence.
 function ns.SoundOf(event)

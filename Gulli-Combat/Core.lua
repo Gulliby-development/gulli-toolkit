@@ -67,6 +67,8 @@ ns.OPT_ICON = {
     soundNext = "Interface\\Icons\\Ability_Hunter_MasterMarksman",
     soundCard = "Interface\\Icons\\INV_Misc_Horn_01",
     soundMiss = "Interface\\Icons\\Ability_Kick",
+    soundTank = "Interface\\Icons\\Ability_Warrior_ShieldWall",
+    cardWeave = "Interface\\Icons\\Ability_MeleeDamage",
     soundThreat = "Interface\\Icons\\Ability_Physical_Taunt",
     unlock = "Interface\\Icons\\INV_Misc_Gear_01",
 }
@@ -81,13 +83,13 @@ ns.DEFAULTS = {
     countdown = true,    -- the pull countdown in the fight timer's place
     -- the sound of each event, "" for none (Sounds.lua): a proc, a main effect that ended on the target,
     -- a new next step, a card, a missed interrupt or taunt, somebody close to pulling a tank's enemy
-    soundProc = "", soundDrop = "", soundNext = "", soundCard = "", soundMiss = "", soundThreat = "",
+    soundProc = "", soundDrop = "", soundNext = "", soundCard = "", soundMiss = "", soundThreat = "", soundTank = "",
     gearProcs = true, potions = true, fearWard = true, -- what the item frame shows
     totemBuff = 0,       -- the effect of Windfury Totem as this client has it, 0 until it was seen (Totem.lua)
     rangeNoPvp = false,  -- no "out of reach" against players
     markExecute = false, markReady = false, markLoose = false, markThreat = false, -- marks at the nameplates
     -- the cards: which kinds, how long, where, and whether the combat log tells them (Log.lua)
-    cardSeals = true, cardAllSeals = false, cardWind = true, cardExtra = true, cardSpells = true, cardMiss = true,
+    cardSeals = true, cardAllSeals = false, cardWind = true, cardExtra = true, cardSpells = true, cardWeave = true, cardMiss = true,
     cardTime = 2, cardPlate = true, cardLog = false,
     -- trinkets: a slot that changes by itself, 30 seconds early, the riding trinket and its slot, the look
     autoTrinket13 = false, autoTrinket14 = false, trinketEarly = true, trinketMount = false, trinketMountSlot = 14,

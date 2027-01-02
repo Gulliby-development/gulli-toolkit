@@ -29,7 +29,7 @@ Combat knows all nine classes and their talent trees. It shows a few small frame
 - **Tank timer.** The big defensives that run now: your own as a tank, the tanks' as a healer.
 - **Boss debuffs.** The debuffs on a boss, whoever put them there. Pick them one by one, or take a set for your role.
 - **Other targets.** Your effects on up to four more enemies, each with the one that ends first.
-- **Hit cards.** What a special hit did, for a moment beside the target: seal hits, Windfury, extra attacks, the big hit of your class. Also whether your interrupt worked and whether a taunt missed.
+- **Hit cards.** What a special hit did, for a moment beside the target: seal hits, Windfury, extra attacks, the big hit of your class, the damage of a trinket you used. A hunter sees how late the next Auto Shot came after a step into melee. Also whether your interrupt worked and whether a taunt missed.
 - **Item effects.** Procs of weapons, enchants and sets, combat potions and Fear Ward, with the time left.
 - **Out of reach.** A word in the middle when your swing does not reach the target.
 - **Marks at the nameplates.** Execute, Hammer of Wrath or Shadow Word: Death at 20% health, Overpower while you can use it, and for a tank loose enemies and a threat warning.
@@ -37,7 +37,7 @@ Combat knows all nine classes and their talent trees. It shows a few small frame
 - **Trinkets.** Your two trinkets with their cooldowns. A left click uses one, a right click picks another from your bags. In a fight the change waits for its end. Save pairs, mark favourites, hide the ones you never wear.
 - **Trinkets by themselves.** Each talent tree has a list for each slot. Out of a fight the first ready trinket of the list goes on. It waits while the worn one still works. A riding trinket can go on with your mount.
 - **Weapon swap.** Save two weapon sets and switch between them with one button or key, also in a fight.
-- **Sounds.** Choose a sound for a proc, an ended effect, the next step, a card, a miss and a threat warning, or use your own file. All are off at first.
+- **Sounds.** Choose a sound for a proc, an ended effect, the next step, a card, a miss, a threat warning and the end of a tank's defensive, or use your own file. All are off at first.
 
 ## Make it yours
 

@@ -2,7 +2,8 @@
 --   cardSeals    the seal hits of a paladin's swing, released copies together
 --   cardWind     Windfury's strikes
 --   cardExtra    an extra attack (Hand of Justice, sword talents, Reckoning, ...)
---   cardSpells   a big hit of your class (ns.CARD_SPELLS)
+--   cardSpells   a big hit of your class (ns.CARD_SPELLS), and the damage of a trinket you used
+--   cardWeave    a hunter's step into melee: how late the next Auto Shot came after it
 --   cardMiss     an interrupt or a taunt that missed, an interrupt that stopped the cast or came too late
 -- Which hit was yours comes from the game's combat log by the colour of its lines (Log.lua). Without it
 -- only what is sure shows: alone, the hits on the target in the moment of your swing, and in a group the
@@ -14,7 +15,7 @@ local S = ns.Skin
 local R = ns.Rules
 local G = ns.Game
 
-local C = { MAX = 4, ICON = 32, HOLY = 2, SWING = 0.12, WAIT = 0.25, WIND = 0.45, EXTRA = 0.6, SPELL = 0.4, FONT = "Interface\\AddOns\\Gulli-Combat\\Art\\Amount.ttf" }
+local C = { MAX = 4, ICON = 32, HOLY = 2, SWING = 0.12, WAIT = 0.25, WIND = 0.45, EXTRA = 0.6, SPELL = 0.4, TRIP = 6, LATE = 1.5, FONT = "Interface\\AddOns\\Gulli-Combat\\Art\\Amount.ttf" }
 ns.Cards = C
 C.WIND_IDS = { [439440] = true, [8516] = true, [10608] = true, [10610] = true, [10612] = true, [16361] = true }
 -- class -> spells whose hit gets a card. instant: only without a cast time (a bolt at five stacks).
@@ -110,8 +111,8 @@ ns.Frame{ key = "cards", at = { "CENTER", "CENTER", 240, 60 }, size = { 220, C.M
 
 -- What happened ----------------------------------------------------------------------------------------
 
-local swing, wind, extra, spell, seals
-function C.Clear() swing, wind, extra, spell, seals = nil, nil, nil, nil, nil end
+local swing, wind, extra, spell, seals, weave
+function C.Clear() swing, wind, extra, spell, seals, weave = nil, nil, nil, nil, nil, nil end
 local function want(key) return ns.db[key] and ns.Shown("cards") and not ns.paused end
 local function logged() return ns.Log.State() == "ready" end
 -- Nobody else can have hit the target: alone and without a pet.
@@ -199,7 +200,29 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
             spell = { key = k, at = how == "late" and now + 6 or now, wait = C.SPELL }
         end
     end
+    for _, slot in ipairs(ns.Gear.SLOTS) do
+        local item = ns.Gear.Worn(slot)
+        local use = item and R.TRINKET_USE[item]
+        if use and use.b == id and want("cardSpells") then
+            spell = { at = now, wait = C.SPELL, icon = C_Item.GetItemIconByID(item), title = ns.Trinkets.Name(item) }
+        end
+    end
+    if ns.Class() == "HUNTER" and want("cardWeave") then
+        for _, k in ipairs(keys) do
+            local left = k == "raptorStrike" and R.Swings.Left(R.Swings.RANGED, now)
+            if left then weave = now + left end
+        end
+    end
     C.cast = nil
+end)
+ns.On("PLAYER_SWING", function(_, kind)
+    if ns.Num(kind) ~= R.Swings.RANGED or not weave then return end
+    local late = ns.Now() - weave
+    weave = nil
+    -- longer than that it was no step into melee and back
+    if late > C.TRIP or not want("cardWeave") then return end
+    C.Show{ icon = ns.KeyIcon("raptorStrike"), title = ns.Text("OPT_CARDWEAVE"), word = ("+%.1f"):format(math.max(0, late)),
+        tone = late <= C.LATE and S.GOOD or S.WARN }
 end)
 ns.On("UNIT_SPELLCAST_INTERRUPTED", function(unit) if unit == "target" then answer(R.Interrupt.Cut(ns.Now())) end end)
 ns.On("UNIT_SPELLCAST_CHANNEL_STOP", function(unit) if unit == "target" then answer(R.Interrupt.Cut(ns.Now())) end end)
@@ -215,7 +238,7 @@ local function missed(kind)
 end
 
 local function spellCard(hit)
-    C.Show{ icon = ns.KeyIcon(spell.key), title = ns.KeyName(spell.key) or "", hits = { hit } }
+    C.Show{ icon = spell.icon or ns.KeyIcon(spell.key), title = spell.title or ns.KeyName(spell.key) or "", hits = { hit } }
     ns.PlayEvent("soundCard")
     spell = nil
 end

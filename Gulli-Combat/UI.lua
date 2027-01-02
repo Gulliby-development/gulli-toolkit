@@ -368,7 +368,8 @@ local function cardsPage(p, width)
     st:Add(textLine(p, width, L.CARDS_INTRO), 34)
     local card, h = S.CompactCard(p, width - 10, {
         { L.SEC_CARDS, { cardToggle("cardSeals"), cardToggle("cardAllSeals", function() return onCards() and ns.db.cardSeals end),
-            cardToggle("cardWind"), cardToggle("cardExtra"), cardToggle("cardSpells"), cardToggle("cardMiss") } },
+            cardToggle("cardWind"), cardToggle("cardExtra"), cardToggle("cardSpells"), cardToggle("cardMiss"),
+            cardToggle("cardWeave", function() return onCards() and ns.Class() == "HUNTER" end) } },
         { L.SEC_CARDLOOK, { cardToggle("cardPlate"), { L.OPT_CARDTIME, L.OPT_CARDTIME_TIP, control = stepper(p, "cardTime", 0.5, function(v) return L.SEC:format(v) end),
             icon = ns.OPT_ICON.cardTime, when = onCards } } },
         { L.SEC_LOG, { cardToggle("cardLog") } },

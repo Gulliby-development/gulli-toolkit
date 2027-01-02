@@ -936,6 +936,33 @@ test("cards: an interrupt that stopped, missed or came late, and a taunt that mi
     UnitCastingInfo = nil
 end)
 
+test("cards: a hunter's weave, and a used trinket's damage", function()
+    Fake({ class = "HUNTER", tree = 3, spells = EVERY, db = on("cards"), target = {}, worn = { [13] = 744 } })
+    local ns = Load()
+    IsInGroup = function() return false end
+    UnitExists = function(u) return u == "target" end
+    W.Fire("PLAYER_SWING", 3, 2)
+    W.now = W.now + 2
+    W.Cast(ns.Rules.RANKS.raptorStrike[1])
+    W.now = W.now + 1.4
+    W.Fire("PLAYER_SWING", 3, 2)
+    eq(ns.Cards.cards[1].word, "+0.4")
+    W.now = W.now + 5; ns.RefreshFrame("cards")
+    W.Cast(ns.Rules.TRINKET_USE[744].b)
+    W.Fire("UNIT_COMBAT", "target", "WOUND", "", 120, 4)
+    eq(ns.Cards.cards[1].hits[1], "120")
+end)
+
+test("a tank hears his own defensive end", function()
+    Fake({ class = "WARRIOR", tree = 3, spells = EVERY, db = { soundTank = "warning" } })
+    local ns = Load()
+    eq(#W.sounds, #ns.TANK_EFFECTS)
+    eq(W.sounds[1].unit, "player")
+    Fake({ class = "WARRIOR", tree = 2, spells = EVERY, db = { soundTank = "warning" } })
+    Load()
+    eq(#W.sounds, 0, "no tank")
+end)
+
 test("a tank's marks: loose, somebody close, and nothing from a hidden answer", function()
     Fake({ class = "WARRIOR", tree = 3, spells = EVERY, db = { markLoose = true, markThreat = true }, target = {}, group = { party1 = "DAMAGER", party2 = "TANK" } })
     local ns = Load()

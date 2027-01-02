@@ -391,6 +391,7 @@ function B.Sounds()
         for _, x in ipairs(R.SoundsFor(ns.Class(), ns.Tree())) do
             add(x.ids, x.unit, x.on, x.on == "removed" and "soundDrop" or "soundProc")
         end
+        if ns.db.soundTank ~= "" and ns.Tank.Role() == "tank" then add(ns.TANK_EFFECTS, "player", "removed", "soundTank") end
         if ns.db.soundDrop ~= "" then
             for _, tree in ipairs(ns.TabTrees()) do
                 for _, e in ipairs(B.Effects(tree)) do

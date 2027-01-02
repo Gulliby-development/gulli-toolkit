@@ -10,7 +10,7 @@ local USERS = { "next", "cooldowns", "debuffs", "procs", "power", "swing" }
 
 function ns.RulesWanted()
     if ns.paused or not ns.db then return false end
-    if ns.db.soundProc ~= "" or ns.db.soundDrop ~= "" or ns.Shown("range") or ns.Shown("cards") then return true end
+    if ns.db.soundProc ~= "" or ns.db.soundDrop ~= "" or ns.db.soundTank ~= "" or ns.Shown("range") or ns.Shown("cards") then return true end
     for _, key in ipairs(USERS) do if ns.Shown(key) then return true end end
     return false
 end

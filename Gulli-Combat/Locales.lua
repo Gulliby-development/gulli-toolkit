@@ -8,6 +8,10 @@ local CLIENT = { enUS = "en", enGB = "en", deDE = "de", esES = "es", esMX = "es"
 local T = {}
 
 T.en = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "A hunter's strike between two shots: how late the next Auto Shot came after it.",
+    OPT_SOUNDTANK = "A tank's defensive ends",
+    OPT_SOUNDTANK_TIP = "When one of your big defensives runs out.",
     FR_TOTEM = "Windfury Totem",
     FR_TOTEM_TIP = "Who of your party has the effect of your Windfury Totem. A dim icon means somebody is out of it.",
     FR_ITEMS = "Item effects",
@@ -217,6 +221,10 @@ T.en = {
 }
 
 T.de = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "Der Nahkampfschlag eines Jägers zwischen zwei Schüssen: wie spät der nächste automatische Schuss kam.",
+    OPT_SOUNDTANK = "Tankverteidigung endet",
+    OPT_SOUNDTANK_TIP = "Wenn eine deiner großen Verteidigungen ausläuft.",
     FR_TOTEM = "Totem des Windzorns",
     FR_TOTEM_TIP = "Wer in deiner Gruppe den Effekt deines Totems des Windzorns hat. Blass heißt: jemand steht außerhalb.",
     FR_ITEMS = "Gegenstandseffekte",
@@ -426,6 +434,10 @@ T.de = {
 }
 
 T.es = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "El golpe de un cazador entre dos disparos: cuánto tardó el siguiente disparo automático.",
+    OPT_SOUNDTANK = "Acaba una defensa de tanque",
+    OPT_SOUNDTANK_TIP = "Cuando se agota una de tus grandes defensas.",
     FR_TOTEM = "Tótem Viento Furioso",
     FR_TOTEM_TIP = "Quién de tu grupo tiene el efecto de tu Tótem Viento Furioso. Apagado significa que está fuera.",
     FR_ITEMS = "Efectos de objetos",
@@ -635,6 +647,10 @@ T.es = {
 }
 
 T.fr = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "Le coup d'un chasseur entre deux tirs : le retard du tir automatique suivant.",
+    OPT_SOUNDTANK = "Fin d'une défense de tank",
+    OPT_SOUNDTANK_TIP = "Quand une de vos grandes défenses se termine.",
     FR_TOTEM = "Totem Furie-des-vents",
     FR_TOTEM_TIP = "Qui dans votre groupe a l'effet de votre Totem Furie-des-vents. Une icône pâle signifie hors de portée.",
     FR_ITEMS = "Effets d'objets",
@@ -844,6 +860,10 @@ T.fr = {
 }
 
 T.pl = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "Cios łowcy między dwoma strzałami: o ile spóźnił się następny automatyczny strzał.",
+    OPT_SOUNDTANK = "Koniec obrony tanka",
+    OPT_SOUNDTANK_TIP = "Gdy kończy się jedna z twoich dużych obron.",
     FR_TOTEM = "Windfury Totem",
     FR_TOTEM_TIP = "Kto z twojej drużyny ma efekt Windfury Totem. Przygaszona ikona oznacza, że ktoś jest poza nim.",
     FR_ITEMS = "Efekty przedmiotów",
@@ -1053,6 +1073,10 @@ T.pl = {
 }
 
 T.pt = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "O golpe de um caçador entre dois tiros: quanto o próximo tiro automático atrasou.",
+    OPT_SOUNDTANK = "Fim de uma defesa de tanque",
+    OPT_SOUNDTANK_TIP = "Quando uma das suas grandes defesas acaba.",
     FR_TOTEM = "Totem de Fúria dos Ventos",
     FR_TOTEM_TIP = "Quem do seu grupo tem o efeito do seu Totem de Fúria dos Ventos. Apagado significa fora dele.",
     FR_ITEMS = "Efeitos de itens",
@@ -1262,6 +1286,10 @@ T.pt = {
 }
 
 T.ru = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "Удар охотника между двумя выстрелами: насколько опоздал следующий автоматический выстрел.",
+    OPT_SOUNDTANK = "Защита танка кончилась",
+    OPT_SOUNDTANK_TIP = "Когда заканчивается одна из ваших больших защит.",
     FR_TOTEM = "Тотем неистовства ветра",
     FR_TOTEM_TIP = "У кого в группе есть эффект вашего тотема неистовства ветра. Тусклый значок: вне действия.",
     FR_ITEMS = "Эффекты вещей",
@@ -1471,6 +1499,10 @@ T.ru = {
 }
 
 T.zh = {
+    OPT_CARDWEAVE = "Weave",
+    OPT_CARDWEAVE_TIP = "猎人在两次射击之间的近战攻击：下一次自动射击晚了多少。",
+    OPT_SOUNDTANK = "坦克防御技能结束",
+    OPT_SOUNDTANK_TIP = "当你的一个主要防御技能结束时。",
     FR_TOTEM = "风怒图腾",
     FR_TOTEM_TIP = "队伍中谁有你的风怒图腾效果。图标变暗表示不在范围内。",
     FR_ITEMS = "物品效果",
