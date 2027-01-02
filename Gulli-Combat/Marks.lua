@@ -7,7 +7,7 @@
 local _, ns = ...
 local S = ns.Skin
 
-local M = { ICON = 24, LOW = 0.2, NEAR = 95, STEP = 0.2,
+local M = { ICON = 24, LOW = 0.2, NEAR = 95, STEP = 0.2, THREAT = 0.5,
     EXECUTE = { WARRIOR = "execute", PALADIN = "hammerOfWrath", PRIEST = "shadowWordDeath" } }
 ns.Marks = M
 
@@ -62,11 +62,18 @@ function M.Threat(unit)
         end
         return nil
     end
+    -- it is ours to hold only when somebody of the group is on its list
+    local ours = mine ~= nil
     for _, who in ipairs(tanks) do
         local fine, v = pcall(UnitThreatSituation, who, unit)
         if not fine or ns.Game.Secret(v) or (ns.Num(v) or 0) >= 2 then return nil end
+        ours = ours or v ~= nil
     end
-    return "loose"
+    for _, who in ipairs(others) do
+        if ours then break end
+        ours = ask(UnitThreatSituation, who, unit) ~= nil
+    end
+    return ours and "loose" or nil
 end
 
 local curve
@@ -127,7 +134,13 @@ local function paint(unit, f)
         and ns.Rules.Game.Usable("overpower") == true
     if ready then f.ready:SetIcon(ns.KeyIcon("overpower")); f.ready:SetState("ok") end
     f.ready:SetShown(ready and true or false)
-    local t = enemy and (ns.db.markLoose or ns.db.markThreat) and M.Tanks() and M.Threat(unit) or nil
+    -- the whole group is asked for each enemy, so a plate looks less often, and not all in one frame
+    local now, t = ns.Now(), f.told
+    if not enemy or not (ns.db.markLoose or ns.db.markThreat) then t = nil
+    elseif now >= (f.next or 0) then
+        f.next = now + M.THREAT + (#others > 4 and 0.5 or 0) + math.random() * 0.2
+        t = M.Tanks() and M.Threat(unit) or nil
+    end
     if t == "loose" and not ns.db.markLoose or t == "near" and not ns.db.markThreat then t = nil end
     if t then
         f.threat:SetIcon(t == "loose" and "Interface\\Icons\\Spell_Nature_Reincarnation" or "Interface\\Icons\\Ability_Hunter_MasterMarksman")
@@ -147,6 +160,7 @@ function M.Add(unit)
     marks[unit] = f
     f:ClearAllPoints()
     f:SetPoint("RIGHT", plate, "LEFT", -4, 0)
+    f.told, f.next = nil, nil
     f:Show()
     paint(unit, f)
 end

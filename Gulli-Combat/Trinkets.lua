@@ -25,7 +25,10 @@ local function other(slot) return slot == 13 and 14 or 13 end
 function T.Name(id)
     return id and C_Item and C_Item.GetItemNameByID and ns.Str(C_Item.GetItemNameByID(id)) or "..."
 end
+local asked = {} -- slot -> what we asked the game to put there
 local function equip(id, slot)
+    asked[slot] = id
+    if worn(other(slot)) == id then asked[other(slot)] = worn(slot) end -- the two trade places
     if C_Item and C_Item.EquipItemByName then C_Item.EquipItemByName(id, slot) elseif EquipItemByName then EquipItemByName(id, slot) end
 end
 local function gone() return UnitIsDeadOrGhost ~= nil and ns.Game.Plain(UnitIsDeadOrGhost("player")) == true end
@@ -123,8 +126,16 @@ function T.Active(id)
     return ok and ns.Num(spell) ~= nil
 end
 
-local used = {} -- item -> when it was used
+local used = {} -- item -> when it was used; in the character's save, since a /reload leaves it running
 T.used = used
+table.insert(ns.onStart, function()
+    local was, now = type(ns.cdb.trinketUsed) == "table" and ns.cdb.trinketUsed or {}, ns.Now()
+    for id, at in pairs(was) do
+        -- the clock starts anew with the computer
+        if ns.Num(id) and ns.Num(at) and at <= now and now - at < 600 then used[id] = at end
+    end
+    ns.cdb.trinketUsed = used
+end)
 -- How long its effect shows, and how long it must stay on: a helper or a later effect may outlast it.
 local function spans(id)
     local u = USE[id]
@@ -183,7 +194,18 @@ end
 
 -- The player's pick ---------------------------------------------------------------------------------
 
-T.mine = {} -- slot -> the trinket the player put there by hand: it stays until it was used
+-- slot -> the trinket the player put there, by our menu, the character window or another addon: nothing
+-- changes that slot by itself until it was used or is taken off.
+T.mine = {}
+local mineAt = {}
+local function keep(slot, id) T.mine[slot], mineAt[slot] = id, ns.Now() end
+function T.OnEquipped(slot)
+    if slot ~= 13 and slot ~= 14 then return end
+    local on = worn(slot)
+    if asked[slot] == on then asked[slot] = nil
+    elseif ns.Now() - (T.world or 0) >= T.SETTLE and on and T.mine[slot] ~= on then keep(slot, on) end
+    ns.RefreshFrame("trinkets")
+end
 -- At once, or after the fight. The same pick again takes it back.
 function R.Pick(slot, id)
     ns.queue = ns.queue or {}
@@ -193,20 +215,22 @@ function R.Pick(slot, id)
         if ns.queue[other(slot)] == id then ns.queue[other(slot)] = nil end
     else
         ns.queue[slot] = nil
-        T.mine[slot] = id
+        keep(slot, id)
         equip(id, slot)
     end
     ns.RefreshFrame("trinkets")
 end
 function R.RunQueue()
     if not ns.queue or ns.InCombat() or gone() then return end
-    local have = S.Bags(true).count
-    for slot, id in pairs(ns.queue) do
-        if worn(slot) ~= id and (have[id] or worn(other(slot)) == id) then
-            T.mine[slot] = id
-            equip(id, slot)
+    local have, q = S.Bags(true).count, ns.queue
+    ns.queue = {}
+    local a, b = worn(13), worn(14)
+    for _, slot in ipairs(R.SLOTS) do if q[slot] then keep(slot, q[slot]) end end
+    if a and b and q[13] == b and q[14] == a then equip(b, 13) -- one call trades both
+    else
+        for slot, id in pairs(q) do
+            if worn(slot) ~= id and (have[id] or worn(other(slot)) == id) then equip(id, slot) end
         end
-        ns.queue[slot] = nil
     end
     ns.RefreshFrame("trinkets")
 end
@@ -214,7 +238,7 @@ end
 function T.Trade()
     local a, b = worn(13), worn(14)
     if not (a and b) then return end
-    if ns.InCombat() or gone() then ns.queue = { [13] = b, [14] = a } else R.Pick(13, b); T.mine[14] = a end
+    if ns.InCombat() or gone() then ns.queue = { [13] = b, [14] = a } else keep(14, a); R.Pick(13, b) end
     ns.RefreshFrame("trinkets")
 end
 function T.SavePair(i)
@@ -237,7 +261,8 @@ T.pause = {} -- slot -> true: paused by the player until the next one
 T.tries = {} -- slot -> { item, n, at }: what the game did not take is not asked for again and again
 function T.Auto(slot) return ns.db ~= nil and ns.db["autoTrinket" .. slot] == true end
 
--- The trinket the list of a slot wants now, nil for no change. have: the bags' counts.
+-- The trinket the list of a slot wants now, nil for no change. have: the bags' counts. The worn one is
+-- locked for 30 seconds after it went on, which never counts against it.
 function T.Wants(slot, have)
     local on, off = worn(slot), worn(other(slot))
     local limit = ns.db.trinketEarly and T.LOCK or 0 -- a new one is locked for 30 seconds anyway
@@ -245,7 +270,7 @@ function T.Wants(slot, have)
         if id == T.STOP then return nil end
         if id ~= off and (id == on or have[id]) then
             local left = T.Left(id)
-            if left and left <= limit then return id ~= on and id or nil end
+            if left and left <= (id == on and T.LOCK or limit) then return id ~= on and id or nil end
         end
     end
 end
@@ -261,7 +286,8 @@ function T.Step()
     local have = S.Bags().count
     for _, slot in ipairs(R.SLOTS) do
         local on = worn(slot)
-        if T.mine[slot] and T.mine[slot] ~= on then T.mine[slot] = nil end
+        -- a pick the game did not take in all this time
+        if T.mine[slot] and T.mine[slot] ~= on and ns.Now() - (mineAt[slot] or 0) > 5 then T.mine[slot] = nil end
         if T.Auto(slot) and not T.pause[slot] and not T.mine[slot] and not T.Holds(on) then
             local id = T.Wants(slot, have)
             local t = T.tries[slot]
@@ -297,8 +323,13 @@ function T.OnMount()
     local up = IsMounted ~= nil and ns.Game.Plain(IsMounted()) == true
     local back = ns.cdb.mountBack
     if back and not (up and ns.db.trinketMount and not ns.paused) then
-        ns.cdb.mountBack = nil
-        if MOUNT[worn(back[1]) or 0] then equip(back[2], back[1]) end
+        if MOUNT[worn(back[1]) or 0] then
+            ns.cdb.mountBack = nil
+            equip(back[2], back[1])
+        elseif ns.Now() - (T.mountAt or 0) < 3 then
+            -- off the mount before the game had put the trinket on: it still comes
+            C_Timer.After(1, T.OnMount)
+        else ns.cdb.mountBack = nil end
     elseif up and not back and ns.db.trinketMount and not ns.paused and not (IsInInstance and ns.Game.Plain((IsInInstance())) == true) then
         local slot = ns.db.trinketMountSlot
         local on = worn(slot)
@@ -306,7 +337,7 @@ function T.OnMount()
         local have = S.Bags().count
         for id in pairs(MOUNT) do
             if have[id] then
-                ns.cdb.mountBack = { slot, on }
+                ns.cdb.mountBack, T.mountAt = { slot, on }, ns.Now()
                 equip(id, slot)
                 return
             end
@@ -581,7 +612,7 @@ ns.Frame{ key = "trinkets", at = { "CENTER", "CENTER", 180, -140 }, size = { 2 *
 -- Events ------------------------------------------------------------------------------------------------
 
 ns.On("UNIT_SPELLCAST_SUCCEEDED", onCast)
-ns.On("PLAYER_EQUIPMENT_CHANGED", function() ns.RefreshFrame("trinkets") end)
+ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot) T.OnEquipped(ns.Num(slot)) end)
 ns.On("BAG_UPDATE_COOLDOWN", function() ns.RefreshFrame("trinkets") end)
 ns.On("PLAYER_MOUNT_DISPLAY_CHANGED", function() T.OnMount() end, true)
 ns.On("PLAYER_ENTERING_WORLD", function() T.world = ns.Now(); hideMenu() end, true)
@@ -589,7 +620,7 @@ ns.On("PLAYER_REGEN_DISABLED", function() hideMenu(); if ticker then ticker:Canc
 ns.On("PLAYER_REGEN_ENABLED", function()
     T.Watch()
     C_Timer.After(0.2, function() R.RunQueue(); T.OnMount() end)
-end)
-ns.On("PLAYER_ALIVE", function() R.RunQueue() end)
-ns.On("PLAYER_UNGHOST", function() R.RunQueue() end)
+end, true) -- also paused: what the riding trinket stood in for comes back
+ns.On("PLAYER_ALIVE", function() R.RunQueue(); T.OnMount() end, true)
+ns.On("PLAYER_UNGHOST", function() R.RunQueue(); T.OnMount() end, true)
 table.insert(ns.onPause, function() ns.queue = nil; hideMenu(); T.Watch(); T.OnMount() end)

@@ -796,6 +796,68 @@ test("a pair is saved and worn, and the menu opens in every look", function()
     end
 end)
 
+test("what another window puts on stays, a slow answer does not undo a pick, and a new trinket's lock is no cooldown", function()
+    local ns, cd = trinkets()
+    cd[901] = 120
+    W.worn[13], W.bags[901] = 904, 1
+    W.Fire("PLAYER_EQUIPMENT_CHANGED", 13)
+    ns.Trinkets.Step()
+    eq(#W.equipped, 0, "the character window's trinket stays")
+    ns, cd = trinkets()
+    cd[901] = 120
+    local put = C_Item.EquipItemByName
+    C_Item.EquipItemByName = function() end
+    ns.Gear.Pick(13, 904)
+    C_Item.EquipItemByName = put
+    ns.Trinkets.Step()
+    eq(#W.equipped, 0, "the bags answer later")
+    W.now = W.now + 6
+    ns.Trinkets.Step()
+    eq(W.equipped[1], "903@13", "a pick the game refused holds nothing up")
+    ns, cd = trinkets({ db = { autoTrinket13 = true, trinketEarly = false } })
+    cd[901] = 120
+    ns.Trinkets.Step()
+    cd[903] = 30
+    for _ = 1, 5 do W.now = W.now + 2; ns.Trinkets.Step() end
+    eq(#W.equipped, 1, "no swapping to and fro")
+end)
+
+test("the riding trinket comes off after a death, a pause in a fight and a quick dismount; a reload remembers what runs", function()
+    local function mounted()
+        local ns = trinkets({ bags = { [11122] = 1 }, db = { trinketMount = true } })
+        IsMounted = function() return true end
+        W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+        eq(W.worn[14], 11122)
+        IsMounted = function() return false end
+        return ns
+    end
+    mounted()
+    W.dead = true; W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    eq(W.worn[14], 11122)
+    W.dead = false; W.Fire("PLAYER_UNGHOST")
+    eq(W.worn[14], 902)
+    local ns = mounted()
+    W.Fight(); W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED"); ns.Pause(true); W.Peace()
+    W.now = W.now + 1; W.RunTimers()
+    eq(W.worn[14], 902)
+    ns = trinkets({ bags = { [11122] = 1 }, db = { trinketMount = true } })
+    local put, late = C_Item.EquipItemByName, nil
+    C_Item.EquipItemByName = function(id, slot) late = { id, slot } end
+    IsMounted = function() return true end; W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    IsMounted = function() return false end; W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    C_Item.EquipItemByName = put
+    put(late[1], late[2])
+    W.now = W.now + 1; W.RunTimers()
+    eq(W.worn[14], 902)
+    IsMounted = nil
+    ns.Trinkets.used[901] = W.now
+    local cdb, now = GulliCombatCharDB, W.now
+    Fake({ class = "MAGE", tree = 2, worn = { [13] = 901 }, cdb = cdb })
+    W.now = now + 1
+    ns = Load()
+    eq(ns.Trinkets.Holds(901), true)
+end)
+
 -- The game's combat log with its "My actions" filter.
 local function combatLog()
     QUICKBUTTON_NAME_MY_ACTIONS = "My actions"
@@ -821,7 +883,8 @@ test("the combat log gets our colours at the logout and the player's back when t
     eq(ns.Log.State(), "ready")
     eq(ns.Log.Kind(188 / 255, 198 / 255, 214 / 255), "SWING_DAMAGE")
     f.colors.eventColoring.SPELL_DAMAGE = { r = 0, g = 1, b = 0, a = 1 } -- the player's own change since
-    ns.SetPref("cardLog", false)
+    -- switched off in the game's own list: this logout is the last chance
+    C_AddOns.GetAddOnEnableState = function() return 0 end
     W.Fire("PLAYER_LOGOUT")
     eq(log.currentFilter, 2); eq(f.settings.fullText, true); eq(f.settings.lineColoring, false)
     eq(f.colors.eventColoring.SWING_DAMAGE.r, 1); eq(f.colors.eventColoring.SPELL_DAMAGE.g, 1)
@@ -859,6 +922,10 @@ test("cards: an interrupt that stopped, missed or came late, and a taunt that mi
     UnitCastingInfo = function() return "Heal" end
     W.Cast(R.pummel[1]); W.Fire("UNIT_SPELLCAST_INTERRUPTED", "target")
     eq(word(), ns.L.KICK_STOPPED)
+    W.Cast(R.pummel[1]); W.Fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1); W.Fire("UNIT_SPELLCAST_INTERRUPTED", "target")
+    eq(word(), ns.L.KICK_STOPPED, "in a group it may be anybody's dodge")
+    IsInGroup = function() return false end
+    UnitExists = function(u) return u == "target" end
     W.Cast(R.pummel[1]); W.Fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1)
     eq(word(), ns.L.KICK_MISSED)
     UnitCastingInfo = function() return nil end
@@ -883,6 +950,8 @@ test("a tank's marks: loose, somebody close, and nothing from a hidden answer", 
     eq(ns.Marks.Threat("nameplate1"), nil)
     threat["party1%"] = 97
     eq(ns.Marks.Threat("nameplate1"), "near")
+    threat["party1%"], threat.player, threat.party2 = nil, nil, nil
+    eq(ns.Marks.Threat("nameplate1"), nil, "a stranger's enemy")
     threat.player = W.Hidden()
     eq(ns.Marks.Threat("nameplate1"), nil)
     UnitThreatSituation, UnitDetailedThreatSituation = nil, nil

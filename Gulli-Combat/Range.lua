@@ -61,3 +61,5 @@ local function look()
     C_Timer.After(0.3, function() wait = false; ns.RefreshFrame("range"); look() end)
 end
 ns.On("PLAYER_REGEN_DISABLED", look)
+ns.On("PLAYER_ENTERING_WORLD", look) -- a /reload in a fight
+ns.onRelay[#ns.onRelay + 1] = look

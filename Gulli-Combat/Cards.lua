@@ -61,6 +61,7 @@ ns.Frame{ key = "cards", at = { "CENTER", "CENTER", 240, 60 }, size = { 220, C.M
         if #cards == 0 then return nil end
         return { list = cards, now = now }
     end,
+    relay = function(f) if f then f.plate = nil end end, -- it goes back to its own place, so the plate is looked for again
     build = function(f)
         f.rows = {}
         for i = 1, C.MAX do
@@ -185,7 +186,7 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
     local keys = R.KeysFor(id, name) or {}
     local key = R.Interrupt.Cast(id, now, casting(), name)
     if key then
-        kick = key
+        kick, C.kickAt = key, now
         C_Timer.After(R.Interrupt.WAIT + 0.05, function() answer(R.Interrupt.Tick(ns.Now())) end)
     end
     local t = taunted(keys)
@@ -239,22 +240,29 @@ ns.On("UNIT_COMBAT", function(unit, what, _, amount, school)
     if unit ~= "target" then return end
     what, school = ns.Str(what), ns.Num(school)
     if logged() then return end -- the log tells it better
-    if what and R.Interrupt.MISS[what] then return missed(what) end
-    if what ~= "WOUND" or not alone() then return end
+    -- anybody's hit or miss, so it is yours only while nobody else is there; a swing's answer comes later
+    if not alone() then return end
+    if what and R.Interrupt.MISS[what] then
+        local at = math.max(C.kickAt or 0, taunt and taunt.at or 0)
+        if ns.Now() - at <= C.WAIT then missed(what) end
+        return
+    end
+    if what ~= "WOUND" then return end
     local now = ns.Now()
     if spell and school ~= 1 and now >= spell.at - 0.3 and now - spell.at <= spell.wait then return spellCard(C.Number(amount)) end
     if seals and school == C.HOLY and now - seals.at <= C.SWING then table.insert(seals.hits, C.Number(amount)) end
 end)
 -- An amount as a text the widget may show, hidden or not.
 function C.Number(v)
-    local ok, t = pcall(function() return G.Secret(v) and v or ("%d"):format(v) end)
-    return ok and t or ""
+    if G.Secret(v) then return v end -- never asked anything, not even whether it is there
+    v = ns.Num(v)
+    return v and ("%d"):format(v) or ""
 end
 
 -- The log's lines are many, so they are heard only while a card needs them.
 local ear
 ns.onRelay[#ns.onRelay + 1] = function()
-    local on = ns.Shown("cards") and not ns.paused and ns.db.cardLog
+    local on = (ns.Shown("cards") or ns.db.soundMiss ~= "") and not ns.paused and ns.db.cardLog
     if on and not ear then
         ear = CreateFrame("Frame")
         ear:SetScript("OnEvent", function(_, _, text, r, g, b)

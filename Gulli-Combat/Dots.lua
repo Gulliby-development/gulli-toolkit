@@ -64,12 +64,10 @@ function D.List()
     return out
 end
 
-local percent
 local function health(unit)
     if not (UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100) then return nil end
-    percent = CurveConstants.ScaleTo100
-    local ok, v = pcall(UnitHealthPercent, unit, false, percent)
-    return ok and v or nil
+    local ok, v = pcall(UnitHealthPercent, unit, false, CurveConstants.ScaleTo100)
+    if ok then return v end -- hidden: only handed on
 end
 
 ns.Frame{ key = "others", at = { "CENTER", "CENTER", -330, 60 }, size = { D.W, D.ROWS * (D.H + D.GAP) - D.GAP }, quiet = true, step = 0.25,

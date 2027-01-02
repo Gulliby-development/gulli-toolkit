@@ -266,7 +266,10 @@ function Fake(spec)
             W.equipped[#W.equipped + 1] = id .. "@" .. slot
             local was = W.worn[slot]
             W.worn[slot] = id; W.bags[id] = nil
-            if was then W.bags[was] = 1 end
+            local other = slot == 13 and 14 or slot == 14 and 13
+            if other and W.worn[other] == id then W.worn[other] = was; W.Fire("PLAYER_EQUIPMENT_CHANGED", other)
+            elseif was then W.bags[was] = 1 end
+            W.Fire("PLAYER_EQUIPMENT_CHANGED", slot)
         end,
     }
     C_ChatInfo = { RegisterAddonMessagePrefix = function(p) W.prefixes = (W.prefixes or "") .. p .. " " end }

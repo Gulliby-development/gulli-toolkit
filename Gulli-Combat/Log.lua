@@ -119,8 +119,20 @@ ns.onStart[#ns.onStart + 1] = function()
     -- what this session's log was loaded with: written at the last logout or not
     loaded = type(ns.db.logBack) == "table"
 end
+-- Will the module be there next time? Switched off in the game's list it must give the colours back now.
+function O.Stays()
+    local get = C_AddOns and C_AddOns.GetAddOnEnableState
+    if not get then return true end
+    for _, who in ipairs({ UnitGUID("player") or false, UnitName("player") or false }) do
+        if ns.Str(who) then
+            local ok, state = pcall(get, "Gulli-Combat", who)
+            if ok and ns.Num(state) == 0 then return false end
+        end
+    end
+    return true
+end
 ns.On("PLAYER_LOGOUT", function()
-    if ns.db.cardLog and not ns.paused then ns.db.logBack = O.Write(ns.db.logBack or nil)
+    if ns.db.cardLog and not ns.paused and O.Stays() then ns.db.logBack = O.Write(ns.db.logBack or nil)
     elseif type(ns.db.logBack) == "table" then
         O.Restore(ns.db.logBack)
         ns.db.logBack = nil
