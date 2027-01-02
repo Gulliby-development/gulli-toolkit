@@ -172,7 +172,8 @@ function ns.Offered(event)
             out[#out + 1] = { kind = "active", ref = q.questID, id = q.questID, complete = q.isComplete }
         end
         for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
-            out[#out + 1] = { kind = "available", ref = q.questID, id = q.questID, trivial = q.isTrivial }
+            out[#out + 1] = { kind = "available", ref = q.questID, id = q.questID,
+                trivial = ns.Game.OfferIsGray(q.questID, q.isTrivial, q.questLevel) }
         end
     elseif event == "QUEST_GREETING" then
         for i = 1, (GetNumActiveQuests and GetNumActiveQuests() or 0) do
@@ -182,7 +183,8 @@ function ns.Offered(event)
         for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
             local trivial, id, _
             if GetAvailableQuestInfo then trivial, _, _, _, id = GetAvailableQuestInfo(i) end
-            out[#out + 1] = { kind = "available", ref = i, id = id, trivial = trivial }
+            out[#out + 1] = { kind = "available", ref = i, id = id,
+                trivial = ns.Game.OfferIsGray(id, trivial) }
         end
     end
     return out
@@ -416,7 +418,8 @@ function ns.OnEvent(event, ...)
         -- An NPC with one quest shows it at once, with no list: a gray one is told apart here. One
         -- from this NPC's list was picked by the player.
         local picked = npc and id and ns.listed and ns.listed.npc == npc and ns.listed[id]
-        local trivial = id and not picked and C_QuestLog and C_QuestLog.IsQuestTrivial and C_QuestLog.IsQuestTrivial(id)
+        local trivial = id and not picked and C_QuestLog and C_QuestLog.IsQuestTrivial
+            and ns.Game.OfferIsGray(id, C_QuestLog.IsQuestTrivial(id))
         local why = ns.SkipNew(id, trivial, GetSuggestedGroupNum and GetSuggestedGroupNum())
         if why then
             leave(id)

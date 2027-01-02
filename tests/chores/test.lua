@@ -289,6 +289,7 @@ test("the shared skin colours levels like the quest log and items by quality", f
     eq(S.LevelColor(nil), S.MUTED)
     GetQuestDifficultyColor = function() return { r = 0.1, g = 0.2, b = 0.3 } end
     eq(S.LevelColor(30)[1], 0.1, "the game's rule wins")
+    eq(S.LevelColor(24)[2], 0.75, "but the client's gray comes too early on WoW Forever: green is ours")
     GetQuestDifficultyColor = nil
     eq(S.QualityHex(0), "|cff9d9d9d"); eq(S.QualityHex(4), "|cffa335ee"); eq(S.QualityHex(nil), "|cffffffff")
 end)

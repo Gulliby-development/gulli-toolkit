@@ -254,7 +254,7 @@ local function step()
 	local onRoute = scanning and route and active.along and instance == route.continent
 		and (active.off or 0) <= (wasOn and KEEP_LOOP or DRAW_LOOP)
 	if scanning and (K.RingsOn() or K.PathOn()) then K.ReadNear(GetTime()) else K.nearCount = 0 K.NearStale() end
-	local rings = not onRoute and K.nearCount > 0
+	local rings = not onRoute and (K.nearCount > 0 or K.behind ~= nil)
 	local key = scanning and (onRoute and active.zone .. ":" .. active.which .. ":" .. active.loop or "rings") or nil
 	if key ~= followed then
 		followed = key
@@ -290,7 +290,7 @@ local since = 0
 local function wanted()
 	if ns.paused or not ns.db or not ns.entered then return false end
 	local loop = K.LoopOn() and ns.Following()
-	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Gathers()) then return false end
+	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Looks()) then return false end
 	local _, _, instance, hidden = GroundRoute.Position()
 	if hidden then return running == true end -- (a fight hides the place: as it was, asked again after it)
 	local state = instance and K.Ground.State(instance)
@@ -337,7 +337,7 @@ function ns.GroundEnter()
 	ns.GroundLeftover()
 	if ns.paused or not ns.db then return end
 	local loop = K.LoopOn() and ns.cdb and ns.cdb.loop
-	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Gathers()) then return end
+	if not (loop or (K.RingsOn() or K.PathOn()) and ns.Looks()) then return end
 	local _, _, instance = GroundRoute.Position()
 	if instance and K.Ground.State(instance) == "there" then K.Ground.Preload(instance) end
 end

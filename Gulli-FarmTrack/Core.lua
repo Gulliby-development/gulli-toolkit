@@ -982,7 +982,7 @@ end
 ns.DEFAULTS = { panel = false, sales = true, mail = false, alert = true, vendorOnly = false, alpha = 100, scale = 100,
                 autoPause = true, deductRepairs = true, deductConsumables = false, slow = true, disenchant = true,
                 drop = true, dropGold = 20, compact = false, runLine = true, limitLine = true,
-                runCard = false, ways = true }
+                runCard = true, ways = true }
 ns.DROP_GOLD = { 10, 20, 50, 100 } -- the amounts a valuable drop can tell from
 -- Settings of an older version, dropped on load (the panel always shows the worth now).
 local GONE = { "value", "locked" }
@@ -1023,7 +1023,7 @@ function ns.Reset()
     for k in pairs(ns.db) do ns.db[k] = nil end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
     for k, v in pairs(keep) do ns.db[k] = v end
-    ns.db.hudHidden = true
+    ns.db.hudHidden, ns.db.runCardOn = true, true
     if ns.Dirty then ns.Dirty() end
     if ns.s and ns.CheckIdle then ns.CheckIdle() end -- the pause by itself may be back on
     if ns.Place then ns.Place() end
@@ -1216,6 +1216,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, ...)
         ns.Skin.FillDefaults(ns.db, ns.DEFAULTS)
         -- Frames on the screen start hidden: older saves hide the panel once.
         if not ns.db.hudHidden then ns.db.panel, ns.db.hudHidden = false, true end
+        -- The run's card was off at first until 1.22.0: older saves turn it on once.
+        if not ns.db.runCardOn then ns.db.runCard, ns.db.runCardOn = true, true end
         for _, k in ipairs(GONE) do ns.db[k] = nil end
         mendSaves(ns.db, ns.cdb)
         local events = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "CURSOR_CHANGED",

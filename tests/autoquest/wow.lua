@@ -144,7 +144,7 @@ function Fake(spec)
         end,
         GetAvailableQuests = function()
             local out = {}
-            for _, q in ipairs(W.npc.available) do out[#out + 1] = { questID = q[1], isTrivial = q[2] } end
+            for _, q in ipairs(W.npc.available) do out[#out + 1] = { questID = q[1], isTrivial = q[2], questLevel = q[3] } end
             return out
         end,
         SelectActiveQuest = function(id) did("active:" .. id) end,

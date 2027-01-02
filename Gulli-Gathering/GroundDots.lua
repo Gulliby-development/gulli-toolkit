@@ -386,13 +386,13 @@ function Dots.CannotHere()
 	return HERE[why]
 end
 
--- Rings on the ground round the known places near the player (K.near), seen from afar (the game's own glow shows a
--- node close by).
+-- Rings on the ground round the known places near the player (K.near), also right behind the player,
+-- where the game marks no node; the one the light of Near.lua stands at has no ring.
 local RING = ART .. "GroundRing"
 -- yards: the ring's radius; no ring nearer than RING_NEAR; yards from there over which a ring fades in as the player
 -- moves away
-local RING_RADIUS, RING_NEAR = 1.5, 8
-local RING_FADE = 12
+local RING_RADIUS, RING_NEAR = 1.5, 2
+local RING_FADE = 4
 local RING_MIN, RING_MAX = 14, 100 -- pixels across
 -- the column of light standing on each ringed node: yards high and wide, pixels wide at least and at most
 local BEAM = ART .. "GroundBeam"
@@ -512,13 +512,38 @@ function Dots.At(place)
 	if at and GetTime() - at.t < 0.1 then return at.x, at.y end
 end
 
--- Each place near the player gets a ring on the ground at its spot and a column of light standing on it, in the
--- colour of what it gives the skill; with the camera set (setCamera) and the player's ground at pz.
-local function drawRings(instance, px, py, pz, yaw, pitch)
-	local entries, now = K.near, GetTime()
+local function noteTurn(yaw, pitch)
+	local now = GetTime()
 	local dt = lastTurn.t and now - lastTurn.t or 0
 	turning = dt > 0 and (abs(wrap(yaw - lastTurn.yaw)) + abs(pitch - lastTurn.pitch)) / dt > RING_TURNING
 	lastTurn.t, lastTurn.yaw, lastTurn.pitch = now, yaw, pitch
+end
+
+-- The place behind the player the light of Near.lua stands at (K.behind): where it is on the screen now, or nil; the
+-- second value says that the drawing works and the camera just does not show it.
+local spot = {}
+local SPOT_UP = 0.5 -- yards from the ground to the middle of a plant
+function Dots.Spot(place)
+	if Dots.spotT and GetTime() - Dots.spotT < 0.2 and spot.place == place then return spot.x, spot.y, spot.x == nil end
+end
+local function findSpot(instance, px, py, pz)
+	local p = K.behind
+	local x, y = -p.east, p.north
+	if spot.place ~= p then
+		local g, nearest = K.Ground.GroundZ(instance, x, y, pz, sqrt((x - px) ^ 2 + (y - py) ^ 2))
+		spot.place, spot.z = p, g or nearest
+	end
+	spot.x, spot.y = nil, nil
+	if not spot.z then return end
+	local sx, sy = project(-x, y, spot.z + SPOT_UP)
+	if sx then spot.x, spot.y = smoothed("spot:" .. ns.PlaceKey(p), sx, sy, GetTime()) end
+	Dots.spotT = GetTime()
+end
+
+-- Each place near the player gets a ring on the ground at its spot and a column of light standing on it, in the
+-- colour of what it gives the skill; with the camera set (setCamera) and the player's ground at pz.
+local function drawRings(instance, px, py, pz)
+	local entries, now = K.near, GetTime()
 	for index = 1, K.nearCount do
 		local e = entries[index]
 		local x, y = -e.east, e.north
@@ -547,7 +572,7 @@ local function drawRings(instance, px, py, pz, yaw, pitch)
 				t:SetPoint("CENTER", UIParent, "BOTTOMLEFT", sx, sy)
 				local c = K.ColorOf(e) or RING_COLOR
 				t:SetVertexColor(c[1], c[2], c[3])
-				local alpha = min(1, max(0, (d - RING_NEAR) / RING_FADE))
+				local alpha = K.shines == e.place and 0 or min(1, max(0, (d - RING_NEAR) / RING_FADE))
 				t:SetAlpha(alpha)
 				t:Show()
 				local h = halo(ringsUsed)
@@ -678,20 +703,24 @@ local function smoothPlace(px, py, now)
 end
 
 -- A way to one place, K.WayTo's, farther than WAY.near yards and within K.PATH_RANGE (K.GroundPath searches it): a
--- line in WAY.color from the player's spot on it to the place, from points at whole multiples of WAY.step yards
+-- line in the target's colour from the player's spot on it to the place, from points at whole multiples of WAY.step yards
 -- counted from the way's start, so it lies still on the ground while the player walks along (the part behind the
 -- player is left out); it breaks where the ground is not known exactly. A way is looked for anew when the player
 -- strays WAY.leave yards from it, and the old one stays until the new one is found, up to WAY.lost yards off.
 -- line: yards wide, pixels at least and at most
 local WAY = { near = 15, leave = 12, lost = 40, step = 2, maxLines = 400, samples = {}, keep = {},
-	color = K.AIM, lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {} }
+	lineWidth = 0.3, lineMin = 2, lineMax = 6, lines = {}, colors = {} }
 linesUsed = 0
 function WAY.lineAt(i)
 	local l = WAY.lines[i]
 	if not l then
 		l = layer:CreateLine(nil, "BACKGROUND", nil, 1)
-		l:SetColorTexture(WAY.color[1], WAY.color[2], WAY.color[3], 0.85)
 		WAY.lines[i] = l
+	end
+	local color = WAY.color
+	if WAY.colors[i] ~= color then
+		l:SetColorTexture(color[1], color[2], color[3], 0.85)
+		WAY.colors[i] = color
 	end
 	return l
 end
@@ -766,7 +795,8 @@ drawPath = function(instance, px, py, pz)
 	local Path, G = K.GroundPath, K.Ground
 	local keep = WAY.keep
 	wipe(keep)
-	local east, north, key = K.WayTo()
+	local east, north, key, color = K.WayTo()
+	WAY.color = color
 	local tx, ty = east and -east, north
 	local d = tx and sqrt((tx - px) ^ 2 + (ty - py) ^ 2)
 	if d and d >= WAY.near and d <= K.PATH_RANGE then
@@ -1005,9 +1035,10 @@ local function draw()
 		t:Show()
 	end
 	if p.route then Dots.Ground(instance, px, py, show) end
-	if rings and not K.PathOn() then K.WayTo() end -- the way chooses the place, also where it is not drawn
-	if rings then drawRings(instance, px, py, pz, yaw, pitch) end
-	if K.PathOn() then drawPath(instance, px, py, pz) end
+	noteTurn(yaw, pitch)
+	if rings then drawRings(instance, px, py, pz) end
+	if K.behind then findSpot(instance, px, py, pz) end
+	drawPath(instance, px, py, pz) -- (K.WayTo chooses the place led to, also where no way is drawn)
 	if n == 0 and ringsUsed == 0 then Dots.why = NONE_AHEAD end
 	return n
 end

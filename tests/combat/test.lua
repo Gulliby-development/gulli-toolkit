@@ -228,6 +228,13 @@ test("every tree of every class has its cooldowns, its resource and known keys",
     end
 end)
 
+test("Death Wish and Sweeping Strikes have their WoW Forever ids", function()
+    Fake({ class = "WARRIOR", tree = 2 })
+    local ranks = Load().Rules.RANKS
+    eq(ranks.deathWish[1], 12328)
+    eq(ranks.sweepingStrikes[1], 12292)
+end)
+
 test("a druid's form turns the row the game draws in, also in a fight", function()
     Fake({ class = "DRUID", tree = 2, spells = EVERY, form = 1, target = {}, db = on("debuffs", "power") })
     local ns = Load()

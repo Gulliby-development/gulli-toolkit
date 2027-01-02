@@ -15,10 +15,10 @@ local more = {
     hammerOfJustice = { 853 },
     holyLight = { 635 },
     -- Warrior
-    deathWish = { 12292 },
+    deathWish = { 12328 }, -- HIVE has these two the other way round
     recklessness = { 1719 },
     berserkerRage = { 18499 },
-    sweepingStrikes = { 12328 },
+    sweepingStrikes = { 12292 },
     sunderArmor = { 7386, 7405, 8380, 11596, 11597 },
     -- Rogue
     coldBlood = { 14177 },

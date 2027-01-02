@@ -386,13 +386,45 @@ test("a node left out of the loop shows nowhere, and comes back", function()
     eq(count(), ground, "back")
 end)
 
-test("the blue way back to a loop does not blink at the edge of it", function()
+test("the green way back to a loop does not blink at the edge of it", function()
     local ns = follow()
     local run = ns.Loop()
     local function way(off) run.off = off; return ns.Kit.WayTo() ~= nil end
     eq(way(35), false, "near the loop: none"); eq(way(41), true, "strayed off: back to it")
     eq(way(38), true, "stays"); eq(way(41), true, "stays"); eq(way(25), true, "until near the loop")
     eq(way(19), false, "back on it"); eq(way(35), false, "none again before the far limit")
+end)
+
+test("the way back is green, ends on the loop and stands still, whatever the blue one's switches say", function()
+    local ns, route = follow()
+    local run, K = ns.Loop(), ns.Kit
+    ns.SetPref("live", false); ns.SetPref("groundPath", false)
+    -- beside the loop, 60 yards to its side
+    local function aside(at)
+        local e, n, tx, ty = ns.Routes.PointAt(route, at)
+        local len = math.sqrt(tx * tx + ty * ty)
+        W.east, W.north = e - ty / len * 60, n + tx / len * 60
+        ns.LoopStep()
+    end
+    local was, changes, ways = nil, 0, 0
+    for at = 0, 100, 2 do
+        aside(at)
+        if run.off > 45 then
+            local east, north, key, color = K.WayTo()
+            ok(east, "a way"); eq(color, K.BACK, "green")
+            local _, off = ns.Routes.Locate(route, east, north)
+            ok(off < 0.5, "to the loop itself")
+            ways = ways + 1
+            if key ~= was then was, changes = key, changes + 1 end
+        end
+    end
+    ok(ways > 10, "strayed: " .. ways); ok(changes <= 5, "the end holds: " .. changes)
+    ns.SetPref("groundLoop", false)
+    eq(K.WayTo(), nil, "the loop is not drawn: no way back")
+    ns.SetPref("groundLoop", true)
+    ok(K.WayTo(), "and again")
+    ns.StopLoop()
+    eq(select(4, K.WayTo()), nil, "no loop, nothing green")
 end)
 
 test("the place the player is led to is blue", function()
@@ -1461,6 +1493,74 @@ test("the dots of the loop lie on the ground where the game's camera shows it", 
     end
 end)
 
+test("the lines on the ground: green back to the loop, blue to what is seen to stand, none to what is only known", function()
+    local ns, route, best = onGround({ db = { groundLoop = false, groundRings = false, groundPath = false, liveOn = true } }, 40)
+    local lines, make = {}, CreateFrame
+    CreateFrame = function(...)
+        local f = make(...)
+        rawset(f, "CreateLine", function()
+            local l = { SetThickness = function() end }
+            function l:SetColorTexture(r, g, b) self.color = { r, g, b } end
+            function l:SetStartPoint(_, _, x, y) self.from = { x, y } end
+            function l:SetEndPoint(_, _, x, y) self.to = { x, y } end
+            function l:Show() self.shown = true end
+            function l:Hide() self.shown = false end
+            lines[#lines + 1] = l
+            return l
+        end)
+        return f
+    end
+    local function count(color)
+        local n, other = 0, 0
+        for _, l in ipairs(lines) do
+            if l.shown then
+                if l.color[1] == color[1] and l.color[2] == color[2] and l.color[3] == color[3] then n = n + 1 else other = other + 1 end
+            end
+        end
+        return n, other
+    end
+    local K, grows = ns.Kit, nil
+    ns.Grows = function(p) return p == grows end
+    ns.Standing = function() return { grows } end
+    ns.db.groundLoop, ns.db.groundPath, ns.db.live = true, true, true
+    ns.StartLoop(best.map, best.which, best.loop)
+    -- 60 yards beside the loop, looking back at it
+    local e, n, tx, ty = ns.Routes.PointAt(route, 40)
+    local len = math.sqrt(tx * tx + ty * ty)
+    local function off(yards, back)
+        W.east, W.north = e - ty / len * yards, n + tx / len * yards
+        W.facing = math.atan2(-(ty / len) * back, -(tx / len) * back)
+        W.camera.yaw = W.facing
+    end
+    off(60, 1)
+    play(ns, 3, function(i) if i % 4 == 0 then ns.LoopStep() end end)
+    eq(W.errors[1], nil, "no error")
+    local green, other = count(K.BACK)
+    ok(green > 5, "green pieces: " .. green); eq(other, 0, "nothing else")
+    -- something grows in front: blue, and no green with it
+    for _, p in ipairs(ns.Routes.Places(route.map)) do
+        local d = math.sqrt((p.east - W.east) ^ 2 + (p.north - W.north) ^ 2)
+        local _, side = ns.Routes.Locate(route, p.east, p.north)
+        if d > 25 and d < 95 and side < 55 and ns.Listed(p.node, p.map) then grows = p break end
+    end
+    ok(grows, "a place near by")
+    W.facing = math.atan2(-(grows.east - W.east), grows.north - W.north)
+    W.camera.yaw = W.facing
+    play(ns, 3, function(i) if i % 4 == 0 then ns.LoopStep() end end)
+    local blue
+    blue, other = count(K.AIM)
+    ok(blue > 3, "blue pieces: " .. blue); eq(other, 0, "the old green is painted over")
+    -- no loop any more: blue to it, and nothing once it is only known
+    ns.StopLoop()
+    play(ns, 3)
+    blue, other = count(K.AIM)
+    ok(blue > 3, "without a loop: " .. blue); eq(other, 0, "only blue")
+    grows = nil
+    play(ns, 3)
+    eq(count(K.AIM), 0, "only known: no line")
+    eq(W.errors[1], nil, "no error")
+end)
+
 test("the dots stay on the loop while the player walks it and the camera turns", function()
     local ns, route, best = onGround(nil, 40)
     ns.StartLoop(best.map, best.which, best.loop)
@@ -1787,7 +1887,8 @@ test("the light: on the herb before the character, with the key", function()
     eq(o.icon:GetAlpha(), 0, "the game's icon gives way")
     local plate = select(2, ns.NearState()).plate
     eq(plate.key:GetText(), "F", "the key")
-    eq(plate.word:GetText(), ns.L.NEAR_PICK, "what it does")
+    eq(plate.line:GetText(), "Herbalism 1", "the skill it asks for")
+    eq(plate.mark:IsShown(), ns.BAND_ART[ns.Band(ns.NodeByName("Peacebloom"))] ~= nil, "and by a mark what it gives")
     eq(plate.name:GetText(), "Peacebloom", "what stands there")
     W.Front(nil)
     W.Frames(5)
@@ -1807,11 +1908,13 @@ test("the light: far, in reach, too high, no key", function()
     o.near = true
     W.Frames(10)
     eq(lit(ns), "ready", "in reach")
-    eq(plate.word:GetText(), ns.L.NEAR_MINE, "mining")
+    eq(plate.line:GetText(), "Mining 1", "mining")
     W.Front({ name = "Dreamfoil", guid = "GameObject-0-1-1-1-176584-1", cursor = "UnableGatherHerbs", near = true })
     W.Frames(20)
     eq(lit(ns), "locked", "the skill is too low")
-    eq(plate.word:GetText(), ns.L.BOOK_NEED:format(270), "says what it asks for")
+    eq(plate.line:GetText(), "Herbalism 270", "says what it asks for")
+    ok(plate.mark:IsShown(), "the padlock")
+    eq(select(1, ns.NearState()).band, "high", "red")
     eq(plate.cap:IsShown(), false, "no key")
     W.key = nil
     W.Front(copy(HERB))
@@ -1875,8 +1978,324 @@ test("the light: a known place near by is no reason to light something else", fu
     W.Front({ name = "Peacebloom", guid = "GameObject-0-1-1-1-1618-1", cursor = "GatherHerbs", near = false })
     W.Frames(30)
     eq(lit(ns), "far", "too far")
-    local word = select(2, ns.NearState()).plate.word:GetText()
-    ok(word and word:find("%d"), "says how far: " .. tostring(word))
+    local word = select(2, ns.NearState()).plate.line:GetText()
+    ok(word and word:find(ns.L.YARDS:format(30), 1, true), "says how far: " .. tostring(word))
+end)
+
+test("the light: the label and the glow follow the skill, in colour and in a mark", function()
+    local node
+    for skill, band in pairs({ [60] = "always", [90] = "often", [120] = "rare", [200] = "never", [20] = "high" }) do
+        local ns = soft({ herb = skill })
+        node = node or ns.NodeByName("Mageroyal")
+        -- Mageroyal asks for 50
+        local v = ns.NearView("ready", "herb", node)
+        eq(v.band, band, "at " .. skill)
+        eq(v.mark ~= nil, band ~= "never", "a mark at " .. skill)
+        eq(v.line, "Herbalism 50", "the number at " .. skill)
+        local o = { name = "Mageroyal", guid = "x", cursor = "GatherHerbs", near = true }
+        W.Front(o)
+        W.Frames(40)
+        local now, frame = ns.NearState()
+        eq(now.band, band, "shown at " .. skill)
+        local r, g, b = frame.light.halo:GetVertexColor()
+        local c = ns.BandColor(band)
+        if r then ok(math.abs(r - c[1]) + math.abs(g - c[2]) + math.abs(b - c[3]) < 0.01, "the glow's colour at " .. skill) end
+    end
+    -- the skill goes up while it shows
+    local ns = soft({ herb = 74 })
+    W.Front({ name = "Mageroyal", guid = "x", cursor = "GatherHerbs", near = true })
+    W.Frames(10)
+    eq(select(1, ns.NearState()).band, "always", "before")
+    W.skill[182][1] = 75
+    W.Fire("SKILL_LINES_CHANGED")
+    W.Pass(3)
+    W.Frames(10)
+    eq(select(1, ns.NearState()).band, "often", "after")
+end)
+
+test("what grows now is on at first, once for an older save, and stays off when the player says so", function()
+    Fake({ herb = 60 })
+    local ns = Enter()
+    eq(ns.db.live, true, "a new save")
+    Fake({ herb = 60, db = { live = false } })
+    ns = Enter()
+    eq(ns.db.live, true, "an older save, once")
+    ns.SetPref("live", false)
+    Fake({ herb = 60, db = ns.db })
+    ns = Enter()
+    eq(ns.db.live, false, "the player's own")
+end)
+
+-- On the ground beside a known place with nothing else near, looking at it from four yards.
+local function beside(spec)
+    spec = spec or {}
+    spec.cvars, spec.key = spec.cvars or copy(W.SOFT), "F"
+    local ns, _, best = onGround(spec)
+    local p
+    for _, q in ipairs(ns.Routes.Places(best.map)) do
+        local alone = ns.Shows(q.node) and ns.NODES[q.node][2] == "herb"
+        for _, o in ipairs(alone and ns.Routes.Places(best.map) or {}) do
+            if o ~= q and (o.east - q.east) ^ 2 + (o.north - q.north) ^ 2 < 40 ^ 2 then alone = false end
+        end
+        if alone and (q.east - W.east) ^ 2 + (q.north - W.north) ^ 2 < 600 ^ 2 then p = q break end
+    end
+    ok(p, "a place of its own")
+    W.east, W.north, W.facing, W.camera.yaw = p.east, p.north - 4, 0, 0
+    ns.Kit.NearStale()
+    play(ns, 2)
+    return ns, p, { name = ns.NodeName(p.node), guid = "GameObject-0-1-1-1-999999-1", cursor = "GatherHerbs", near = true }
+end
+-- The character turns with the camera behind it, as in the game.
+local function turn(to) W.facing, W.camera.yaw = to, to end
+-- It turns its back to the herb: the game gives it no more.
+local function turnBack() W.Front(nil); turn(math.pi) end
+local function arrow(ns) local f = ns.CircleFrame() return f ~= nil and f:IsShown() end
+
+test("the light stays on a herb behind the character, at its place on the screen", function()
+    local ns, p, herb = beside()
+    turn(math.pi); play(ns, 2)
+    eq(lit(ns), nil, "nobody saw anything there: no light"); eq(arrow(ns), false, "and no arrow")
+    turn(0); W.Front(herb); play(ns, 1)
+    eq(lit(ns), "ready", "in front")
+    turnBack(); play(ns, 1)
+    eq(W.errors[1], nil, "no error")
+    eq(lit(ns), "behind", "behind")
+    local now, frame = ns.NearState()
+    eq(now.node, p.node, "the same herb"); eq(frame.plate.cap:IsShown(), false, "no key: the game does not give it")
+    eq(frame.plate.name:GetText(), herb.name, "its name")
+    local x, y = W.Project(p.east, p.north, W.height + 0.5)
+    local at = frame._point
+    ok(math.abs(at[4] - x) < 12 and math.abs(at[5] - y) < 12, "on the herb: " .. at[4] .. " " .. at[5] .. " for " .. x .. " " .. y)
+    eq(arrow(ns), false, "the circle is not needed")
+    -- in front again: back on the nameplate, with the key
+    turn(0); W.Front(herb); play(ns, 1)
+    eq(lit(ns), "ready", "in front again"); eq(frame.plate.cap:IsShown(), true, "the key"); eq(ns.NearState().spot, nil, "on the nameplate")
+    turnBack(); play(ns, 1); eq(lit(ns), "behind", "and behind")
+    -- gathered
+    ns.NoteGathered(p.node, 1, W.map, p.east, p.north); play(ns, 1)
+    eq(lit(ns), nil, "gathered: gone")
+end)
+
+test("the light behind goes when the herb is gone, far off, in a fight or switched off", function()
+    for what, go in pairs({
+        ["somebody took it"] = function(ns) turn(0); play(ns, 2); turn(math.pi) end,
+        ["far off"] = function() W.north = W.north - 25 end,
+        ["a fight"] = function() W.combat = true; W.Fire("PLAYER_REGEN_DISABLED"); W.north = nil end,
+        ["switched off"] = function(ns) ns.SetPref("near", false) end,
+        ["paused"] = function(ns) ns.Pause(true) end,
+        ["too long ago"] = function() W.now = W.now + 130 end,
+    }) do
+        local ns, _, herb = beside()
+        W.Front(herb); play(ns, 1); turnBack(); play(ns, 1)
+        eq(lit(ns), "behind", "before: " .. what)
+        go(ns); play(ns, 1)
+        eq(lit(ns), nil, what)
+        eq(ns.Kit.behind, nil, "nothing asked for: " .. what)
+    end
+end)
+
+test("where nothing can be drawn an arrow at the feet points to the herb behind", function()
+    for what, spec in pairs({ ["no ground"] = { ground = false }, ["a tracked quest"] = { quest = 7 } }) do
+        local ns, p, herb = beside(spec)
+        W.Front(herb); play(ns, 1); eq(lit(ns), "ready", "in front"); eq(arrow(ns), false, "no arrow in front")
+        turnBack(); play(ns, 2)
+        eq(lit(ns), nil, "no light: " .. what); eq(arrow(ns), true, "the arrow: " .. what)
+        local f = ns.CircleFrame()
+        eq(#f.list, 1, "to it alone"); eq(f.list[1].place, p)
+        local _, _, _, _, y = f.marks[1].arrow:GetPoint()
+        ok(y < -5, "backward")
+        turn(0); W.Front(herb); play(ns, 1); eq(arrow(ns), false, "in front again")
+        turnBack(); play(ns, 2); ns.SetPref("circle", false); play(ns, 1); eq(arrow(ns), false, "its switch")
+    end
+end)
+
+test("the light behind stands at the plant seen, not at a neighbour place", function()
+    local ns, p, herb = beside()
+    -- a second known place of the same herb right behind the character, where nothing stands
+    local x, y = ns.Routes.ToMap(W.map, p.east, p.north - 8)
+    local q = ns.Routes.AddPlace({ node = p.node, x = x, y = y, map = W.map })
+    W.Front(herb); play(ns, 1)
+    eq(ns.Kit.shines, p, "the one in front"); turnBack(); W.facing = math.pi / 2; W.camera.yaw = math.pi / 2; play(ns, 1)
+    eq(ns.NearState().spot, p, "not the empty one")
+    ns.NoteGathered(q.node, 1, W.map, q.east, q.north); play(ns, 1)
+    eq(lit(ns), nil, "gathered, and the data had it at the other place")
+end)
+
+test("the light knows the place once the character came nearer, and short misses do not lose it", function()
+    local ns, p, herb = beside()
+    W.north = p.north - 19; herb.near = false
+    W.Front(herb); play(ns, 1); eq(lit(ns), "far"); eq(ns.Kit.shines, nil, "too far to say which")
+    W.north = p.north - 5; herb.near = true; play(ns, 1); eq(ns.Kit.shines, p, "the same nameplate, now known")
+    for _ = 1, 2 do W.Front(nil); play(ns, 0.3); W.Front(herb); play(ns, 4) end
+    W.Front(nil); play(ns, 0.3); turnBack(); play(ns, 1)
+    eq(lit(ns), "behind", "two misses are no loss")
+    -- something else picked right beside it says nothing about the herb
+    turn(0); W.Front({ name = "Chest", guid = "GameObject-0-1-1-1-2843-1", near = true }); play(ns, 2)
+    turnBack(); play(ns, 1); eq(lit(ns), "behind", "a chest beside it")
+end)
+
+test("a herb taken by somebody farther off loses its light while the player looks at it", function()
+    local ns, p, herb = beside()
+    W.north = p.north - 13; herb.near = false
+    W.Front(herb); play(ns, 1); eq(lit(ns), "far")
+    W.Front(nil); play(ns, 2); eq(lit(ns), nil, "gone")
+    turnBack(); play(ns, 1); eq(lit(ns), nil, "and forgotten")
+end)
+
+test("the light behind keeps its place in a turn with the rings off", function()
+    local ns, p, herb = beside({ db = { groundRings = false } })
+    W.Front(herb); play(ns, 1); turnBack(); play(ns, 1); eq(lit(ns), "behind")
+    local _, frame = ns.NearState()
+    for i = 1, 12 do
+        turn(math.pi + i * 0.04); play(ns, 0.05)
+        local x, y = W.Project(p.east, p.north, W.height + 0.5)
+        ok(math.abs(frame._point[4] - x) < 4 and math.abs(frame._point[5] - y) < 4, "off by " .. frame._point[4] - x)
+    end
+end)
+
+test("rings go up to the player's feet, but not under the light", function()
+    local ns, p, herb = beside()
+    local function ring() return ns.Kit.GroundDots.At(p) ~= nil end
+    ok(ring(), "four yards off"); eq(ns.Kit.shines, nil)
+    W.Front(herb); play(ns, 1); eq(ns.Kit.shines, p, "the light has the place")
+    W.Front(nil); turn(math.pi); play(ns, 1); eq(ns.Kit.shines, p, "behind too")
+    ns.SetPref("near", false); play(ns, 1); eq(ns.Kit.shines, nil, "without the light the ring is back")
+end)
+
+test("without the profession: nothing near, until the player asks to see it", function()
+    for what, spec in pairs({ ["no profession"] = { herb = false }, ["only Mining"] = { herb = false, ore = 60 } }) do
+        local function enter(db)
+            Fake({ herb = spec.herb, ore = spec.ore, east = 4000, north = 0, cvars = copy(W.SOFT), key = "F", db = db })
+            return Enter()
+        end
+        local ns = enter()
+        local node = ns.NodeByName("Peacebloom")
+        eq(ns.db.noProf, false, "off at first")
+        W.Front(copy(HERB))
+        W.Frames(20)
+        eq(lit(ns), nil, "dark: " .. what)
+        local rows = #ns.ZoneRows("skill")
+        ns.SetPref("noProf", true)
+        W.Frames(30)
+        ok(lit(ns), "lit: " .. what)
+        local now, frame = ns.NearState()
+        eq(now.band, "high", "red: it cannot be gathered")
+        ok(frame.plate.line:GetText():find("1", 1, true), "what it asks for")
+        eq(frame.plate.cap:IsShown(), false, "no key that would do nothing")
+        ok(ns.Shows(node), "its places show")
+        ok(ns.MapKind("herb"), "on the map too")
+        eq(ns.Skill("herb"), nil, "no skill made up")
+        eq(#ns.ZoneRows("skill"), rows, "the zones stay as they were")
+        ns.SetPref("noProf", false)
+        W.Frames(5)
+        eq(lit(ns), nil, "and off again: " .. what)
+        own(what == "no profession" and W.cvars or W.SOFT, "the game's settings")
+    end
+end)
+
+test("without the profession: what the character gathers comes first, and nothing else changes", function()
+    -- a miner; herbs were switched off on another character
+    Fake({ herb = false, ore = 150, map = 1411, east = 0, north = 0, db = { herb = false, noProf = true, ping = true }, cvars = copy(W.SOFT) })
+    local ns = Enter()
+    local herb, vein = ns.NodeByName("Peacebloom"), ns.NodeByName("Copper Vein")
+    ok(ns.Shows(herb) and ns.MapKind("herb"), "the other character's pick does not hide them")
+    eq(ns.Listed(herb, 1411), false, "no flash and no sound")
+    eq(ns.Worth(herb, "any"), 0, "counts for nothing")
+    ok(ns.Worth(vein, "any") > 0, "a vein does")
+    local both = ns.Routes.Zone(1411).both
+    if both then
+        for _, s in ipairs(ns.LoopStops(ns.Routes.Get(1411, "both", 1), { map = 1411, which = "both", loop = 1, off = {} })) do
+            for _, p in ipairs(s.places) do eq(ns.NODES[p.node][2], "ore", "no stop for herbs") end
+        end
+    end
+    -- the way: a vein in sight wins over a nearer herb
+    local K, found = ns.Kit, false
+    for _, p in ipairs(ns.Routes.Places(1411)) do
+        if ns.NODES[p.node][2] == "herb" then
+            W.east, W.north = p.east, p.north
+            K.NearStale(); K.ReadNear(W.now)
+            local has = false
+            for i = 1, K.nearCount do has = has or ns.NODES[K.near[i].node][2] == "ore" end
+            if has then
+                found = true
+                eq(ns.NODES[K.near[1].node][2], "ore", "the vein first")
+                K.WayTo()
+                ok(K.IsAim(K.near[1]), "and led to")
+                break
+            end
+        end
+    end
+    ok(found, "a herb with a vein in sight")
+end)
+
+test("the rings on the ground show without a profession when asked to", function()
+    local ns = onGround(nil, 40)
+    ns.StopLoop()
+    local at = { W.map, W.east, W.north, W.world, W.height }
+    Fake({ level = 25, map = at[1], east = at[2], north = at[3], world = at[4],
+           ground = function() return W.Flat(-W.east, W.north, W.height, 20) end })
+    ns = Enter()
+    eq(ns.GroundRunning(), false, "no profession")
+    ns.SetPref("noProf", true)
+    eq(ns.GroundRunning(), true, "runs")
+    ns.Kit.NearStale()
+    ns.Kit.ReadNear(W.now)
+    ok(ns.Kit.nearCount > 0, "with the places near")
+    ns.SetPref("noProf", false)
+    eq(ns.GroundRunning(), false, "stops")
+end)
+
+test("the light: fades where it stood, at once when it is switched off, and waits for no toolkit", function()
+    eq(GulliToolkit, nil, "no toolkit")
+    local ns = soft()
+    W.Front(copy(HERB))
+    W.Frames(20)
+    local now, frame = ns.NearState()
+    W.Front(nil)
+    for _ = 1, 20 do if now.anchor then W.Frames(1) end end
+    ok(now.leaving and frame:IsShown(), "fading")
+    eq(frame:GetParent(), UIParent, "off the nameplate")
+    W.Frames(60)
+    eq(frame:IsShown(), false, "gone")
+    W.Front(copy(HERB))
+    W.Frames(20)
+    eq(lit(ns), "ready", "and back")
+    ns.SetPref("near", false)
+    eq(frame:IsShown(), false, "at once")
+    -- Reduce motion: no fade, the light at its end state
+    ns.SetPref("near", true)
+    GulliToolkitDB = { calm = true }
+    W.Frames(20)
+    eq(lit(ns), "ready", "calm")
+    eq(now.appear, 1, "whole")
+    W.Front(nil)
+    W.Frames(10)
+    eq(frame:IsShown(), false, "no fade")
+    GulliToolkitDB = nil
+end)
+
+test("the light: where the toolkit's quest light stands only the label shows", function()
+    local ns = soft()
+    local quest = true
+    GulliToolkit = { SparkleOn = function() return quest end }
+    W.Front(copy(HERB))
+    W.Frames(20)
+    local now, frame = ns.NearState()
+    eq(now.quest, true, "seen")
+    eq(lit(ns), "ready", "the label")
+    eq(select(4, frame.light.halo:GetVertexColor()), 0, "no glow of its own")
+    quest = false
+    W.Frames(20)
+    eq(now.quest, nil, "the glow again")
+    ok(select(4, frame.light.halo:GetVertexColor()) > 0.3, "bright")
+    GulliToolkit = nil
+end)
+
+test("the light's pictures are the toolkit's own", function()
+    for _, name in ipairs({ "Soft", "Halo", "Wisp", "Ring", "Comet", "Flare" }) do
+        local function read(path) local f = assert(io.open(path, "rb")) local s = f:read("*a") f:close() return s end
+        ok(read("Gulli-Toolkit/Art/Sparkle/" .. name .. ".tga") == read("Gulli-Gathering/Art/Glow" .. name .. ".tga"), name)
+    end
 end)
 
 test("the light: a setting the player changes while it runs stays", function()
@@ -2063,6 +2482,16 @@ test("the circle comes in a cave and goes outside", function()
     eq(circle(ns), false, "outside again")
 end)
 
+test("the circle comes in a cave also with the rings off and nothing seen to stand", function()
+    local ns = onGround({ db = { groundRings = false, liveOn = true, live = true } })
+    eq(ns.GroundRunning(), true, "the drawing runs")
+    ns.Kit.GroundTrack.Sure = function() return false end
+    W.indoors = true
+    play(ns, 5)
+    eq(ns.Kit.nearGrows, nil, "nothing seen"); ok(ns.Kit.nearCount > 0, "places near")
+    eq(circle(ns), true, "the circle")
+end)
+
 test("short misses of the ground one after another do not bring the circle", function()
     local ns, _, best = onGround({ ground = false })
     ns.StartLoop(best.map, best.which, best.loop)
@@ -2224,8 +2653,8 @@ test("the scanner: a place gathered just now does not stand", function()
     ok(not ns.Grows(p), "the client still draws its dot for a moment")
 end)
 
-test("the scanner is off at first and costs nothing", function()
-    local ns = scanning({ db = {} })
+test("the scanner switched off costs nothing", function()
+    local ns = scanning({ db = { live = false, liveOn = true } })
     eq(ns.db.live, false, "off")
     run(5)
     eq(W.readings, 0, "no reading")
@@ -2313,7 +2742,13 @@ test("what the scanner sees growing near the loop is led to at once, and then th
     local before = run.next
     list.up[p] = true
     ns.LoopStep()
-    eq(run.next.place, p, "led there"); eq(ns.Kit.WayTo(), p.east, "the way on the ground too")
+    eq(run.next.place, p, "led there")
+    local east, _, _, color = ns.Kit.WayTo()
+    eq(east, p.east, "the way on the ground too"); eq(color, ns.Kit.AIM, "blue")
+    run.off = 90
+    ns.db.groundPath = false
+    eq(select(4, ns.Kit.WayTo()), ns.Kit.BACK, "without the blue way the green one leads back")
+    ns.db.groundPath = true
     for _ = 1, 20 do ns.LoopStep(); eq(run.next.place, p, "stays") end
     -- another only a little nearer changes nothing
     local q = spot(ns, route, function(o, d, off) return o ~= p and off < 55 and d < far(p) and d > far(p) - 35 end)
@@ -2396,19 +2831,25 @@ test("the way on the ground leads to what grows before what is nearer", function
     ok(K.nearCount >= 2, "places near by")
     local first = K.near[1].place
     list.last = K.near[K.nearCount].place
-    eq(K.WayTo(), first.east, "nothing known: the nearest")
+    eq(K.WayTo(), nil, "only known, not seen: no way")
+    ok(K.IsAim(K.near[1]), "still the place led to")
     list.grows = list.last
     K.NearStale()
     K.ReadNear(W.now)
     local east, north = K.WayTo()
     eq(east, list.last.east, "what grows")
     eq(north, list.last.north, "what grows")
+    eq(select(4, K.WayTo()), K.AIM, "blue")
+    ns.SetPref("live", false)
+    eq(K.WayTo(), nil, "never without the scanner")
+    ns.SetPref("live", true)
     list.grows = nil
     K.NearStale()
     K.ReadNear(W.now)
     -- gathered or gone: back to the nearest, unless the last one is hardly farther
     local e = K.near[K.nearCount]
-    if e.d > K.near[1].d + 25 then eq(K.WayTo(), first.east, "the nearest again") end
+    eq(K.WayTo(), nil, "no way any more")
+    if e.d > K.near[1].d + 25 then ok(K.IsAim({ key = K.near[1].key }) and K.near[1].place == first, "the nearest again") end
 end)
 
 -- Runs frames until the minimap is away for a look.

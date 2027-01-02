@@ -677,7 +677,7 @@ local function texHtml(t, rect, prect)
             box(rect, prect), at - 2.8, css(c), m, m)
     end
     -- The star of the Recommended tweaks.
-    if tostring(tex):find("\\Art\\Star$") and not tostring(tex):find("Gathering") then
+    if tostring(tex):find("\\Art\\Star$") then
         local m = "polygon(50% 5%,61.8% 36.5%,95.6% 38.2%,69% 59.2%,78.2% 91.8%,50% 73.2%,21.8% 91.8%,31% 59.2%,4.4% 38.2%,38.2% 36.5%)"
         return string.format('<div class="tx" style="%sbackground:%s;clip-path:%s"></div>', box(rect, prect), css(c), m)
     end
@@ -719,12 +719,15 @@ local function texHtml(t, rect, prect)
         local place = string.format("%.3f%% %.3f%%/%.3f%% %.3f%% no-repeat", px, py, 100 / w, 100 / h)
         -- a tinted picture is a shape: its alpha, filled with the tint
         if c[1] + c[2] + c[3] == 0 then
-            -- a black shape (a shadow): the picture itself, as strong as the tint's alpha
-            return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s;opacity:%.3f"></div>',
+            -- a black shape (a shadow): the picture in black, as strong as the tint's alpha
+            return string.format('<div class="tx" style="%s%sbackground:url(\'file://%s\') %s;filter:brightness(0);opacity:%.3f"></div>',
                 box(rect, prect), round, pic, place, c[4] or 1)
         elseif c[1] ~= 1 or c[2] ~= 1 or c[3] ~= 1 or (c[4] or 1) ~= 1 then
             -- the tint multiplies the picture, as in the game; its alpha stays the shape
             local m = string.format("url('%s') %s", dataUrl(pic), place)
+            -- light laid over light, and turned as the game turns it
+            if t.__blend == "ADD" then round = round .. "mix-blend-mode:plus-lighter;" end
+            if t.__rot and t.__rot ~= 0 then round = round .. string.format("transform:rotate(%.1fdeg);", -math.deg(t.__rot)) end
             return string.format('<div class="tx" style="%s%sbackground:%s, %s;background-blend-mode:multiply;-webkit-mask:%s;mask:%s;opacity:%.3f"></div>',
                 box(rect, prect), round, m, css({ c[1], c[2], c[3], 1 }), m, m, c[4] or 1)
         end

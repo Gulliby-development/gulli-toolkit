@@ -447,6 +447,7 @@ test("the crosshair sits on the light, which waits through a plate the game drop
     W.soft = { guid = "GameObject-7", name = "Prickly Pine Cluster", related = true }
     Q.Refresh()
     local m, c = _G.GulliSparkleMarker, _G.GulliSparkleCrosshair
+    assert(GulliToolkit.SparkleOn(plate) and not GulliToolkit.SparkleOn(frame()), "says where the light stands")
     m.GetCenter = function() return 500, 400 end
     local scale
     m.SetScale = function(_, v) scale = v end

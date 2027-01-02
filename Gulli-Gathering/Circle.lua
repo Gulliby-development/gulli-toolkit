@@ -51,7 +51,7 @@ function ns.CircleMarks()
     for i = 1, ns.Kit.nearCount do
         local e = ns.Kit.near[i]
         local live = ns.Grows(e.place) and true or false
-        if e.d <= REACH then near[#near + 1] = { place = e.place, live = live, rank = e.d - (live and LIVE_FIRST or 0) } end
+        if e.d <= REACH then near[#near + 1] = { place = e.place, live = live, rank = e.d - (live and LIVE_FIRST or 0) + (e.extra and REACH + LIVE_FIRST or 0) } end
     end
     table.sort(near, function(a, b) return a.rank < b.rank end)
     for _, e in ipairs(near) do
@@ -97,9 +97,14 @@ local function place()
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, -h * FEET)
 end
 
--- Reads the places anew.
-local function fill()
-    frame.list = ns.CircleMarks()
+-- Reads the places anew; with `only` that one alone.
+local function fill(only)
+    frame.list = only and {} or ns.CircleMarks()
+    local _, east, north = ns.Here()
+    if only and east then
+        local dx, dy = only.east - east, only.north - north
+        frame.list[1] = { place = only, node = only.node, d = sqrt(dx * dx + dy * dy), angle = atan2(dx, dy), live = true }
+    end
     for i, e in ipairs(frame.list) do
         local m = markOf(i)
         m:Look(e.node, e.next and "next" or nil, e.live)
@@ -137,10 +142,10 @@ end
 local function hide()
     if frame and frame:IsShown() then frame:Hide() end
 end
-local function show()
+local function show(only)
     if not frame then build() end
     place()
-    fill()
+    fill(only)
     frame.facing = nil
     if #frame.list == 0 or not turn() then return hide() end
     if not frame:IsShown() then
@@ -167,13 +172,16 @@ function ns.CircleStep(elapsed)
         -- a circle not out yet starts over: short misses one after another are no cave
         if back >= GO or missing < COME then missing = 0 end
     end
-    if missing < COME then return hide() end
-    show()
+    if missing >= COME then return show() end
+    -- the ground is there but nothing can be drawn now: one arrow to what stands behind the player (Near.lua)
+    local only = ns.NearLost()
+    if only then return show(only) end
+    hide()
 end
 
 function ns.CircleWanted()
     return ns.entered and not ns.paused and ns.db ~= nil and ns.db.circle == true
-        and (ns.Gathers() or ns.Following()) or false
+        and (ns.Looks() or ns.Following()) or false
 end
 
 -- Starts or stops it: after entering the world, a setting, a pause, a loop, a profession learned.
