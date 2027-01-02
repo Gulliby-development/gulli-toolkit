@@ -180,7 +180,7 @@ test("seal copies count only with Unsealed Wrath, and each tree asks for its own
     talent = nil
     eq(ns.Swing.View().marks, 1, "not told: a Retribution paladin is taken to have it")
     ns = load(2)
-    eq(lack(ns), "righteousFury")
+    eq(lack(ns), "sealOfFury")
     W.Cast(20375)
     W.Fire("PLAYER_SWING", 3, 0)
     eq(ns.Swing.View().marks, nil, "not told, and another tree")
