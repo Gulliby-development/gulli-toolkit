@@ -258,6 +258,55 @@ function G.KnowsSpell(id)
     return ok and not G.Secret(yes) and yes == true
 end
 
+-- The green range the client gives for the player's own level, or nil. On WoW Forever it is too
+-- small (5 at level 45, where the quest log still shows quests nine levels below in green), so it
+-- never makes a level gray by itself: ask G.GrayLevel.
+function G.TrivialRange()
+    local f = UnitQuestTrivialLevelRange or GetQuestGreenRange
+    if not f then return nil end
+    local ok, range = pcall(f, "player")
+    range = ok and G.Plain(range) or nil
+    return type(range) == "number" and range or nil
+end
+
+-- The highest quest level that is gray at a level (the player's own without one): the classic
+-- rule, or lower when the client says so for the player's own level.
+function G.GrayLevel(level)
+    local mine = G.Plain(UnitLevel and UnitLevel("player")) or 1
+    level = level or mine
+    local gray
+    if level <= 5 then gray = 0
+    elseif level <= 39 then gray = level - 5 - math.floor(level / 10)
+    elseif level <= 59 then gray = level - 1 - math.floor(level / 5)
+    else gray = level - 9 end
+    local range = level == mine and G.TrivialRange()
+    if range then gray = math.min(gray, level - range - 1) end
+    return math.max(0, gray)
+end
+
+-- Is a quest an NPC offers gray? `told` is what the client says; its level, when known, has the
+-- last word, since the client calls green quests trivial too.
+function G.OfferIsGray(questID, told, level)
+    if not G.Readable(told) or not told then return false end
+    if not level and questID and C_QuestLog and C_QuestLog.GetQuestDifficultyLevel then
+        local ok, l = pcall(C_QuestLog.GetQuestDifficultyLevel, questID)
+        level = ok and l or nil
+    end
+    level = G.Plain(level)
+    if type(level) ~= "number" or level <= 0 then return true end
+    return level <= G.GrayLevel()
+end
+
+-- Does the game's quest log show this quest in gray? nil when the client does not tell.
+function G.QuestIsGray(questID)
+    local f = C_PlayerInfo and C_PlayerInfo.GetContentDifficultyQuestForPlayer
+    local trivial = Enum and Enum.RelativeContentDifficulty and Enum.RelativeContentDifficulty.Trivial
+    if not f or not trivial or not questID then return nil end
+    local ok, v = pcall(f, questID)
+    if not ok or not G.Readable(v) then return nil end
+    return v == trivial
+end
+
 -- The points in a talent tab, its name and its role ("TANK", "HEALER", "DAMAGER", when the game
 -- says one); nil for a tab the character does not have.
 function G.TalentTab(i)

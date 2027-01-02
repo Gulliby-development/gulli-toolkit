@@ -904,6 +904,24 @@ test("a gray quest an NPC shows at once is left; one the player picked from the 
     W.Fire("QUEST_DETAIL"); eq(W.did[1], "accept", "picked by hand")
 end)
 
+test("a green quest the client calls trivial is taken, a gray one is not", function()
+    Fake({ npc = { active = {}, available = { { 101, true, 39 } } } })
+    Load()
+    W.level = 45
+    W.Fire("GOSSIP_SHOW"); eq(W.did[1], "available:101", "39 is green at 45")
+    W.npc.available, W.did = { { 102, true, 35 } }, {}
+    W.Fire("GOSSIP_SHOW"); eq(#W.did, 0, "35 is gray")
+    -- Shown at once, with no list.
+    C_QuestLog.IsQuestTrivial = function() return true end
+    C_QuestLog.GetQuestDifficultyLevel = function(id) return id == 103 and 39 or 35 end
+    W.Fire("QUEST_DETAIL"); eq(#W.did, 0)
+    W.npc.available, W.detail = {}, 103
+    local id = GetQuestID
+    GetQuestID = function() return 103 end
+    W.Fire("QUEST_DETAIL"); eq(W.did[1], "accept")
+    GetQuestID = id
+end)
+
 test("the ignored NPC is the one that talks now, and the greeting knows its quest ids", function()
     Fake({ npcID = 500, db = { ignoreNpc = { [500] = "Bob" } } })
     local ns = Load()

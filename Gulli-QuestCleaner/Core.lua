@@ -168,16 +168,21 @@ function ns.GreenLevel()
 end
 
 -- The highest quest level that is gray (trivial) for the player.
-function ns.GrayLevel()
-    local level = UnitLevel("player") or 1
-    local range = (UnitQuestTrivialLevelRange and UnitQuestTrivialLevelRange("player"))
-        or (GetQuestGreenRange and GetQuestGreenRange())
-    if range then return math.max(0, level - range - 1) end
-    -- Vanilla's gray level when the client has neither call.
-    if level <= 5 then return 0 end
-    if level <= 39 then return level - 5 - math.floor(level / 10) end
-    if level <= 59 then return level - 1 - math.floor(level / 5) end
-    return level - 9
+function ns.GrayLevel() return ns.Game.GrayLevel() end
+
+-- The level saved for this character, or nil. Until 1.18.10 the Gray button took the client's
+-- green range alone and saved a level whose quests were still green: such a level goes down to
+-- the real gray level, once.
+function ns.SavedLevel()
+    local c = charDB()
+    if type(c.level) ~= "number" then return nil end
+    local mine, range = ns.Game.Plain(UnitLevel("player")) or 0, ns.Game.TrivialRange()
+    if not c.grayFixed and mine > 1 and range then
+        c.grayFixed = true
+        local gray = ns.GrayLevel()
+        if c.level > gray and c.level <= mine - range - 1 then c.level = math.max(1, gray) end
+    end
+    return c.level
 end
 
 local function inLog(questID)
@@ -364,12 +369,14 @@ end
 -- Quests at or below maxLevel, except the kinds the player protects. A quest that an
 -- item started is hard to take again, so it starts unticked; a quest in a chain gets a mark.
 -- opts.zone keeps only the quests of that quest log zone. A failed quest is planned at any
--- level (unless the player locked it), since it cannot be finished.
+-- level (unless the player locked it), since it cannot be finished. Up to the gray level only
+-- gray quests are meant, so one the quest log does not show in gray stays.
 function ns.PlanQuests(maxLevel, opts)
     opts = opts or {}
     local out = {}
     local D = data()
     local failed = db().offerFailed ~= false
+    local onlyGray = maxLevel <= ns.GrayLevel()
     for _, q in ipairs(ns.Quests()) do
         local inZone = not opts.zone or q.zone == opts.zone
         local why = protectedBy(q)
@@ -377,7 +384,8 @@ function ns.PlanQuests(maxLevel, opts)
             q.warn = "TAG_FAILED"
             q.checked = true
             out[#out + 1] = q
-        elseif inZone and q.level > 0 and q.level <= maxLevel and not why then
+        elseif inZone and q.level > 0 and q.level <= maxLevel and not why
+            and not (onlyGray and ns.Game.QuestIsGray(q.questID) == false) then
             if D.itemStart[q.questID] then
                 q.warn = "TAG_ITEM"
             elseif D.chain[q.questID] then
@@ -678,7 +686,7 @@ local function logHint()
         hinted = false
         return
     end
-    local level = charDB().level
+    local level = ns.SavedLevel()
     if hinted or not level then return end
     local count = 0
     for _, q in ipairs(ns.PlanQuests(level)) do

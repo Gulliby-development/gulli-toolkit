@@ -177,9 +177,7 @@ end
 ---- Drawing -------------------------------------------------------------------
 
 local function levelText(level)
-    local c = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
-    local hex = c and S.Hex({ c.r, c.g, c.b }) or S.Hex(S.MUTED)
-    return hex .. level .. "|r  "
+    return S.Hex(S.LevelColor(level)) .. level .. "|r  "
 end
 
 local function connect(from, to, on)
@@ -331,7 +329,7 @@ local function showSetup()
     showView(false)
     ns.ShowLocks()
     S.FitWindow(frame, setupH)
-    edit:SetText(tostring(ns.charDB().level or math.max(1, UnitLevel("player") - 10)))
+    edit:SetText(tostring(ns.SavedLevel() or math.max(1, UnitLevel("player") - 10)))
     levelRow.desc:SetText(L.YOUR_LEVEL:format(UnitLevel("player")))
 end
 

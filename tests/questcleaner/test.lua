@@ -499,6 +499,38 @@ test("the gray level", function()
     eq(Load().GrayLevel(), 13, "Vanilla rule at 20")
     Fake { level = 4 }
     eq(Load().GrayLevel(), 0, "nothing is gray at 4")
+    Fake { level = 45, greenRange = 5 }
+    eq(Load().GrayLevel(), 35, "WoW Forever's range of 5 at 45 would call green quests gray")
+    Fake { level = 45, greenRange = 12 }
+    eq(Load().GrayLevel(), 32, "a longer range only keeps more")
+end)
+
+test("the gray level never takes a green quest", function()
+    Fake { level = 45, greenRange = 5, quests = {
+        { isHeader = true, title = "Zone" },
+        { questID = 1, title = "Gray", level = 34 }, { questID = 2, title = "Green", level = 39 },
+        { questID = 3, title = "Green in the log", level = 33 } } }
+    local ns = Load()
+    local function names(level)
+        local out = {}
+        for _, q in ipairs(ns.PlanQuests(level)) do out[#out + 1] = q.title end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    eq(names(ns.GrayLevel()), "Gray,Green in the log", "the client does not tell")
+    C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return id == 1 and 0 or 1 end }
+    Enum = Enum or {}
+    Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1 }
+    eq(names(ns.GrayLevel()), "Gray", "what the quest log shows in green stays")
+    eq(names(39), "Gray,Green,Green in the log", "a level of the player's own takes what it says")
+    C_PlayerInfo, Enum.RelativeContentDifficulty = nil, nil
+    -- A level the old Gray button saved is put right once; one the player types later stays.
+    ns.charDB().level = 39
+    eq(ns.SavedLevel(), 35)
+    ns.charDB().level = 39
+    eq(ns.SavedLevel(), 39)
+    ns.charDB().grayFixed, ns.charDB().level = nil, 42
+    eq(ns.SavedLevel(), 42, "the green level was no mistake")
 end)
 
 test("at a merchant, items with a price are sold instead of deleted", function()

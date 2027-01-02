@@ -17,7 +17,7 @@ S.UnitFullName = S.FullName -- S.FullName below is the player's, nil without a s
 -- checks the stamp). Modules released apart run copies of different ages side by side: copies
 -- of one version share their Media and font files and one font watcher, and each shared table
 -- of GulliHUD is laid out by the newest version.
-local SKIN_V = 202612301801 -- stamp 5b080537342a
+local SKIN_V = 202701012355 -- stamp f970ae35078c
 S.VERSION = SKIN_V
 local function hudState()
     GulliHUD = GulliHUD or {}
@@ -2676,17 +2676,18 @@ end
 -- The game's own rule when it has it, else the same steps by hand.
 function S.LevelColor(level, mine)
     if not level then return S.MUTED end
-    if GetQuestDifficultyColor and not mine then
+    local me = ns.Game.Plain(UnitLevel and UnitLevel("player")) or 60
+    local d = level - (mine or me)
+    -- The client's own colour turns gray too early on WoW Forever, so green and gray are ours.
+    if GetQuestDifficultyColor and not mine and d >= -2 then
         local c = GetQuestDifficultyColor(level)
         if c and c.r then return { c.r, c.g, c.b, 1 } end
     end
-    mine = mine or (UnitLevel and UnitLevel("player")) or 60
-    local d = level - mine
+    mine = mine or me
     if d >= 5 then return { 1, 0.1, 0.1, 1 } end
     if d >= 3 then return { 1, 0.5, 0.25, 1 } end
     if d >= -2 then return { 1, 1, 0, 1 } end
-    local gray = mine <= 5 and 0 or (mine <= 39 and mine - math.floor(mine / 10) - 5 or mine - math.floor(mine / 5) - 1)
-    if level > gray then return { 0.25, 0.75, 0.25, 1 } end
+    if level > ns.Game.GrayLevel(mine) then return { 0.25, 0.75, 0.25, 1 } end
     return { 0.5, 0.5, 0.5, 1 }
 end
 
