@@ -2879,8 +2879,19 @@ local function cbHub() GulliToolkit = { Register = function() return true end, U
 S.combat = {
     default = { spec = cbSpec({ show_cooldowns = true, show_debuffs = true, show_swing = true, show_fight = true }),
                 before = function() cbIcons(); cbHub() end, open = function(ns) ns.Toggle() end },
+    class = { spec = cbSpec({ show_cooldowns = true, show_next = true, off = { ["cooldowns.consecration"] = true } }),
+              before = function()
+                  cbIcons(); cbHub()
+                  C_Spell.GetSpellName = function(id)
+                      local key = (cbKeys and cbKeys(id) or {})[1]
+                      return key and (key:sub(1, 1):upper() .. key:sub(2):gsub("Buff", ""):gsub("Debuff", ""):gsub("(%u)", " %1")) or nil
+                  end
+              end,
+              open = function(ns) cbKeys = ns.Rules.KeysOf; ns.Relay(); ns.Toggle(); ns.ShowTab(2) end },
+    weapons = { spec = cbSpec({ show_weapons = true }), before = function() cbIcons(); cbHub() end,
+                open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
     alone = { spec = cbSpec({ show_cooldowns = true, show_fight = true }), before = cbIcons, open = function(ns) ns.Toggle() end },
-    fight = { spec = cbSpec({ show_cooldowns = true, show_debuffs = true, show_procs = true, show_power = true, show_swing = true,
+    fight = { spec = cbSpec({ show_next = true, show_cooldowns = true, show_debuffs = true, show_procs = true, show_power = true, show_swing = true,
                               show_fight = true, show_boss = true, show_trinkets = true, show_weapons = true,
                               at = { fight = { "CENTER", "CENTER", 0, 120 }, boss = { "CENTER", "CENTER", 0, 70 },
                                      trinkets = { "CENTER", "CENTER", 170, -120 }, weapons = { "CENTER", "CENTER", 170, -170 } } }),

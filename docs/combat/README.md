@@ -14,10 +14,11 @@
 
 ---
 
-Combat knows all nine classes and their talent trees. It shows a few small frames near the middle of the screen. You choose which ones you want and where they stand. It never tells you what to press next.
+Combat knows all nine classes and their talent trees. It shows a few small frames near the middle of the screen. You choose which ones you want and where they stand. One of them can show the next ability to press, if you want that.
 
 ## Features
 
+- **Next step.** One big icon with the ability to press next for your tree. It is dim while you wait for it. It only shows: you press the button yourself.
 - **Cooldowns.** The main abilities that matter for your tree, with the time until each is ready. The icon is bright while the ability is worth pressing.
 - **Your effects.** Your main effects on the target and on yourself. A dim icon means the effect is missing.
 - **Procs.** An icon appears when a short effect lets you do something now, and goes away with it.
@@ -30,6 +31,14 @@ Combat knows all nine classes and their talent trees. It shows a few small frame
 - **Trinkets.** Your two trinkets with their cooldowns. A left click uses one, a right click picks another from your bags. In a fight the change waits for its end.
 - **Weapon swap.** Save two weapon sets and switch between them with one button or key, also in a fight.
 - **Sounds.** One for a proc and one for an effect that ended. Both are off at first.
+
+## Make it yours
+
+- **Frames.** Every frame has its own switch, its own place and its own size. There is also one size and one opacity for all of them.
+- **Class.** Every ability of your tree has a switch. Switch one off and the next one in the list takes its place.
+- **Choices.** Some trees have a question of their own: how many seal copies a Retribution paladin gathers before Judgement, how many charges an Arcane mage waits for, whether Whirlwind or Bloodthirst comes first, a filler spell for a Fire warlock, and how late a hunter still starts an Aimed Shot.
+
+<p align="center"><img src="class.png" alt="The Class page" width="380"></p>
 
 <p align="center"><img src="window.png" alt="The window" width="380"></p>
 
@@ -64,7 +73,7 @@ In a fight WoW Forever hides cooldowns, effects and mana from addons. The game i
 <details>
 <summary><b>Does it tell me the best next ability?</b></summary>
 
-No. It shows what is ready and what is missing. The choice is yours.
+Yes, when you switch on the frame **Next step**. It is off at first, like every frame. It follows class guides and what the game still tells an addon in a fight, so take it as a hint, not as a rule. It never presses anything for you.
 </details>
 
 <details>

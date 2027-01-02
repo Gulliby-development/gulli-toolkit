@@ -6,7 +6,7 @@
 local _, ns = ...
 local R = ns.Rules
 
-local USERS = { "cooldowns", "debuffs", "procs", "power", "swing" }
+local USERS = { "next", "cooldowns", "debuffs", "procs", "power", "swing" }
 
 function ns.RulesWanted()
     if ns.paused or not ns.db then return false end
@@ -63,7 +63,8 @@ function ns.ShowNow()
     if not on then return nil end
     local t = ns.Now()
     if not cache or t - cacheAt >= 0.1 or t < cacheAt then
-        cache, cacheAt = R.Game.Show(ns.Tree()) or false, t
+        local tree = ns.TreeNow()
+        cache, cacheAt = tree and R.Show(ns.Chosen(tree), R.View(R.Game, GetTime())) or false, t
     end
     return cache or nil
 end
@@ -78,8 +79,79 @@ function ns.TabTrees()
     return out
 end
 
--- A row of a tree's list the character has: known, with its talent, not switched off. What the game
--- does not tell counts as there.
+-- What the player chose ------------------------------------------------------------------------------
+
+-- An ability the player does not want to see in a frame: db.off["<frame>.<key>"]. What a fight shows
+-- holds the game's containers, so a change counts once the fight is over (`off` is what counts now).
+local FRAME_OF = { cooldowns = "cooldowns", dots = "debuffs", buffs = "debuffs", procs = "procs", lit = "procs", gates = "procs" }
+local off, chosen = {}, {}
+local function offKey(list, x)
+    local key, o = R.Item(x)
+    return FRAME_OF[list] and FRAME_OF[list] .. "." .. tostring(o.shows or key)
+end
+local function isOff(list, x)
+    local k = offKey(list, x)
+    return k ~= nil and off[k] == true
+end
+function ns.ApplyOff()
+    off, chosen, cache = {}, {}, nil
+    for k in pairs(ns.db.off) do off[k] = true end
+end
+function ns.OffChanged()
+    ns.Skin.AfterCombat("combat-off", function()
+        ns.ApplyOff()
+        ns.Relay()
+    end)
+end
+function ns.SetOff(k, on)
+    ns.db.off[k] = on and true or nil
+    ns.OffChanged()
+    if ns.Refresh then ns.Refresh() end
+end
+ns.onStart[#ns.onStart + 1] = function() ns.ApplyOff() end
+
+-- The tree without what the player took out, so the next one of a list gets the room. The advice
+-- (Next) stays whole.
+function ns.Chosen(tree)
+    if next(off) == nil then return tree end
+    if not chosen[tree] then
+        local t = {}
+        for k, v in pairs(tree) do t[k] = v end
+        for list in pairs(FRAME_OF) do
+            if tree[list] then
+                t[list] = {}
+                for _, x in ipairs(tree[list]) do if not isOff(list, x) then table.insert(t[list], x) end end
+            end
+        end
+        chosen[tree] = t
+    end
+    return chosen[tree]
+end
+
+-- What a class rule asks the player: the setting `key`, for this class and talent tab. `spell` names
+-- it: the label is the text CH_<KEY> with that spell's name.
+ns.CHOICES = {
+    { key = "sealCopies", class = "PALADIN", tab = 3, spell = "judgement", step = 1, talent = "unsealedWrath" },
+    { key = "wrathNeed", class = "MAGE", tab = 1, spell = "arcaneWrath", step = 1 },
+    { key = "furyFirst", class = "WARRIOR", tab = 2, values = { "ww", "bt" }, names = { ww = "whirlwind", bt = "bloodthirst" } },
+    { key = "fireFill", class = "WARLOCK", tab = 3, spell = "incinerate" },
+    { key = "weaveWindow", class = "HUNTER", spell = "aimedShot", step = 0.1 },
+}
+function ns.ChoicesNow()
+    local out = {}
+    for _, c in ipairs(ns.CHOICES) do
+        if c.class == ns.Class() and (c.tab == nil or c.tab == ns.Tree()) then out[#out + 1] = c end
+    end
+    return out
+end
+-- The rules ask by name (s.Pref).
+function ns.FillPrefs()
+    for _, c in ipairs(ns.CHOICES) do R.Game.pref[c.key] = ns.db[c.key] end
+    cache = nil
+end
+
+-- A row of a tree's list the character has: known, with its talent. What the game does not tell
+-- counts as there.
 local G = R.Game
 local function has(x)
     local key, o = R.Item(x)
@@ -90,14 +162,36 @@ local function has(x)
     return G.Known(o.known or o.shows or key) ~= false
 end
 -- The rows of one list of a tree (the one of the moment when left out) that the character has, at
--- most `max`: the cells of a frame.
-function ns.RowsOf(list, max, tree)
+-- most `max`: the cells of a frame. The ones the player took out are left out, but for `all`.
+function ns.RowsOf(list, max, tree, all)
     tree = tree or ns.TreeNow()
     local out = {}
     for _, x in ipairs(tree and tree[list] or {}) do
-        if #out < max and has(x) then out[#out + 1] = x end
+        if #out < max and has(x) and (all or not isOff(list, x)) then out[#out + 1] = x end
     end
     return out
+end
+
+-- The abilities a frame can show now, for the window: { off = key of db.off, key }, each once.
+function ns.Abilities(frame)
+    local out, seen = {}, {}
+    for _, tree in ipairs(ns.TabTrees()) do
+        for _, list in ipairs({ "cooldowns", "dots", "buffs", "procs", "lit", "gates" }) do
+            for _, x in ipairs(FRAME_OF[list] == frame and ns.RowsOf(list, 99, tree, true) or {}) do
+                local k = offKey(list, x)
+                local key, o = R.Item(x)
+                if not seen[k] then
+                    seen[k] = true
+                    out[#out + 1] = { off = k, key = o.shows or key }
+                end
+            end
+        end
+    end
+    return out
+end
+function ns.KeyName(key)
+    local ids = R.RANKS[key]
+    return ids and ns.SpellNameOf(G.Rank(key) or ids[1]) or nil
 end
 
 function ns.KeyIcon(key)

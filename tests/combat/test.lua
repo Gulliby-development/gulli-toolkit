@@ -16,7 +16,7 @@ local function on(...)
     return db
 end
 local function all()
-    return on("cooldowns", "debuffs", "procs", "power", "swing", "fight", "hawks", "tank", "boss", "trinkets", "weapons")
+    return on("next", "cooldowns", "debuffs", "procs", "power", "swing", "fight", "hawks", "tank", "boss", "trinkets", "weapons")
 end
 
 test("every language has every text", function()
@@ -226,6 +226,109 @@ test("with two sets of talents the block follows the one that is played", functi
     end)
     T.Restore()
     assert(ok, err)
+end)
+
+test("the next step shows what the rules would press, for every tree, and never in a pause", function()
+    for _, class in ipairs({ "PALADIN", "WARRIOR", "HUNTER", "PRIEST", "ROGUE", "DRUID", "SHAMAN", "MAGE", "WARLOCK" }) do
+        for tab = 1, 3 do
+            Fake({ class = class, tree = tab, spells = EVERY, target = {}, db = on("next") })
+            local ns = Load()
+            local what = class .. " " .. tab
+            eq(ns.BuiltFrame("next"), nil, what .. " outside a fight")
+            W.Fight()
+            ns.RefreshFrames()
+            local now = ns.ShowNow()
+            if now.next then
+                assert(ns.KeyIcon(now.next), what .. " has an icon for " .. now.next)
+                eq(ns.BuiltFrame("next"):IsShown(), true, what)
+                eq(ns.frameOf.next.view(false).key, now.next, what)
+            end
+            ns.Pause(true)
+            if ns.BuiltFrame("next") then eq(ns.BuiltFrame("next"):IsShown(), false, what .. " paused") end
+        end
+    end
+end)
+
+test("an ability switched off leaves its frame, the next one takes the room, the advice stays", function()
+    Fake(with(RET, { db = on("cooldowns", "next") }))
+    local ns = Load()
+    W.Fight()
+    local function keys()
+        local out = {}
+        for _, x in ipairs(ns.frameOf.cooldowns.view(false).list) do out[#out + 1] = x.key end
+        return table.concat(out, " ")
+    end
+    assert(keys():find("judgement"))
+    local advice = ns.ShowNow().next
+    ns.SetOff("cooldowns.judgement", true)
+    assert(keys():find("judgement"), "in a fight nothing changes")
+    W.Peace(); W.Fight()
+    eq(keys():find("judgement"), nil)
+    W.now = W.now + 1
+    eq(ns.ShowNow().next, advice)
+    local there = false
+    for _, a in ipairs(ns.Abilities("cooldowns")) do there = there or a.off == "cooldowns.judgement" end
+    eq(there, true, "the window still lists it")
+    W.Peace()
+    ns.SetOff("cooldowns.judgement", false)
+    eq(next(ns.db.off), nil)
+    ns.SetOff("cooldowns.judgement", true)
+    ns.Reset()
+    eq(#ns.RowsOf("cooldowns", 6), #ns.RowsOf("cooldowns", 6, nil, true), "a reset brings it back")
+    Fake(with(RET, { db = with(on("debuffs"), { off = { ["debuffs.judgementDebuff"] = true, [5] = true, x = "y" } }) }))
+    ns = Load()
+    eq(#W.containers, 0, "no container for it")
+    eq(ns.db.off.x, nil)
+    eq(ns.db.off[5], nil)
+end)
+
+test("the player's class choices reach the rules", function()
+    Fake(with(RET, { db = with(on("next"), { sealCopies = 9, furyFirst = "no", alpha = 5 }) }))
+    local ns = Load()
+    eq(ns.db.sealCopies, 3)
+    eq(ns.db.furyFirst, "ww")
+    eq(ns.db.alpha, 30)
+    ns.SetPref("sealCopies", 1)
+    eq(ns.Rules.Game.Pref("sealCopies"), 1)
+    for _, c in ipairs(ns.CHOICES) do assert(ns.DEFAULTS[c.key] ~= nil, c.key) end
+    Fake({ class = "WARRIOR", tree = 2, spells = EVERY, target = {}, db = on("next") })
+    ns = Load()
+    W.Fight()
+    eq(ns.ShowNow().next, "whirlwind")
+    ns.SetPref("furyFirst", "bt")
+    assert(ns.ShowNow().next ~= "whirlwind")
+end)
+
+test("a frame's own size keeps its place on the screen", function()
+    Fake({ db = with(on("fight"), { size_fight = 200, at = { fight = { "CENTER", "CENTER", 100, 50 } } }) })
+    local ns = Load()
+    W.Fight()
+    ns.RefreshFrames()
+    local f = ns.BuiltFrame("fight")
+    local x, y, scale
+    f.SetPoint = function(_, _, _, _, a, b) x, y = a, b end
+    f.SetScale = function(_, v) scale = v end
+    W.Peace()
+    ns.PlaceFrames()
+    eq(x, 50); eq(y, 25)
+    eq(scale, 2)
+end)
+
+test("every page of the window builds for every class, and a new talent tab makes the class page anew", function()
+    for _, class in ipairs({ "PALADIN", "WARRIOR", "HUNTER", "PRIEST", "ROGUE", "DRUID", "SHAMAN", "MAGE", "WARLOCK" }) do
+        for tab = 1, 3 do
+            Fake({ class = class, tree = tab, spells = EVERY })
+            local ns = Load()
+            ns.Toggle()
+            ns.ShowTab(2)
+            assert(ns.Parts().class, class .. tab)
+            ns.ShowTab(3)
+        end
+    end
+    Fake({ class = "MAGE" })
+    local ns = Load()
+    ns.Toggle(); ns.ShowTab(2)
+    eq(ns.Parts().class, nil, "below level 10 there is only a line")
 end)
 
 test("the game's swing bars rest only while ours show", function()

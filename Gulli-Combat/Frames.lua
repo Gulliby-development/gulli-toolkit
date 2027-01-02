@@ -15,9 +15,12 @@ local function place(o, f)
         return S.AfterCombat("combat-place-" .. o.key, function() place(o, f) end)
     end
     local p = ns.db.at[o.key] or o.at
-    S.ApplyScale(f, ns.db.scale / 100)
+    -- a frame's own size leaves its place on the screen as it is: offsets count in the frame's units
+    local own = ns.db["size_" .. o.key] / 100
+    S.ApplyScale(f, ns.db.scale / 100 * own)
     f:ClearAllPoints()
-    f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    f:SetPoint(p[1], UIParent, p[2], p[3] / own, p[4] / own)
+    if not o.quiet then f:SetAlpha(ns.db.alpha / 100) end
 end
 
 function ns.PlaceFrames()
@@ -32,7 +35,10 @@ local function build(o)
     built[o.key] = f
     o.build(f)
     S.Mover(f, { label = ns.Text("FR_" .. o.key:upper()),
-        save = function(p, rp, x, y) ns.db.at[o.key] = { p, rp, x, y } end,
+        save = function(p, rp, x, y)
+            local own = ns.db["size_" .. o.key] / 100
+            ns.db.at[o.key] = { p, rp, x * own, y * own }
+        end,
         reset = function() ns.db.at[o.key] = nil; place(o, f) end })
     if o.step then
         local wait = 0
@@ -79,7 +85,7 @@ function ns.RefreshFrame(key)
     end
     if o.quiet then
         if not fight then f:SetShown(on) end
-        f:SetAlpha(view ~= nil and 1 or 0)
+        f:SetAlpha(view ~= nil and ns.db.alpha / 100 or 0)
     elseif o.secure then
         if not fight then f:SetShown(view ~= nil) end
     else
@@ -97,6 +103,7 @@ end
 -- Who plays, a setting or a pause changed: what depends on it is set up again.
 function ns.Relay()
     if not ns.db then return end
+    ns.FillPrefs()
     ns.RunRules()
     ns.FillHubFrames()
     for _, o in ipairs(ns.FRAMES) do

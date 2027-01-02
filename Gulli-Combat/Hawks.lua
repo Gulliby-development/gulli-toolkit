@@ -239,7 +239,7 @@ end
 
 local ICON, GAP = 36, 6
 
-ns.Frame{ key = "hawks", at = { "CENTER", "CENTER", 0, -160 }, size = { ICON * 2 + GAP, ICON + 8 }, step = 0.1,
+ns.Frame{ key = "hawks", at = { "CENTER", "CENTER", -170, -205 }, size = { ICON * 2 + GAP, ICON + 8 }, step = 0.1,
     there = function() return isHunter() and (ns.moving or ns.HawkKnown()) end,
     view = function(sample) return ns.HawkView(sample) end,
     build = function(f)

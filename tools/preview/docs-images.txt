@@ -34,6 +34,7 @@ farmtrack/sales.png farmtrack sales
 farmtrack/window.png farmtrack kinds
 combat/fight.png combat fight
 combat/window.png combat default
+combat/class.png combat class
 fishing/bar.png fishing bar
 fishing/window.png fishing default
 gathering/book.png gathering book

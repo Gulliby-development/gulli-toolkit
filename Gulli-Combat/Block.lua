@@ -40,6 +40,41 @@ local function lay(f, n, show)
     end
 end
 
+-- The next step -------------------------------------------------------------------------------------
+-- The ability the class rules would press now (owner's word of 2027-01-02, on the PC only). Dim while
+-- it is only waited for. It is a picture: nothing here is ever pressed for the player.
+
+B.NEXT = 52
+ns.Frame{ key = "next", at = { "CENTER", "CENTER", -160, -140 }, size = { B.NEXT, B.NEXT }, step = 0.1,
+    there = function()
+        local tree = ns.TreeNow()
+        return tree ~= nil and tree.Next ~= nil
+    end,
+    view = function(sample)
+        if not (sample or ns.BlockShows()) then return nil end
+        local now = ns.ShowNow()
+        local key = now and now.next
+        if key and ns.KeyIcon(key) then return { key = key, hold = now.hold and not sample } end
+        local first = sample and ns.RowsOf("cooldowns", 1)[1]
+        return first and { key = (R.Item(first)) } or nil
+    end,
+    build = function(f)
+        f.cell = CreateFrame("Frame", nil, f)
+        S.HudIcon(f.cell, B.NEXT)
+        f.cell:SetPoint("CENTER")
+        f.cell.cd = CreateFrame("Cooldown", nil, f.cell, "CooldownFrameTemplate")
+        f.cell.cd:SetPoint("TOPLEFT", 1, -1)
+        f.cell.cd:SetPoint("BOTTOMRIGHT", -1, 1)
+        f.cell.cd:SetDrawEdge(false)
+    end,
+    paint = function(f, v)
+        local b = f.cell
+        b:SetIcon(ns.KeyIcon(v.key))
+        b:SetDone(v.hold)
+        b:SetState(not v.hold and "ok" or nil)
+        R.Game.Sweep(b.cd, v.key)
+    end }
+
 -- Cooldowns ----------------------------------------------------------------------------------------
 
 ns.Frame{ key = "cooldowns", at = { "CENTER", "CENTER", 0, -140 }, size = { row(B.MAX), B.ICON }, step = 0.1,

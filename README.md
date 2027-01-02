@@ -53,7 +53,7 @@
 | [Simple Macros](docs/simplemacros/README.md) | Ready macros for your class, made for you and kept up to date: heals under the mouse, kicks on the focus, channels that are not cut. | `/gsm` |
 | [Atlas Treasury](docs/treasury/README.md) | A catalog of what the game gives outside the dungeons: recipes, reputation rewards, Reals, world drops, PvP gear and the Darkmoon Faire, with a wish list that knows what it all costs. | `/gtr` |
 | [Buff Advisor](docs/buffadvisor/README.md) | What to drink and eat for your class, spec and raid boss, what your bags lack, and who in the raid has no food or elixirs. | `/gba` |
-| [Combat](docs/combat/README.md) | Your class in a fight: cooldowns, effects, procs, resource and swing. Fight timer, boss debuffs, trinkets and weapon swap. | `/gcb` |
+| [Combat](docs/combat/README.md) | Your class in a fight: the next step, cooldowns, effects, procs, resource and swing. Fight timer, boss debuffs, trinkets and weapon swap. | `/gcb` |
 | [Gathering](docs/gathering/README.md) | Herbs and ore on your maps, the best loop through each zone by skill or gold, drawn on the ground with an extra download, and a big see-through farm map. | `/ggt` |
 
 ## Features

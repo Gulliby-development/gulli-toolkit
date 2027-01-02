@@ -31,6 +31,8 @@ ns.OPT_ICON = {
     weaponKey = "Interface\\Icons\\INV_Misc_Key_03",
     soundProc = "Interface\\Icons\\INV_Misc_Bell_01",
     soundDrop = "Interface\\Icons\\INV_Misc_Drum_01",
+    next = "Interface\\Icons\\Ability_Hunter_MasterMarksman",
+    alpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
     unlock = "Interface\\Icons\\INV_Misc_Gear_01",
 }
 
@@ -38,13 +40,18 @@ ns.OPT_ICON = {
 -- and in our own window only while the module stands alone.
 ns.DEFAULTS = {
     combatOnly = true,   -- the class block only in a fight
-    scale = 100,         -- the size of every frame, in percent
+    scale = 100,         -- the size of every frame, in percent; size_<key> is one frame's own share of it
+    alpha = 100,         -- how solid the frames are, in percent
     hideGame = false,    -- the game's own swing bars rest while ours show
     countdown = true,    -- the pull countdown in the fight timer's place
     soundProc = false,   -- a sound when a proc comes up
     soundDrop = false,   -- a sound when a main effect of yours ends on the target
+    -- what the class rules ask the player (ns.CHOICES in Kit.lua)
+    sealCopies = 3, wrathNeed = 4, furyFirst = "ww", fireFill = false, weaveWindow = 0.5,
 }
-ns.SCALE_MIN, ns.SCALE_MAX = 70, 160
+-- A number setting stays inside these bounds.
+ns.RANGE = { scale = { 70, 160 }, alpha = { 30, 100 }, sealCopies = { 1, 3 }, wrathNeed = { 1, 4 }, weaveWindow = { 0.1, 1.5 } }
+ns.SIZE_MIN, ns.SIZE_MAX = 50, 200
 
 ns.FRAMES, ns.frameOf = {}, {}
 -- A frame on the screen. o: key, at = { point, relPoint, x, y } (its default place), size = { w, h },
@@ -55,6 +62,8 @@ ns.FRAMES, ns.frameOf = {}, {}
 function ns.Frame(o)
     ns.FRAMES[#ns.FRAMES + 1], ns.frameOf[o.key] = o, o
     ns.DEFAULTS["show_" .. o.key] = false
+    ns.DEFAULTS["size_" .. o.key] = 100
+    ns.RANGE["size_" .. o.key] = { ns.SIZE_MIN, ns.SIZE_MAX }
 end
 
 function ns.Now() return GetTime and GetTime() or time() end
@@ -124,7 +133,8 @@ function ns.Shown(key) return ns.db ~= nil and ns.db["show_" .. key] == true end
 function ns.Reset()
     if not ns.db then return end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
-    ns.db.at = {}
+    ns.db.at, ns.db.off = {}, {}
+    ns.OffChanged()
     if ns.PlaceFrames then ns.PlaceFrames() end
     if ns.Relay then ns.Relay() end
     if ns.Refresh then ns.Refresh() end
@@ -149,10 +159,13 @@ local function point(p)
         and ns.Num(p[3]) and ns.Num(p[4]) and true or false
 end
 function ns.Mend(db)
-    ns.Skin.SavedTables(db, "at", "cvars")
+    ns.Skin.SavedTables(db, "at", "cvars", "off")
     ns.Skin.FillDefaults(db, ns.DEFAULTS)
     for k, v in pairs(ns.DEFAULTS) do if type(db[k]) ~= type(v) then db[k] = v end end
-    db.scale = math.max(ns.SCALE_MIN, math.min(ns.SCALE_MAX, math.floor(db.scale)))
+    for k, r in pairs(ns.RANGE) do db[k] = math.max(r[1], math.min(r[2], db[k])) end
+    if db.furyFirst ~= "bt" then db.furyFirst = "ww" end
+    if type(db.off) ~= "table" then db.off = {} end
+    for k, v in pairs(db.off) do if type(k) ~= "string" or v ~= true then db.off[k] = nil end end
     if type(db.at) ~= "table" then db.at = {} end
     if type(db.cvars) ~= "table" then db.cvars = {} end
     for k, p in pairs(db.at) do if not point(p) then db.at[k] = nil end end
@@ -260,7 +273,7 @@ do
     end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliCombatDB", keys = ns.DEFAULTS } } end,
+        export = function() return { { db = "GulliCombatDB", keys = ns.DEFAULTS, also = { "off" } } } end,
         key = "Combat",
         icon = "Interface\\AddOns\\Gulli-Combat\\icon",
         slash = "/gcb",
