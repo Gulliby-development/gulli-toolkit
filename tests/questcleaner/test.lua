@@ -531,6 +531,16 @@ test("the gray level never takes a green quest", function()
     eq(ns.SavedLevel(), 39)
     ns.charDB().grayFixed, ns.charDB().level = nil, 42
     eq(ns.SavedLevel(), 42, "the green level was no mistake")
+    ns.charDB().grayFixed, ns.charDB().level = nil, nil
+    eq(ns.SavedLevel(), nil)
+    ns.charDB().level = 39
+    eq(ns.SavedLevel(), 39, "the first level of a new player is their own")
+    -- Nothing is gray at 5; the button then says 1.
+    Fake { level = 5, quests = { { questID = 3, title = "Green", level = 1 } } }
+    C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function() return 1 end }
+    Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1 }
+    eq(#Load().PlanQuests(1), 0)
+    C_PlayerInfo, Enum.RelativeContentDifficulty = nil, nil
 end)
 
 test("at a merchant, items with a price are sold instead of deleted", function()

@@ -175,14 +175,17 @@ function ns.GrayLevel() return ns.Game.GrayLevel() end
 -- the real gray level, once.
 function ns.SavedLevel()
     local c = charDB()
-    if type(c.level) ~= "number" then return nil end
+    local level = type(c.level) == "number" and c.level or nil
     local mine, range = ns.Game.Plain(UnitLevel("player")) or 0, ns.Game.TrivialRange()
     if not c.grayFixed and mine > 1 and range then
         c.grayFixed = true
         local gray = ns.GrayLevel()
-        if c.level > gray and c.level <= mine - range - 1 then c.level = math.max(1, gray) end
+        if level and level > gray and level <= mine - range - 1 then
+            level = math.max(1, gray)
+            c.level = level
+        end
     end
-    return c.level
+    return level
 end
 
 local function inLog(questID)
@@ -376,7 +379,7 @@ function ns.PlanQuests(maxLevel, opts)
     local out = {}
     local D = data()
     local failed = db().offerFailed ~= false
-    local onlyGray = maxLevel <= ns.GrayLevel()
+    local onlyGray = maxLevel <= math.max(1, ns.GrayLevel())
     for _, q in ipairs(ns.Quests()) do
         local inZone = not opts.zone or q.zone == opts.zone
         local why = protectedBy(q)
