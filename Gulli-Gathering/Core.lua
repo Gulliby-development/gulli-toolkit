@@ -605,6 +605,7 @@ function ns.NoteGathered(node, count, map, east, north)
     if old and now - old[1] < 180 then old[1], old[2] = now, (old[2] or 0) + (count or 0)
     else ns.db.taken[map][key] = { now, count or 0 } end
     if ns.OnTaken then ns.OnTaken(place) end
+    if ns.NearTaken then ns.NearTaken(place) end
     return place
 end
 

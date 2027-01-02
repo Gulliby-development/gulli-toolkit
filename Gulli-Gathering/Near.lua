@@ -7,6 +7,10 @@ local _, ns = ...
 -- toolkit's Quest item sparkle (Tweaks/QuestSparkle.lua) in the colour of what the node gives the skill.
 -- The game picks one thing the player can use (the "softinteract" unit) and can give it a nameplate: the light hangs
 -- on that. No nameplate and no icon of the game stays on anything else than a node.
+-- The game gives herbs and veins only before the character, whatever the settings say (tried in the game on 2027-01-02),
+-- so behind it the light stands where our data has the place: once the light saw the node from the front, or the
+-- scanner (Live.lua) says that it grows. The drawing on the ground knows where that is on the screen (Dots.Spot);
+-- where it does not work the circle round the feet points there (Circle.lua, ns.NearLost).
 
 local S, L, G, R = ns.Skin, ns.L, ns.Game, ns.Routes
 local isSecret = G.Secret
@@ -34,6 +38,11 @@ local STATE_DELAY, LOCK_DELAY = 0.15, 0.6
 -- without a readable cursor or name an object this close to a known place is a node, in yards; and how close one must
 -- be for the gates to stay open through a fight, since no setting changes there
 local PLACE_NEAR, FIGHT_NEAR = 20, 40
+-- behind the character: how far the light goes, how far from its place in the data a node seen in front may be, how long
+-- it counts as standing, and what is right before the character (half the angle, yards), where the game would give it;
+-- half the angle in which a node the game gives may stand
+local BEHIND, SEEN_NEAR, SEEN_KEEP, AHEAD, AHEAD_NEAR, FRONT = 20, 15, 120, 25 * math.pi / 180, 10, 75 * math.pi / 180
+local GONE, SPOT_HOLD, LOST = 1, 0.4, 0.6
 -- the game picks an object up to 60 yards ahead; its place in our data may lie a little farther
 local FAR_NEAR = 65
 -- the game's cursor over a node: a file id, a path or an atlas name
@@ -46,6 +55,7 @@ local gate
 local plates, directWorks = {}, false
 -- what the light shows: anchor (a nameplate), state, node, kind
 local now = {}
+local running = false
 
 -- Calls about another unit can fail or answer with a secret value: both count as unknown.
 local function safe(fn, ...)
@@ -276,15 +286,23 @@ local function draw(quiet)
 end
 
 -- How bright a state is: full in reach, dimmer with a skill too low or out of reach.
-local READY = { ready = 1, locked = 0.5, far = 0 }
+local READY = { ready = 1, locked = 0.5, behind = 0.5, far = 0 }
 local function drop()
     now.leaving = nil
     frame:Hide()
     frame:ClearAllPoints()
     frame:SetParent(UIParent)
 end
+-- The light behind the character goes with the picture of the world.
+local function followSpot()
+    local x, y = ns.Kit.GroundDots.Spot(now.spot)
+    if not x then return end
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+end
 local function animate(_, elapsed)
     elapsed = min(elapsed or 0, 0.1)
+    if now.spot and not now.leaving then followSpot() end
     if now.leaving then
         now.leaving = now.leaving + elapsed
         if now.leaving >= LEAVE or S.Calm() then return drop() end
@@ -462,7 +480,7 @@ local function release(atOnce)
         return
     end
     showIcon(now.anchor, true)
-    now.anchor, now.retarget = nil, nil
+    now.anchor, now.retarget, now.spot, ns.Kit.shines = nil, nil, nil, nil
     local x, y = nil, nil
     if not atOnce and not S.Calm() then
         local ok, cx, cy = pcall(frame.GetCenter, frame)
@@ -476,8 +494,11 @@ local function release(atOnce)
     frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
     now.leaving = 0
 end
-local function attach(plate, state, kind, node, yards)
+-- On a nameplate, or with `spot` at a place behind the character (the nameplate is then the screen).
+local function attach(plate, state, kind, node, yards, place, spot)
     if not frame then build() end
+    -- the same node, only from the other side: it does not arrive again
+    local same = place ~= nil and now.place == place and now.leaving ~= nil
     now.leaving = nil
     frame:SetParent(plate)
     fitScale(plate)
@@ -485,7 +506,13 @@ local function attach(plate, state, kind, node, yards)
     local level = safe(plate.GetFrameLevel, plate)
     if level then frame:SetFrameLevel(max(level - 1, 0)) end
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", plate, "CENTER", 0, OFFSET_Y)
+    now.spot, now.place, ns.Kit.shines = spot, place, place
+    if spot then
+        frame:SetFrameStrata("BACKGROUND")
+        followSpot()
+    else
+        frame:SetPoint("CENTER", plate, "CENTER", 0, OFFSET_Y)
+    end
     if frame.SetIgnoreParentAlpha then frame:SetIgnoreParentAlpha(true) end
     local p = frame.plate
     if p.SetIgnoreParentScale then
@@ -496,7 +523,7 @@ local function attach(plate, state, kind, node, yards)
     showIcon(plate, false)
     now.anchor, now.state, now.pending, now.kind, now.node, now.yards = plate, state, nil, kind, node, yards
     now.band, now.quest = bandOf(state, node, kind), questLight(plate)
-    now.ready, now.appear, now.still, now.flash, now.wave = 0, 0, nil, 0, nil
+    now.ready, now.appear, now.still, now.flash, now.wave = 0, same and 1 or 0, nil, 0, nil
     now.phase, now.spin, now.ping = now.phase or 0, now.spin or 0, 1
     fillPlate()
     frame:Show()
@@ -524,26 +551,129 @@ local function propose(state, kind, node, yards)
     end
 end
 
+-- Behind the character --------------------------------------------------------------------------------------
+
+-- The places the light saw a node at, each { when, from how far }; the one right before the character where the game gives none now.
+local stood, empty, emptyAt = {}, nil, nil
+local lost, lostAt
+
+local function yardsOf(p, east, north) return sqrt((p.east - east) ^ 2 + (p.north - north) ^ 2) end
+-- How far off the way the character faces a place lies, 0 to pi; nil when the game does not tell.
+local function offOf(p, east, north)
+    local facing = safe(GetPlayerFacing)
+    if type(facing) ~= "number" then return nil end
+    return math.abs((math.atan2(east - p.east, p.north - north) - facing + math.pi) % (2 * math.pi) - math.pi)
+end
+-- The known place of a node seen in front: the nearest one that is in front, since two may lie close together.
+local function placeOf(node)
+    local map, east, north = ns.Here()
+    if not (node and map and east) then return nil end
+    local best, far = nil, SEEN_NEAR
+    for _, p in ipairs(R.Places(map)) do
+        if p.node == node and math.abs(p.east - east) <= far and math.abs(p.north - north) <= far then
+            local yards = yardsOf(p, east, north)
+            -- (right at the feet the angle says nothing)
+            if yards <= far and (yards < 1 or (offOf(p, east, north) or 0) <= FRONT) then best, far = p, yards end
+        end
+    end
+    return best, far
+end
+-- One plant stands at one place: its neighbours of the same node are forgotten.
+local function forgetNear(p)
+    for q in pairs(stood) do
+        if q.node == p.node and q.map == p.map and yardsOf(q, p.east, p.north) <= SEEN_NEAR then stood[q] = nil end
+    end
+end
+local function saw(p, yards)
+    local s = stood[p] or { 0, 0 }
+    s[1], s[2] = GetTime(), max(s[2], yards)
+    forgetNear(p)
+    stood[p] = s
+end
+-- Gathered by the player.
+function ns.NearTaken(p) forgetNear(p) end
+-- The nearest place that has something standing and is not right ahead. `other`: the game has something else picked,
+-- which says nothing about what is ahead.
+local function findBehind(other)
+    local map, east, north = ns.Here()
+    if not (map and east) then return nil end
+    local t, best, far = GetTime(), nil, BEHIND
+    local front
+    local function try(p, seenFrom)
+        local yards = yardsOf(p, east, north)
+        if yards > far or not takes(ns.NODES[p.node][2]) then return end
+        if yards <= max(AHEAD_NEAR, seenFrom or 0) and (offOf(p, east, north) or math.pi) <= AHEAD then
+            front = p
+            return
+        end
+        best, far = p, yards
+    end
+    for p, s in pairs(stood) do
+        if t - s[1] > SEEN_KEEP or p.map ~= map or ns.Bare(p) then stood[p] = nil else try(p, s[2]) end
+    end
+    for _, p in ipairs(ns.Standing()) do
+        if p.map == map then try(p) end
+    end
+    -- looked at, and the game gives nothing: somebody took it
+    if front ~= empty or other then empty, emptyAt = front, t end
+    if front and t - emptyAt >= GONE then stood[front] = nil end
+    return best
+end
+-- Nothing in front: the light goes to what stands behind, or out.
+local function behind(other)
+    local place = findBehind(other)
+    ns.Kit.behind = place
+    if not place then
+        lost = nil
+        return release()
+    end
+    local t = GetTime()
+    local x, _, outside = ns.Kit.GroundDots.Spot(place)
+    if x or outside then lost = nil
+    elseif lost ~= place then lost, lostAt = place, t end
+    local kind = ns.NODES[place.node][2]
+    if x then
+        now.spotAt = t
+        if now.spot ~= place then
+            release()
+            return attach(UIParent, "behind", kind, place.node, nil, place, place)
+        end
+    elseif now.spot ~= place or t - now.spotAt > SPOT_HOLD then
+        return release()
+    end
+    propose("behind", kind, place.node)
+end
+-- The place behind the character that the light cannot stand at, since nothing can be drawn in the world now.
+function ns.NearLost()
+    return running and lost and GetTime() - lostAt >= LOST and lost or nil
+end
+
 local function look()
     local unit, plate, unknown = resolve()
     if not unit then
         setGate(unknown == true)
-        return release()
+        return behind()
     end
     local kind, node, blocked
     if safe(UnitIsGameObject, unit) == true then kind, node, blocked = classify(unit) end
     if kind and not takes(kind) then kind = nil end
     setGate(kind ~= nil)
+    if not kind then return behind(true) end
+    ns.Kit.behind, lost, empty = nil, nil, nil
+    local place, from = placeOf(node)
+    if place then saw(place, from) end
     -- a nameplate just asked for comes with a later look
-    if not (kind and plate) then return release() end
+    if not plate then return release() end
     local state = stateOf(unit, blocked)
     local yards = state == "far" and node and select(2, placeNear(kind, FAR_NEAR, node)) or nil
     yards = yards and floor(yards + 0.5)
     if now.anchor ~= plate or now.retarget then
         release()
-        attach(plate, state, kind, node, yards)
+        attach(plate, state, kind, node, yards, place)
     else
         propose(state, kind, node, yards)
+        -- its place may be known only from nearer by
+        if place then now.place, ns.Kit.shines = place, place end
     end
 end
 
@@ -551,7 +681,6 @@ end
 
 local EVENTS = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_SOFT_INTERACT_CHANGED",
     "PLAYER_REGEN_DISABLED" }
-local running = false
 
 local function onEvent(_, event, a, b)
     if event == "NAME_PLATE_UNIT_ADDED" then
@@ -586,6 +715,8 @@ function ns.NearApply()
             events:Hide()
             events:UnregisterAllEvents()
             wipe(plates)
+            wipe(stood)
+            ns.Kit.behind, lost = nil, nil
         end
         gate = nil
         -- also what a crash left behind
