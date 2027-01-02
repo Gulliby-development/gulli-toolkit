@@ -38,6 +38,7 @@ one that is dead. Links are where releases or changelogs are read.
 | CraftsmansWrit | Craftman's Helper (github.com/emsw0rth/craftmanshelper, curseforge), Polestar guides (Merchant's Favor) |
 | BuffAdvisor | Forever Buff Advisor (curseforge, Grimnix; our data snapshot comes from it), Consumables Tracker, RaidBuffStatus, class consumable guides for WoW Forever (Wowhead, Method) |
 | SimpleMacros | MacroKit (curseforge, WoW Forever), kami-labs.fr and rankedboost.com macro guides, Icy Veins class macros |
+| Combat | HIVE Combat (GitHub hive-guild/hive-combat, MIT; our class rules follow it), TidyBoss, WeakAuras packs for WoW Forever, the class addons in the research report |
 | Gathering | GatherMate2 with Routes, ForeverGather, FarmHud, gathering guides for WoW Forever (Wowhead, Method) |
 
 ## Runeloader

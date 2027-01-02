@@ -12,7 +12,8 @@ Toolkit.api = 1
 -- Modules we make, shown in the hub even before they are installed.
 ns.KNOWN = { "QuestCleaner", "MobFinder", "Attune", "GroupBuffs", "Bulletin", "PartyQuests", "InstanceLimit",
              "BagSpace", "DungeonPrep", "QuickChat", "Chores", "Restock", "Merchant", "Mail",
-             "AutoQuest", "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering" }
+             "AutoQuest", "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering",
+             "Combat" }
 
 -- The hub's categories in sidebar order. A known module has its category here; another module
 -- names one of these keys in Register (category = "Items") or in its TOC (## X-Gulli-Category).
@@ -23,7 +24,7 @@ ns.CATEGORY_OF = {
     BagSpace = "Items", Restock = "Items", Merchant = "Items", Mail = "Items", Crates = "Items", FarmTrack = "Items", VendorFlip = "Items",
     CraftProfit = "Crafts", CraftsmansWrit = "Crafts", Treasury = "Crafts", Fishing = "Crafts", Gathering = "Crafts",
     Bulletin = "Social", QuickChat = "Social", Social = "Social",
-    XP = "Info", Legacy = "Info", Tooltip = "Info", MobFinder = "Info", Reminders = "Info", Chores = "Info", SimpleMacros = "Info",
+    XP = "Info", Legacy = "Info", Tooltip = "Info", MobFinder = "Info", Reminders = "Info", Chores = "Info", SimpleMacros = "Info", Combat = "Info",
 }
 
 -- Game API wrappers: the C_AddOns namespace with a fallback to the old globals.
@@ -542,7 +543,7 @@ end
 ns.PIN_TRIES = 40
 -- The modules whose button shows until the player turns it off; true: every module.
 ns.PIN_DEFAULT = { CraftProfit = true, Crates = true, DungeonPrep = true, GroupBuffs = true,
-                   WorthIt = true, VendorFlip = true, MyBisList = true, CraftsmansWrit = true, SimpleMacros = true, Treasury = true, BuffAdvisor = true }
+                   WorthIt = true, VendorFlip = true, MyBisList = true, CraftsmansWrit = true, SimpleMacros = true, Treasury = true, BuffAdvisor = true, Combat = true }
 
 function ns.PinDefault(key)
     return ns.PIN_DEFAULT == true or (type(ns.PIN_DEFAULT) == "table" and ns.PIN_DEFAULT[key] == true)

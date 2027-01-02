@@ -51,6 +51,14 @@ function ns.IsHawkSpell(id)
     return sameSpell(id, ns.HAWK_SPELLS, (hawkLook()))
 end
 
+-- Gulli Combat has the hawk bar now (2026-12-31): while it is loaded, this one stays away in every
+-- place. The bar goes from this module a few versions later.
+function ns.HawksMoved()
+    if type(GulliCombat) ~= "table" or type(GulliCombat.HasHawks) ~= "function" then return false end
+    local ok, yes = pcall(GulliCombat.HasHawks)
+    return ok and yes == true
+end
+
 -- The hunter knows Summon Hawk (any rank), or cast it in this session.
 function ns.HawkKnown()
     if not isHunter() then return false end
@@ -224,7 +232,7 @@ end
 
 -- The bar shows while its switch is on and the hunter knows the spell, and in the Unlock mode.
 function ns.HawkBarShown()
-    if not ns.db then return false end
+    if not ns.db or ns.HawksMoved() then return false end
     if ns.moving and isHunter() then return true end
     return ns.db.hawks == true and ns.HawkKnown()
 end

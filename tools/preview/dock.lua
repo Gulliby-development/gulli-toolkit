@@ -26,7 +26,7 @@ win:Hide()
 local key = name
 for _, k in ipairs({ "QuestCleaner", "MobFinder", "GroupBuffs", "Bulletin", "PartyQuests", "InstanceLimit",
     "Attune", "BagSpace", "DungeonPrep", "QuickChat", "Chores", "Restock", "Merchant", "Mail", "AutoQuest",
-    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering" }) do
+    "Tooltip", "XP", "Loot", "Social", "Reminders", "CraftProfit", "Legacy", "Crates", "FarmTrack", "Fishing", "WorthIt", "VendorFlip", "MyBisList", "CraftsmansWrit", "SimpleMacros", "Treasury", "BuffAdvisor", "Gathering", "Combat" }) do
     if k:lower() == name then key = k end
 end
 local function version(folder)

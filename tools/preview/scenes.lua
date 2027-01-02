@@ -2845,6 +2845,88 @@ S.fishing = { default = { spec = { interact = "F", skill = { 187, 225 } },
     steps = { spec = { interact = "F", skill = { 187, 225 } },
               open = function(ns, W) ns.Toggle(); fiPlay(ns, W); ns.howto = true; ns.Refresh() end } }
 
+-- Combat: a Retribution paladin at a raid boss, every frame on. The game's own drawing (an aura
+-- container, a cooldown sweep) is not there outside the game, so the pictures show the cells.
+local cbKeys -- ns.Rules.KeysOf of the scene
+local function cbIcons()
+    -- without the game's containers our own clock draws the effects
+    C_AddOns.LoadAddOn = function() return false end
+    local spells = { [7386] = "Ability_Warrior_Sunder", [770] = "Spell_Nature_FaerieFire", [1311680] = "Spell_Shadow_ChillTouch",
+        [23605] = "Spell_Holy_ElunesGrace", [1160] = "Ability_Warrior_WarCry", [6343] = "Spell_Nature_ThunderClap",
+        [1130] = "Ability_Hunter_SniperShot", [20375] = "Ability_Warrior_InnerRage" }
+    local keys = { judgement = "Spell_Holy_RighteousFury", holyStrike = "Ability_ThunderBolt", exorcism = "Spell_Holy_Excorcism_02",
+        hammerOfWrath = "Ability_ThunderClap", vengeanceBuff = "Ability_Racial_Avatar",
+        consecration = "Spell_Holy_InnerFire", holyShock = "Spell_Holy_SearingLight", judgementDebuff = "Spell_Holy_RighteousFury",
+        holyWrath = "Spell_Holy_Excorcism" }
+    C_Spell.GetSpellTexture = function(id)
+        if spells[id] then return "Interface\\Icons\\" .. spells[id] end
+        for _, key in ipairs(cbKeys and cbKeys(id) or {}) do
+            if keys[key] then return "Interface\\Icons\\" .. keys[key] end
+        end
+        return "Interface\\Icons\\Spell_Holy_HolyBolt"
+    end
+    local items = { [901] = "INV_Jewelry_Talisman_08", [902] = "INV_Misc_Head_Dragon_01", [903] = "INV_Jewelry_Necklace_13",
+        [11] = "INV_Mace_36", [12] = "INV_Shield_06", [21] = "INV_Sword_39" }
+    C_Item.GetItemIconByID = function(id) return "Interface\\Icons\\" .. (items[id] or "INV_Misc_QuestionMark") end
+end
+local cbAll = setmetatable({}, { __index = function() return true end })
+local function cbSpec(db)
+    return { class = "PALADIN", tree = 3, spells = cbAll, target = { boss = true }, db = db,
+             worn = { [13] = 901, [14] = 902, [16] = 21 }, bags = { [903] = 1 },
+             cdb = { weapons = { { 21 }, { 11, 12 } }, weaponKey = "SHIFT-F" } }
+end
+local function cbHub() GulliToolkit = { Register = function() return true end, Unlock = function() end } end
+S.combat = {
+    default = { spec = cbSpec({ show_cooldowns = true, show_debuffs = true, show_swing = true, show_fight = true }),
+                before = function() cbIcons(); cbHub() end, open = function(ns) ns.Toggle() end },
+    class = { spec = cbSpec({ show_cooldowns = true, show_next = true, off = { ["cooldowns.consecration"] = true } }),
+              before = function()
+                  cbIcons(); cbHub()
+                  C_Spell.GetSpellName = function(id)
+                      local key = (cbKeys and cbKeys(id) or {})[1]
+                      return key and (key:sub(1, 1):upper() .. key:sub(2):gsub("Buff", ""):gsub("Debuff", ""):gsub("(%u)", " %1")) or nil
+                  end
+              end,
+              open = function(ns) cbKeys = ns.Rules.KeysOf; ns.Relay(); ns.Toggle(); ns.ShowTab(2) end },
+    gear = { spec = (function()
+                 local sp = cbSpec({ show_weapons = true, show_trinkets = true, autoTrinket13 = true })
+                 sp.cdb.trinkets = { [3] = { [13] = { 901, 903, 0, 902 } } }
+                 return sp
+             end)(),
+             before = function() cbIcons(); cbHub(); C_Item.GetItemNameByID = function(id) return ({ [901] = "Diamond Flask", [902] = "Blackhand's Breadth", [903] = "Earthstrike" })[id] end end,
+             open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
+    cards = { spec = cbSpec({ show_cards = true }), before = function() cbIcons(); cbHub() end, open = function(ns) ns.Toggle(); ns.ShowTab(4) end },
+    enemies = { spec = cbSpec({ show_boss = true }), before = function() cbIcons(); cbHub(); C_Spell.GetSpellName = function(id) return ({ [7386] = "Sunder Armor", [770] = "Faerie Fire" })[id] or "Judgement of Wisdom" end end,
+                open = function(ns) ns.Toggle(); ns.ShowTab(5) end },
+    sounds = { spec = cbSpec({ soundProc = "alarm3", soundMiss = "own:kick.ogg" }), before = function() cbIcons(); cbHub() end,
+               open = function(ns) ns.Toggle(); ns.ShowTab(6) end },
+    alone = { spec = cbSpec({ show_cooldowns = true, show_fight = true }), before = cbIcons, open = function(ns) ns.Toggle() end },
+    fight = { spec = cbSpec({ show_next = true, show_cooldowns = true, show_debuffs = true, show_procs = true, show_power = true, show_swing = true,
+                              show_fight = true, show_boss = true, show_trinkets = true, show_weapons = true,
+                              at = { fight = { "CENTER", "CENTER", 0, 120 }, boss = { "CENTER", "CENTER", 0, 70 },
+                                     trinkets = { "CENTER", "CENTER", 170, -120 }, weapons = { "CENTER", "CENTER", 170, -170 } } }),
+              before = function()
+                  cbIcons(); cbHub()
+                  local stage = CreateFrame("Frame", "GulliCombatStage", UIParent)
+                  stage:SetSize(520, 460)
+                  stage:SetPoint("CENTER", 0, -40)
+                  local bg = stage:CreateTexture(nil, "BACKGROUND")
+                  bg:SetAllPoints()
+                  bg:SetColorTexture(0.16, 0.2, 0.16, 1)
+              end,
+              open = function(ns, W)
+                  cbKeys = ns.Rules.KeysOf
+                  ns.Relay()
+                  W.Fight(); W.Cast(20375)
+                  W.now = W.now + 134
+                  W.Cast(20375)
+                  for _ = 1, 3 do W.Fire("PLAYER_SWING", 3.4, 0); W.now = W.now + 2 end
+                  W.combat = false
+                  ns.RefreshFrames()
+              end,
+              crop = "GulliCombatStage" },
+}
+
 -- Gathering: a herbalist and miner in Arathi Highlands. The zones carry their English names, or the
 -- names of tools/preview/gathering.lua in the preview's language.
 local gaData = dofile("tools/preview/gathering.lua")

@@ -1580,6 +1580,26 @@ test("the hawk bar is off at first, only a hunter gets it, and the switch shows 
     GulliToolkit = nil
 end)
 
+test("with Gulli Combat the hawk bar shows nowhere here, and it may ask for the switch and place", function()
+    local got
+    Fake({ class = "HUNTER", known = { HAWK }, db = { hawks = true, hawkPoint = { "CENTER", "CENTER", 4, 5 } } })
+    GulliToolkit = { Register = function(m) got = m end }
+    GulliCombat = { api = 1, HasHawks = function() return true end }
+    local ns = Load()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    eq(#got.frames, 1)
+    eq(ns.HawkBarShown(), false)
+    ns.moving = true
+    eq(ns.HawkBarShown(), false, "nor in the Unlock mode")
+    eq(ns.Extras("HUNTER").hawks, false)
+    local h = GulliReminders.HawkBar()
+    eq(h.shown, true)
+    eq(h.point[4], 5)
+    h.point[4] = 9
+    eq(ns.db.hawkPoint[4], 5, "a copy")
+    GulliToolkit, GulliCombat = nil, nil
+end)
+
 test("loading builds no hawk bar while it is off", function()
     _G.GulliRemindersHawks = nil
     Fake({ class = "HUNTER", fresh = true, known = { HAWK } })
