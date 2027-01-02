@@ -142,7 +142,8 @@ ns.On("UNIT_SPELLCAST_SENT", function(unit, name)
     sent = nil
     name = ns.Str(name)
     for _, u in ipairs({ "target", "mouseover", "focus" }) do
-        if name and not sent and yes(UnitExists, u) and yes(UnitCanAttack, "player", u) and ns.Str((UnitName(u))) == name then sent = u end
+        -- yes() gives nothing for a hidden name (pcall, then ns.Game.Plain)
+        if name and not sent and yes(UnitExists, u) and yes(UnitCanAttack, "player", u) and yes(UnitName, u) == name then sent = u end
     end
 end)
 ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, id)
