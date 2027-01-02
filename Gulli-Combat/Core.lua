@@ -117,6 +117,7 @@ function ns.Learned()
     known, ns.tree = {}, nil
     ns.Rules.Game.Forget()
     if ns.Relay then ns.Relay() end
+    if ns.Refresh then ns.Refresh() end
 end
 
 -- Settings ----------------------------------------------------------------------------------------

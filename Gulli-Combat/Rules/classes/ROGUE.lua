@@ -18,6 +18,7 @@ end
 -- finisher without points (Usable false), so a key told here can be pressed as far as anyone may know.
 local function rogue(builder, order)
     return function(s)
+        local builder = s.Known(builder) == false and "sinisterStrike" or builder
         if s.enemy == false then return builder, "noEnemy", true end
         if s.Usable("riposte") == true and s.Hits("riposte") then return "riposte", "parry" end
         local key, why = finish(s, order)

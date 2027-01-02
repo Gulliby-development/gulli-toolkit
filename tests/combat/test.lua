@@ -249,6 +249,49 @@ test("the next step shows what the rules would press, for every tree, and never 
     end
 end)
 
+test("the next step never shows a spell not learned, nor the sweep of the one before", function()
+    local function without(key)
+        return setmetatable({}, { __index = function(_, id)
+            for _, r in ipairs(RANKS[key]) do if r == id then return nil end end
+            return true
+        end })
+    end
+    Fake({ class = "ROGUE", tree = 1, spells = EVERY })
+    RANKS = Load().Rules.RANKS
+    for _, c in ipairs({ { "ROGUE", 1, "mutilate", "sinisterStrike" }, { "PALADIN", 2, "sealOfFury", "sealOfRighteousness" } }) do
+        Fake({ class = c[1], tree = c[2], spells = without(c[3]), target = {}, db = on("next") })
+        local ns = Load()
+        W.Fight()
+        ns.RefreshFrames()
+        eq(ns.ShowNow().next ~= c[3], true, c[3])
+    end
+    Fake(with(RET, { db = on("next") }))
+    local ns = Load()
+    W.Fight(); ns.RefreshFrames()
+    local cleared
+    local f = ns.BuiltFrame("next")
+    f.cell.cd.Clear = function() cleared = true end
+    ns.frameOf.next.paint(f, {})
+    eq(cleared, true)
+    -- every cooldown taken out: the Unlock mode still has something to place
+    Fake(with(RET, { db = {} }))
+    ns = Load()
+    for _, a in ipairs(ns.Abilities("cooldowns")) do ns.SetOff(a.off, true) end
+    ns.Move(true)
+    eq(ns.BuiltFrame("next"):IsShown(), true)
+    RANKS = nil
+end)
+
+test("the open class page follows a talent switch", function()
+    Fake(with(RET, {}))
+    local ns = Load()
+    ns.Toggle(); ns.ShowTab(2)
+    local was = ns.Parts().class
+    W.tree = 1
+    ns.Learned()
+    assert(ns.Parts().class ~= was)
+end)
+
 test("an ability switched off leaves its frame, the next one takes the room, the advice stays", function()
     Fake(with(RET, { db = on("cooldowns", "next") }))
     local ns = Load()

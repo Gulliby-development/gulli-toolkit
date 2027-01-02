@@ -59,7 +59,7 @@ local function prot(s)
         return "holyShield", "missing"
     end
     if s.enemy == false then return "judgement", "noEnemy", true end
-    if not sealUp(s) then return "sealOfFury", "noSeal" end
+    if not sealUp(s) then return s.Known("sealOfFury") == false and "sealOfRighteousness" or "sealOfFury", "noSeal" end
     if s.Hits("holyStrike") then return "holyStrike", "ready" end
     if s.Hits("judgement") then return "judgement", "ready" end
     if s.Talent("swiftJudgement") > 0 and s.Hits("swiftJudgement") then return "swiftJudgement", "ready" end

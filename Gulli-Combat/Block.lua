@@ -54,9 +54,9 @@ ns.Frame{ key = "next", at = { "CENTER", "CENTER", -160, -140 }, size = { B.NEXT
         if not (sample or ns.BlockShows()) then return nil end
         local now = ns.ShowNow()
         local key = now and now.next
-        if key and ns.KeyIcon(key) then return { key = key, hold = now.hold and not sample } end
-        local first = sample and ns.RowsOf("cooldowns", 1)[1]
-        return first and { key = (R.Item(first)) } or nil
+        -- a rule may name a spell the character has not learned yet: then there is nothing to say
+        if key and ns.KeyIcon(key) and R.Game.Known(key) ~= false then return { key = key, hold = now.hold and not sample } end
+        return sample and {} or nil
     end,
     build = function(f)
         f.cell = CreateFrame("Frame", nil, f)
@@ -69,10 +69,11 @@ ns.Frame{ key = "next", at = { "CENTER", "CENTER", -160, -140 }, size = { B.NEXT
     end,
     paint = function(f, v)
         local b = f.cell
-        b:SetIcon(ns.KeyIcon(v.key))
+        b:SetIcon(v.key and ns.KeyIcon(v.key) or ns.OPT_ICON.next)
         b:SetDone(v.hold)
         b:SetState(not v.hold and "ok" or nil)
-        R.Game.Sweep(b.cd, v.key)
+        -- the sweep of the ability before must not stay on this one
+        if not (v.key and R.Game.Sweep(b.cd, v.key)) then b.cd:Clear() end
     end }
 
 -- Cooldowns ----------------------------------------------------------------------------------------
