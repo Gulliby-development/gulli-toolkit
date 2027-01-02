@@ -127,6 +127,29 @@ local function buyStop(n)
 end
 ns.PinBuyStop = buyStop
 
+-- What the buy stops of a route buy, item by item: an item bought at the auction and, what that
+-- lacks, at a vendor is one entry with the units of both and their mean price. `left(i, k, l)`:
+-- the units of a line still to buy.
+local function buysOf(route, left)
+    local out = {}
+    for i, node in ipairs(route or {}) do
+        if buyStop(node) then
+            for k, l in ipairs(node.lines or {}) do
+                local e = out[buyKey(l)]
+                if not e then
+                    e = { n = 0, left = 0, cost = 0, price = 0, name = l.pname or l.name, id = l.id or l.pattern, recipe = l.recipe, kind = node.kind }
+                    out[buyKey(l)] = e
+                end
+                e.n, e.left, e.cost = e.n + l.n, e.left + (left and left(i, k, l) or l.n), e.cost + l.n * (l.price or 0)
+                e.price = e.n > 0 and e.cost / e.n or 0
+                e.at = e.at or {}
+                e.at[node.kind] = l.price
+            end
+        end
+    end
+    return out
+end
+
 local function totals(pin)
     local spent, left, planLeft, haveN, ofN = 0, 0, 0, 0, 0
     pin.leftList = {}
@@ -163,7 +186,7 @@ function ns.PinSync(pin, route, state, shown)
         pin.rebase, rebased[pin] = nil, nil
         local need = {}
         for _, node in ipairs(route or {}) do
-            if buyStop(node) then for _, l in ipairs(node.lines or {}) do need[buyKey(l)] = l.n end end
+            if buyStop(node) then for _, l in ipairs(node.lines or {}) do need[buyKey(l)] = (need[buyKey(l)] or 0) + l.n end end
         end
         for key, b in pairs(pin.buys) do
             local had = math.max(0, b.n - (b.left or b.n))
@@ -172,21 +195,17 @@ function ns.PinSync(pin, route, state, shown)
         end
     end
     local seen = {}
-    for _, node in ipairs(route or {}) do
-        if buyStop(node) then
-            for _, l in ipairs(node.lines or {}) do
-                local key = buyKey(l)
-                local b = pin.buys[key]
-                if not b then
-                    b = { n = l.n, price = l.price or 0, name = l.pname or l.name, id = l.id or l.pattern, recipe = l.recipe, kind = node.kind }
-                    pin.buys[key] = b
-                end
-                if l.n > b.n then b.n = l.n end
-                b.left, b.now, b.kind = l.n, l.price or b.price, node.kind
-                if not b.name or b.name:sub(1, 1) == "#" then b.name = l.pname or l.name end
-                seen[key] = true
-            end
+    for key, e in pairs(buysOf(route)) do
+        local b = pin.buys[key]
+        if not b then
+            b = { n = e.n, price = e.price, name = e.name, id = e.id, recipe = e.recipe, kind = e.kind,
+                  at = e.at } -- the unit price at each place, so a line is set beside its own
+            pin.buys[key] = b
         end
+        if e.n > b.n then b.n = e.n end
+        b.left, b.now, b.kind = e.n, e.price, e.kind
+        if not b.name or b.name:sub(1, 1) == "#" then b.name = e.name end
+        seen[key] = true
     end
     for key, b in pairs(pin.buys) do if not seen[key] then b.left = 0 end end
     -- the stops on the screen (the whole way's, or with `ahead` off one run's)
@@ -194,7 +213,10 @@ function ns.PinSync(pin, route, state, shown)
         if buyStop(node) then
             for _, l in ipairs(node.lines or {}) do
                 local b = pin.buys[buyKey(l)]
-                if b then l.pinOf, l.pinHave, l.pinPrice = b.n, b.n - b.left, b.price end
+                if b then
+                    l.pinOf, l.pinHave = b.n, b.n - b.left
+                    l.pinPrice = type(b.at) == "table" and tonumber(b.at[node.kind]) or b.price
+                end
             end
             node.bought = {}
             local keys = {}
@@ -213,12 +235,11 @@ local function syncSim(pin, v)
     local route = ns.SimShopping(v)
     local prog = ns.SimShopProgress(route, v.state)
     pin.buys = {}
-    for i, node in ipairs(route) do
-        for k, l in ipairs(node.lines or {}) do
-            local e = prog[i] and prog[i].lines[k]
-            pin.buys[buyKey(l)] = { n = l.n, left = e and e.left or l.n, price = l.price or 0, now = l.price or 0,
-                                    name = l.pname or l.name, id = l.id or l.pattern, recipe = l.recipe, kind = node.kind }
-        end
+    for key, e in pairs(buysOf(route, function(i, k, l)
+        local p = prog[i] and prog[i].lines[k]
+        return p and p.left or l.n
+    end)) do
+        pin.buys[key] = { n = e.n, left = e.left, price = e.price, now = e.price, name = e.name, id = e.id, recipe = e.recipe, kind = e.kind }
     end
     totals(pin)
     pin.skill = pin.from
@@ -260,19 +281,26 @@ function ns.PinStatus(v)
         if prof and prof.skill then out.skill = prof.skill end
         if (v.leg or 1) == 1 and ns.RunProgress then
             local prog = ns.RunProgress()
+            local done = {}
             for i, node in ipairs(v.route or {}) do
                 if buyStop(node) then
                     for k, l in ipairs(node.lines or {}) do
                         local e = prog[i] and prog[i].lines[k]
+                        -- an item on two stops is there once both lines are
+                        local key = buyKey(l)
+                        if e and l.pinOf then
+                            done[key] = done[key] or { all = true }
+                            if not e.done then done[key].all = false elseif e.got > 0 then done[key].got = true end
+                        end
                         if e and e.got > 0 and l.pinOf then
                             out.spent = out.spent + e.got * (l.pinPrice or l.price or 0)
                             out.left = out.left - e.got * (l.price or 0)
                             out.planLeft = out.planLeft - e.got * (l.pinPrice or l.price or 0)
-                            if e.done then out.haveN = out.haveN + 1 end
                         end
                     end
                 end
             end
+            for _, d in pairs(done) do if d.all and d.got then out.haveN = out.haveN + 1 end end
         end
     end
     out.left, out.planLeft = math.max(0, out.left), math.max(0, out.planLeft)
