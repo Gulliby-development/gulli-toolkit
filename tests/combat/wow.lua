@@ -271,8 +271,9 @@ function Fake(spec)
     }
     C_ChatInfo = { RegisterAddonMessagePrefix = function(p) W.prefixes = (W.prefixes or "") .. p .. " " end }
     IsInGroup = function() return true end
-    SetOverrideBindingClick = function(owner, _, key, name) W.bindings[key] = name end
-    ClearOverrideBindings = function() W.bindings = {} end
+    SetOverrideBindingClick = function(owner, _, key, name) W.bindings[key] = name; W.boundBy[key] = owner end
+    W.boundBy = {}
+    ClearOverrideBindings = function(owner) for k, o in pairs(W.boundBy) do if o == owner then W.bindings[k], W.boundBy[k] = nil, nil end end end
     IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = function() return false end, function() return false end, function() return false end
     GetTotemInfo = function() if W.hide and W.combat then return W.Hidden(), W.Hidden(), W.Hidden(), W.Hidden(), W.Hidden() end return false end
     dofile("tests/fakeapis.lua").Reminders(spec.reminders)

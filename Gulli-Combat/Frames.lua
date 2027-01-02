@@ -112,6 +112,7 @@ function ns.Relay()
     ns.PlaceFrames()
     ns.RefreshFrames()
     if ns.Block then ns.Block.Sounds() end
+    for _, fn in ipairs(ns.onRelay) do fn() end
 end
 
 -- Does the class block show now: in a fight, or always when the player wants it.

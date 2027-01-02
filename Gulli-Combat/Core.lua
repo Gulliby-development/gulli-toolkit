@@ -33,6 +33,41 @@ ns.OPT_ICON = {
     soundDrop = "Interface\\Icons\\INV_Misc_Drum_01",
     next = "Interface\\Icons\\Ability_Hunter_MasterMarksman",
     alpha = "Interface\\Icons\\Spell_Nature_Invisibilty",
+    items = "Interface\\Icons\\INV_Potion_27",
+    range = "Interface\\Icons\\Ability_Warrior_Charge",
+    totem = "Interface\\Icons\\Spell_Nature_Windfury",
+    others = "Interface\\Icons\\Spell_Shadow_AbominationExplosion",
+    cards = "Interface\\Icons\\Spell_Holy_SealOfMight",
+    gearProcs = "Interface\\Icons\\Spell_Holy_BlessingOfStrength",
+    potions = "Interface\\Icons\\INV_Potion_54",
+    fearWard = "Interface\\Icons\\Spell_Holy_Excorcism",
+    rangeNoPvp = "Interface\\Icons\\INV_BannerPVP_02",
+    markExecute = "Interface\\Icons\\INV_Sword_48",
+    markReady = "Interface\\Icons\\Ability_MeleeDamage",
+    markLoose = "Interface\\Icons\\Spell_Nature_Reincarnation",
+    markThreat = "Interface\\Icons\\Ability_Hunter_MasterMarksman",
+    cardLog = "Interface\\Icons\\INV_Misc_Book_09",
+    cardPlate = "Interface\\Icons\\INV_Misc_Note_01",
+    cardTime = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    cardSeals = "Interface\\Icons\\Ability_Warrior_InnerRage",
+    cardAllSeals = "Interface\\Icons\\Spell_Holy_HolySmite",
+    cardWind = "Interface\\Icons\\Spell_Nature_Cyclone",
+    cardExtra = "Interface\\Icons\\Spell_Nature_Windfury",
+    cardSpells = "Interface\\Icons\\Spell_Nature_Lightning",
+    cardMiss = "Interface\\Icons\\Ability_Kick",
+    autoTrinket = "Interface\\Icons\\Spell_Nature_TimeStop",
+    trinketEarly = "Interface\\Icons\\INV_Misc_PocketWatch_02",
+    trinketMount = "Interface\\Icons\\Ability_Mount_RidingHorse",
+    trinketNames = "Interface\\Icons\\INV_Misc_Note_02",
+    trinketColumn = "Interface\\Icons\\INV_Misc_Gear_02",
+    trinketReady = "Interface\\Icons\\Spell_ChargePositive",
+    trinketGap = "Interface\\Icons\\INV_Misc_Spyglass_01",
+    trinketOpen = "Interface\\Icons\\INV_Misc_Eye_01",
+    trinketKey = "Interface\\Icons\\INV_Misc_Key_04",
+    soundNext = "Interface\\Icons\\Ability_Hunter_MasterMarksman",
+    soundCard = "Interface\\Icons\\INV_Misc_Horn_01",
+    soundMiss = "Interface\\Icons\\Ability_Kick",
+    soundThreat = "Interface\\Icons\\Ability_Physical_Taunt",
     unlock = "Interface\\Icons\\INV_Misc_Gear_01",
 }
 
@@ -44,13 +79,25 @@ ns.DEFAULTS = {
     alpha = 100,         -- how solid the frames are, in percent
     hideGame = false,    -- the game's own swing bars rest while ours show
     countdown = true,    -- the pull countdown in the fight timer's place
-    soundProc = false,   -- a sound when a proc comes up
-    soundDrop = false,   -- a sound when a main effect of yours ends on the target
+    -- the sound of each event, "" for none (Sounds.lua): a proc, a main effect that ended on the target,
+    -- a new next step, a card, a missed interrupt or taunt, somebody close to pulling a tank's enemy
+    soundProc = "", soundDrop = "", soundNext = "", soundCard = "", soundMiss = "", soundThreat = "",
+    gearProcs = true, potions = true, fearWard = true, -- what the item frame shows
+    totemBuff = 0,       -- the effect of Windfury Totem as this client has it, 0 until it was seen (Totem.lua)
+    rangeNoPvp = false,  -- no "out of reach" against players
+    markExecute = false, markReady = false, markLoose = false, markThreat = false, -- marks at the nameplates
+    -- the cards: which kinds, how long, where, and whether the combat log tells them (Log.lua)
+    cardSeals = true, cardAllSeals = false, cardWind = true, cardExtra = true, cardSpells = true, cardMiss = true,
+    cardTime = 2, cardPlate = true, cardLog = false,
+    -- trinkets: a slot that changes by itself, 30 seconds early, the riding trinket and its slot, the look
+    autoTrinket13 = false, autoTrinket14 = false, trinketEarly = true, trinketMount = false, trinketMountSlot = 14,
+    trinketNames = false, trinketColumn = false, trinketReady = false, trinketGap = 6, trinketOpen = "click",
     -- what the class rules ask the player (ns.CHOICES in Kit.lua)
     sealCopies = 3, wrathNeed = 4, furyFirst = "ww", fireFill = false, weaveWindow = 0.5,
 }
 -- A number setting stays inside these bounds.
-ns.RANGE = { scale = { 70, 160 }, alpha = { 30, 100 }, sealCopies = { 1, 3 }, wrathNeed = { 1, 4 }, weaveWindow = { 0.1, 1.5 } }
+ns.RANGE = { scale = { 70, 160 }, alpha = { 30, 100 }, sealCopies = { 1, 3 }, wrathNeed = { 1, 4 }, weaveWindow = { 0.1, 1.5 },
+    cardTime = { 1, 5 }, totemBuff = { 0, 1e9 }, trinketGap = { 0, 20 } }
 ns.SIZE_MIN, ns.SIZE_MAX = 50, 200
 
 ns.FRAMES, ns.frameOf = {}, {}
@@ -134,7 +181,7 @@ function ns.Shown(key) return ns.db ~= nil and ns.db["show_" .. key] == true end
 function ns.Reset()
     if not ns.db then return end
     for k, v in pairs(ns.DEFAULTS) do ns.db[k] = v end
-    ns.db.at, ns.db.off = {}, {}
+    ns.db.at, ns.db.off, ns.db.boss = {}, {}, {}
     ns.OffChanged()
     if ns.PlaceFrames then ns.PlaceFrames() end
     if ns.Relay then ns.Relay() end
@@ -160,12 +207,17 @@ local function point(p)
         and ns.Num(p[3]) and ns.Num(p[4]) and true or false
 end
 function ns.Mend(db)
-    ns.Skin.SavedTables(db, "at", "cvars", "off")
+    ns.Skin.SavedTables(db, "at", "cvars", "off", "boss", "logBack")
     ns.Skin.FillDefaults(db, ns.DEFAULTS)
     for k, v in pairs(ns.DEFAULTS) do if type(db[k]) ~= type(v) then db[k] = v end end
     for k, r in pairs(ns.RANGE) do db[k] = math.max(r[1], math.min(r[2], db[k])) end
     if db.furyFirst ~= "bt" then db.furyFirst = "ww" end
     if type(db.off) ~= "table" then db.off = {} end
+    if type(db.boss) ~= "table" then db.boss = {} end
+    for k, v in pairs(db.boss) do if type(k) ~= "string" or type(v) ~= "boolean" then db.boss[k] = nil end end
+    if db.trinketMountSlot ~= 13 then db.trinketMountSlot = 14 end
+    if db.trinketOpen ~= "hover" and db.trinketOpen ~= "shift" then db.trinketOpen = "click" end
+    ns.MendSounds(db)
     for k, v in pairs(db.off) do if type(k) ~= "string" or v ~= true then db.off[k] = nil end end
     if type(db.at) ~= "table" then db.at = {} end
     if type(db.cvars) ~= "table" then db.cvars = {} end
@@ -177,7 +229,7 @@ end
 -- `always` asks for (a window that closes, the end of a fight).
 
 local heard = {}
-ns.onPause, ns.onStart = {}, {}
+ns.onPause, ns.onStart, ns.onRelay = {}, {}, {} -- what runs at a pause, at the start, after a setting changed
 function ns.On(event, fn, always)
     heard[event] = heard[event] or {}
     table.insert(heard[event], { fn = fn, always = always })
@@ -274,7 +326,7 @@ do
     end
     register({
         -- what Export / import of the hub carries: settings only, never data
-        export = function() return { { db = "GulliCombatDB", keys = ns.DEFAULTS, also = { "off" } } } end,
+        export = function() return { { db = "GulliCombatDB", keys = ns.DEFAULTS, also = { "off", "boss" } } } end,
         key = "Combat",
         icon = "Interface\\AddOns\\Gulli-Combat\\icon",
         slash = "/gcb",
@@ -284,6 +336,6 @@ do
         reset = function() ns.Reset() end,
         move = function(on) ns.Move(on) end,
         frames = ns.hubFrames,
-        options = { option("combatOnly"), option("countdown"), option("hideGame"), option("soundProc"), option("soundDrop") },
+        options = { option("combatOnly"), option("countdown"), option("hideGame"), option("markExecute"), option("cardLog") },
     })
 end

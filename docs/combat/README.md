@@ -27,10 +27,17 @@ Combat knows all nine classes and their talent trees. It shows a few small frame
 - **Fight timer.** How long the fight lasts, with the boss's name. Before the pull it shows the countdown of the game, DBM or BigWigs.
 - **Hawks.** A hunter's hawks and the time each has left. This bar moved here from Gulli Reminders, with your switch and place.
 - **Tank timer.** The big defensives that run now: your own as a tank, the tanks' as a healer.
-- **Boss debuffs.** The seven main debuffs on a boss, whoever put them there.
-- **Trinkets.** Your two trinkets with their cooldowns. A left click uses one, a right click picks another from your bags. In a fight the change waits for its end.
+- **Boss debuffs.** The debuffs on a boss, whoever put them there. Pick them one by one, or take a set for your role.
+- **Other targets.** Your effects on up to four more enemies, each with the one that ends first.
+- **Hit cards.** What a special hit did, for a moment beside the target: seal hits, Windfury, extra attacks, the big hit of your class. Also whether your interrupt worked and whether a taunt missed.
+- **Item effects.** Procs of weapons, enchants and sets, combat potions and Fear Ward, with the time left.
+- **Out of reach.** A word in the middle when your swing does not reach the target.
+- **Marks at the nameplates.** Execute, Hammer of Wrath or Shadow Word: Death at 20% health, Overpower while you can use it, and for a tank loose enemies and a threat warning.
+- **Windfury Totem.** A shaman sees who of the party has its effect.
+- **Trinkets.** Your two trinkets with their cooldowns. A left click uses one, a right click picks another from your bags. In a fight the change waits for its end. Save pairs, mark favourites, hide the ones you never wear.
+- **Trinkets by themselves.** Each talent tree has a list for each slot. Out of a fight the first ready trinket of the list goes on. It waits while the worn one still works. A riding trinket can go on with your mount.
 - **Weapon swap.** Save two weapon sets and switch between them with one button or key, also in a fight.
-- **Sounds.** One for a proc and one for an effect that ended. Both are off at first.
+- **Sounds.** Choose a sound for a proc, an ended effect, the next step, a card, a miss and a threat warning, or use your own file. All are off at first.
 
 ## Make it yours
 
@@ -77,6 +84,18 @@ Yes, when you switch on the frame **Next step**. It is off at first, like every 
 </details>
 
 <details>
+<summary><b>Why do the cards show amounts only when I am alone?</b></summary>
+
+In a group the game does not say whose hit it was. Switch on **From the combat log** on the **Cards** page and reload once. It gives the filter "My actions" of the game's combat log its own colors, and the color then tells your hits from others'. When you switch it off, your colors come back.
+</details>
+
+<details>
+<summary><b>Where are missing buffs, food and potions?</b></summary>
+
+Gulli Reminders shows missing buffs, stances, poisons and pets. Buff Advisor knows the consumables. Combat leaves those to them.
+</details>
+
+<details>
 <summary><b>Where is my hawk bar from Gulli Reminders?</b></summary>
 
 It is here now. While Combat is installed, Reminders does not show it. Your switch and its place came over the first time you logged in. When you switch Combat off in the hub, the bar rests with it.
@@ -91,5 +110,5 @@ Not yet in WoW Forever itself. It is tested on a fake game client, and the pictu
 <details>
 <summary><b>Licences</b></summary>
 
-The addon is GPL-3.0. Some of its class rules come from an MIT licensed project; the notice is in `LICENSES.txt` in the addon's folder.
+The addon is GPL-3.0. Some of its class rules come from an MIT licensed project; the notice is in `LICENSES.txt` in the addon's folder. The font of the amounts is made from Fira Sans (SIL Open Font License).
 </details>

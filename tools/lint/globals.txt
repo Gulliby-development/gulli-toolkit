@@ -586,3 +586,12 @@ EquipItemByName
 GetInventoryItemCooldown
 C_StringUtil
 CustomAuraContainerAuraProcessingPolicy
+UnitHealthPercent
+CurveConstants
+Blizzard_CombatLog_Filters
+QUICKBUTTON_NAME_MY_ACTIONS
+UnitThreatSituation
+UnitDetailedThreatSituation
+PlaySoundFile
+CopyTable
+AuraContainerSortMethod

@@ -2888,8 +2888,18 @@ S.combat = {
                   end
               end,
               open = function(ns) cbKeys = ns.Rules.KeysOf; ns.Relay(); ns.Toggle(); ns.ShowTab(2) end },
-    weapons = { spec = cbSpec({ show_weapons = true }), before = function() cbIcons(); cbHub() end,
-                open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
+    gear = { spec = (function()
+                 local sp = cbSpec({ show_weapons = true, show_trinkets = true, autoTrinket13 = true })
+                 sp.cdb.trinkets = { [3] = { [13] = { 901, 903, 0, 902 } } }
+                 return sp
+             end)(),
+             before = function() cbIcons(); cbHub(); C_Item.GetItemNameByID = function(id) return ({ [901] = "Diamond Flask", [902] = "Blackhand's Breadth", [903] = "Earthstrike" })[id] end end,
+             open = function(ns) ns.Toggle(); ns.ShowTab(3) end },
+    cards = { spec = cbSpec({ show_cards = true }), before = function() cbIcons(); cbHub() end, open = function(ns) ns.Toggle(); ns.ShowTab(4) end },
+    enemies = { spec = cbSpec({ show_boss = true }), before = function() cbIcons(); cbHub(); C_Spell.GetSpellName = function(id) return ({ [7386] = "Sunder Armor", [770] = "Faerie Fire" })[id] or "Judgement of Wisdom" end end,
+                open = function(ns) ns.Toggle(); ns.ShowTab(5) end },
+    sounds = { spec = cbSpec({ soundProc = "alarm3", soundMiss = "own:kick.ogg" }), before = function() cbIcons(); cbHub() end,
+               open = function(ns) ns.Toggle(); ns.ShowTab(6) end },
     alone = { spec = cbSpec({ show_cooldowns = true, show_fight = true }), before = cbIcons, open = function(ns) ns.Toggle() end },
     fight = { spec = cbSpec({ show_next = true, show_cooldowns = true, show_debuffs = true, show_procs = true, show_power = true, show_swing = true,
                               show_fight = true, show_boss = true, show_trinkets = true, show_weapons = true,

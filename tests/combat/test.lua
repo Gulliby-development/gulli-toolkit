@@ -16,7 +16,7 @@ local function on(...)
     return db
 end
 local function all()
-    return on("next", "cooldowns", "debuffs", "procs", "power", "swing", "fight", "hawks", "tank", "boss", "trinkets", "weapons")
+    return on("next", "cooldowns", "debuffs", "procs", "power", "swing", "fight", "hawks", "tank", "boss", "trinkets", "weapons", "items", "range", "others", "cards", "totem")
 end
 
 test("every language has every text", function()
@@ -365,7 +365,7 @@ test("every page of the window builds for every class, and a new talent tab make
             ns.Toggle()
             ns.ShowTab(2)
             assert(ns.Parts().class, class .. tab)
-            ns.ShowTab(3)
+            for i = 3, 6 do ns.ShowTab(i) end
         end
     end
     Fake({ class = "MAGE" })
@@ -487,7 +487,11 @@ end)
 test("the boss row asks the game for each debuff on the target and the boss frame", function()
     Fake({ db = on("boss"), target = { boss = true } })
     local ns = Load()
-    eq(#W.containers, 2 * #ns.BOSS_EFFECTS)
+    eq(#W.containers, 2 * #ns.Boss.Cells())
+    ns.Boss.Preset("healer")
+    assert(ns.db.boss.vampiricEmbrace == true and ns.db.boss.majorArmor == false)
+    eq(#ns.Boss.Cells(), 6)
+    ns.db.boss = {}; ns.Relay()
     eq(ns.Boss.Unit(), "target")
     W.target = { friend = true }
     eq(ns.Boss.Unit(), nil)
@@ -586,7 +590,7 @@ test("a hawk cast shows with its time, and a third takes the oldest's place", fu
 end)
 
 test("a paused module shows nothing, hears nothing and gives everything back", function()
-    Fake(with(RET, { db = with(all(), { hideGame = true, soundProc = true, soundDrop = true }), target = { boss = true } }))
+    Fake(with(RET, { db = with(all(), { hideGame = true, soundProc = "alarm1", soundDrop = "alarm3" }), target = { boss = true } }))
     local ns = Load()
     W.Fight(); ns.RefreshFrames(); W.Peace()
     ns.Pause(true)
@@ -677,7 +681,7 @@ test("the weapon key stays the player's until two sets are saved", function()
 end)
 
 test("a druid hears the effects of both forms end", function()
-    Fake({ class = "DRUID", tree = 2, spells = EVERY, form = 1, db = { soundDrop = true } })
+    Fake({ class = "DRUID", tree = 2, spells = EVERY, form = 1, db = { soundDrop = "alarm3" } })
     local ns = Load()
     local heard = {}
     for _, s in ipairs(W.sounds) do heard[s.id] = true end
@@ -696,6 +700,236 @@ test("the window opens with and without the hub", function()
     eq(ns.Parts().frames, nil)
     ns.Parts().unlock._OnClick(ns.Parts().unlock)
     eq(W.unlocked, true)
+end)
+
+-- Trinkets by themselves: 901 and 902 worn, others in the bags; cd: item -> seconds left.
+local function trinkets(more)
+    local cd = {}
+    Fake(with({ class = "MAGE", tree = 2, spells = {}, worn = { [13] = 901, [14] = 902 }, bags = { [903] = 1, [904] = 1 },
+        db = { autoTrinket13 = true }, cdb = { trinkets = { [2] = { [13] = { 901, 903, 904 } } } } }, more))
+    C_Item.GetItemCooldown = function(id) if cd[id] then return W.now, cd[id], 1 end return 0, 0, 1 end
+    local ns = Load()
+    W.now = W.now + 20
+    return ns, cd
+end
+
+test("a slot takes the first ready trinket of its list, one look at a time", function()
+    local ns, cd = trinkets()
+    ns.Trinkets.Step()
+    eq(#W.equipped, 0, "the first one is ready")
+    cd[901] = 120; cd[903] = 60
+    ns.Trinkets.Step()
+    eq(W.equipped[1], "904@13")
+    cd[904] = 100; cd[903] = 25
+    ns.Trinkets.Step()
+    eq(W.equipped[2], "903@13", "30 seconds early")
+    ns.db.trinketEarly = false
+    cd[901] = 20
+    ns.Trinkets.Step()
+    eq(#W.equipped, 2)
+end)
+
+test("no trinket changes by itself in a fight, while the worn one works, paused, off or after the player's own pick", function()
+    local ns, cd = trinkets()
+    cd[901] = 120
+    W.Fight(); ns.Trinkets.Step(); W.Peace()
+    eq(#W.equipped, 0, "fight")
+    ns.Trinkets.used[901] = W.now
+    ns.Trinkets.Step()
+    eq(#W.equipped, 0, "it may still work")
+    W.now = W.now + 200
+    ns.Trinkets.TogglePause(13); ns.Trinkets.Step()
+    eq(#W.equipped, 0, "paused slot")
+    ns.Trinkets.TogglePause(13)
+    ns.Pause(true); ns.Trinkets.Step(); ns.Pause(false)
+    eq(#W.equipped, 0, "paused module")
+    ns.SetPref("autoTrinket13", false); ns.Trinkets.Step()
+    eq(#W.equipped, 0, "off")
+    ns.SetPref("autoTrinket13", true)
+    ns.Gear.Pick(13, 904)
+    ns.Trinkets.Step()
+    eq(#W.equipped, 1, "the player's pick stays")
+end)
+
+test("a stop ends the search, and a refused trinket is not asked for all the time", function()
+    local ns, cd = trinkets()
+    cd[901] = 120
+    ns.cdb.trinkets[2][13] = { 901, 0, 903 }
+    ns.Trinkets.Step()
+    eq(#W.equipped, 0)
+    ns.cdb.trinkets[2][13] = { 901, 903 }
+    local asked = 0
+    C_Item.EquipItemByName = function() asked = asked + 1 end
+    for _ = 1, 10 do ns.Trinkets.Step() end
+    eq(asked, 3)
+    W.now = W.now + 31
+    ns.Trinkets.Step()
+    eq(asked, 4)
+end)
+
+test("the riding trinket goes on with the mount and off again, and a broken save of lists is mended", function()
+    local ns = trinkets({ bags = { [11122] = 1 }, db = { trinketMount = true }, cdb = { trinkets = { [2] = { [13] = { "x", 901, 901 }, pairs = 5, fav = { a = 1 } } }, mountBack = "x" } })
+    eq(#ns.Trinkets.Lists()[13], 1)
+    eq(ns.Trinkets.Lists().pairs[1], false)
+    IsMounted = function() return true end
+    W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    eq(W.equipped[1], "11122@14")
+    IsMounted = function() return false end
+    W.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    eq(W.equipped[2], "902@14")
+    IsMounted = nil
+end)
+
+test("a pair is saved and worn, and the menu opens in every look", function()
+    local ns = trinkets({ db = { show_trinkets = true } })
+    ns.Trinkets.SavePair(1)
+    ns.Gear.Pick(13, 903)
+    ns.Trinkets.WearPair(1)
+    eq(W.worn[13], 901)
+    ns.Trinkets.Trade()
+    eq(W.worn[13], 902)
+    for _, names in ipairs({ false, true }) do
+        ns.db.trinketNames = names
+        ns.TrinketMenu(ns.BuiltFrame("trinkets").cells[1], 13)
+        eq(ns.TrinketMenuFrame():IsShown(), true)
+        ns.TrinketMenu(ns.BuiltFrame("trinkets").cells[1], 13)
+    end
+end)
+
+-- The game's combat log with its "My actions" filter.
+local function combatLog()
+    QUICKBUTTON_NAME_MY_ACTIONS = "My actions"
+    Blizzard_CombatLog_Filters = { currentFilter = 2, filters = {
+        { name = "My actions", settings = { fullText = true, lineColoring = false }, colors = { eventColoring = { SWING_DAMAGE = { r = 1, g = 0, b = 0, a = 1 } } },
+          filters = { { eventList = { SWING_DAMAGE = true, SPELL_DAMAGE = true } } } },
+        { name = "Other" } } }
+    return Blizzard_CombatLog_Filters
+end
+
+test("the combat log gets our colours at the logout and the player's back when the switch goes off", function()
+    Fake(with(RET, { db = with(on("cards"), { cardLog = true }) }))
+    local log = combatLog()
+    local ns = Load()
+    eq(ns.Log.State(), "reload")
+    W.Fire("PLAYER_LOGOUT")
+    local f = log.filters[1]
+    eq(log.currentFilter, 1); eq(f.settings.fullText, false); eq(f.filters[1].eventList.SPELL_MISSED, true)
+    W.Fire("PLAYER_LOGOUT") -- a second one notes nothing of ours as the player's
+    local db = GulliCombatDB
+    Fake(with(RET, { db = db }))
+    ns = Load()
+    eq(ns.Log.State(), "ready")
+    eq(ns.Log.Kind(188 / 255, 198 / 255, 214 / 255), "SWING_DAMAGE")
+    f.colors.eventColoring.SPELL_DAMAGE = { r = 0, g = 1, b = 0, a = 1 } -- the player's own change since
+    ns.SetPref("cardLog", false)
+    W.Fire("PLAYER_LOGOUT")
+    eq(log.currentFilter, 2); eq(f.settings.fullText, true); eq(f.settings.lineColoring, false)
+    eq(f.colors.eventColoring.SWING_DAMAGE.r, 1); eq(f.colors.eventColoring.SPELL_DAMAGE.g, 1)
+    eq(f.filters[1].eventList.SPELL_MISSED, nil); eq(ns.db.logBack, nil)
+    Blizzard_CombatLog_Filters = nil
+end)
+
+local function later(n) W.now = W.now + n; W.RunTimers() end
+test("cards: seal hits alone, none in a group without the log, Windfury once, a hidden amount raises nothing", function()
+    Fake(with(RET, { db = on("cards"), target = {} }))
+    local ns = Load()
+    IsInGroup = function() return false end
+    UnitExists = function(u) return u == "target" end
+    local function hit() W.Fire("PLAYER_SWING", 3.4, 0); for _ = 1, 3 do W.Fire("UNIT_COMBAT", "target", "WOUND", "", W.Hidden(), 2) end; later(0.3) end
+    hit()
+    eq(#ns.Cards.cards, 1); eq(#ns.Cards.cards[1].hits, 3)
+    later(3); ns.RefreshFrame("cards")
+    eq(#ns.Cards.cards, 0, "it goes")
+    IsInGroup = function() return true end
+    hit()
+    eq(#ns.Cards.cards, 0, "anybody's hits")
+    W.Fire("SPELL_UPDATE_COOLDOWN", 439440); W.Fire("SPELL_UPDATE_COOLDOWN", 439440)
+    eq(#ns.Cards.cards, 1)
+    later(3); ns.RefreshFrame("cards")
+    ns.SetPref("cardWind", false)
+    W.Fire("SPELL_UPDATE_COOLDOWN", 439440)
+    eq(#ns.Cards.cards, 0, "its switch is off")
+end)
+
+test("cards: an interrupt that stopped, missed or came late, and a taunt that missed", function()
+    Fake({ class = "WARRIOR", tree = 3, spells = EVERY, db = on("cards"), target = {} })
+    local ns = Load()
+    local word = function() local c = ns.Cards.cards[#ns.Cards.cards]; return c and c.word end
+    local R = ns.Rules.RANKS
+    UnitCastingInfo = function() return "Heal" end
+    W.Cast(R.pummel[1]); W.Fire("UNIT_SPELLCAST_INTERRUPTED", "target")
+    eq(word(), ns.L.KICK_STOPPED)
+    W.Cast(R.pummel[1]); W.Fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1)
+    eq(word(), ns.L.KICK_MISSED)
+    UnitCastingInfo = function() return nil end
+    W.Cast(R.pummel[1]); later(1)
+    eq(word(), ns.L.KICK_LATE)
+    W.Cast(R.taunt[1]); W.Fire("UNIT_COMBAT", "target", "RESIST", "", 0, 1)
+    eq(word(), ns.L.KICK_MISSED)
+    UnitCastingInfo = nil
+end)
+
+test("a tank's marks: loose, somebody close, and nothing from a hidden answer", function()
+    Fake({ class = "WARRIOR", tree = 3, spells = EVERY, db = { markLoose = true, markThreat = true }, target = {}, group = { party1 = "DAMAGER", party2 = "TANK" } })
+    local ns = Load()
+    UnitAffectingCombat = function() return true end
+    local threat = { player = 0 }
+    UnitThreatSituation = function(u) return threat[u] end
+    UnitDetailedThreatSituation = function(u) return false, 1, threat[u .. "%"] end
+    eq(ns.Marks.Threat("nameplate1"), "loose")
+    threat.party2 = 3
+    eq(ns.Marks.Threat("nameplate1"), nil, "the other tank has it")
+    threat.player, threat.party2 = 3, 0
+    eq(ns.Marks.Threat("nameplate1"), nil)
+    threat["party1%"] = 97
+    eq(ns.Marks.Threat("nameplate1"), "near")
+    threat.player = W.Hidden()
+    eq(ns.Marks.Threat("nameplate1"), nil)
+    UnitThreatSituation, UnitDetailedThreatSituation = nil, nil
+end)
+
+test("other targets: only where an effect of yours went, never the target itself", function()
+    Fake({ class = "WARLOCK", tree = 1, spells = EVERY, db = on("others"), target = {} })
+    local plates, target = {}, 1
+    for i = 1, 3 do plates["nameplate" .. i] = CreateFrame("Frame") end
+    C_NamePlate = { GetNamePlateForUnit = function(u) return u == "target" and plates["nameplate" .. target] or plates[u] end }
+    UnitName = function(u) return u end
+    local ns = Load()
+    W.Fight()
+    W.Cast(ns.Rules.RANKS.corruption[1])
+    eq(#ns.Dots.List(), 0, "the target has its own frame")
+    target = 2
+    eq(ns.Dots.List()[1], "nameplate1")
+    plates.nameplate1 = nil
+    eq(#ns.Dots.List(), 0, "its plate is gone")
+    W.Peace()
+    eq(#ns.Dots.recent, 0)
+    C_NamePlate = nil
+end)
+
+test("a sound of the player's own, and a broken one is silence", function()
+    Fake(with(RET, { db = { soundCard = "own:my hit.ogg", soundMiss = "own:../x|", soundNext = true } }))
+    local ns = Load()
+    eq(ns.SoundOf("soundCard").soundFileName, ns.OWN_SOUNDS .. "my hit.ogg")
+    eq(ns.db.soundMiss, ""); eq(ns.db.soundNext, "")
+    local played
+    PlaySoundFile = function(f) played = f end
+    ns.PlayEvent("soundCard")
+    eq(played, ns.OWN_SOUNDS .. "my hit.ogg")
+    PlaySoundFile = nil
+end)
+
+test("out of reach: the game's word first, and never without an enemy", function()
+    Fake(with(RET, { db = on("range"), target = {} }))
+    local ns = Load()
+    W.Fight()
+    W.Fire("PLAYER_SWING_RANGE_UPDATE", 0, false, true)
+    eq(ns.Reach.In(), false)
+    eq(ns.BuiltFrame("range"):IsShown(), true)
+    W.Fire("PLAYER_SWING_RANGE_UPDATE", 0, true, true)
+    eq(ns.BuiltFrame("range"):IsShown(), false)
+    W.target = nil
+    eq(ns.Reach.In(), nil)
 end)
 
 W.finish()

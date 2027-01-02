@@ -72,6 +72,8 @@ ns.Frame{ key = "next", at = { "CENTER", "CENTER", -160, -140 }, size = { B.NEXT
         b:SetIcon(v.key and ns.KeyIcon(v.key) or ns.OPT_ICON.next)
         b:SetDone(v.hold)
         b:SetState(not v.hold and "ok" or nil)
+        if v.key and not v.hold and f.said ~= v.key then ns.PlayEvent("soundNext", 1) end
+        f.said = not v.hold and v.key or nil
         -- the sweep of the ability before must not stay on this one
         if not (v.key and R.Game.Sweep(b.cd, v.key)) then b.cd:Clear() end
     end }
@@ -375,24 +377,24 @@ ns.Frame{ key = "power", at = { "CENTER", "CENTER", 0, -190 }, size = { W, 24 },
 -- Sounds -------------------------------------------------------------------------------------------------
 -- The game plays them itself when an effect comes or goes. Registered anew out of a fight.
 
-B.SOUND = { proc = 567458, drop = 567436 } -- alarmclockwarning3.ogg, alarmclockwarning1.ogg
 local TRIGGER = { added = "Added", stacks = "ApplicationsIncreased", removed = "Removed" }
 local sounds = {}
 function B.Sounds()
     if ns.InCombat() then return S.AfterCombat("combat-sounds", B.Sounds) end
     local want = {}
-    local function add(ids, unit, on, file)
-        for _, id in ipairs(ids or {}) do want[on .. " " .. unit .. " " .. id] = { unit, id, TRIGGER[on], file } end
+    local function add(ids, unit, on, event)
+        local s = ns.SoundOf(event)
+        if not s then return end
+        for _, id in ipairs(ids or {}) do want[on .. " " .. unit .. " " .. id .. " " .. ns.db[event]] = { unit, id, TRIGGER[on], s } end
     end
     if ns.RulesWanted() then
         for _, x in ipairs(R.SoundsFor(ns.Class(), ns.Tree())) do
-            local drop = x.on == "removed"
-            if ns.db[drop and "soundDrop" or "soundProc"] then add(x.ids, x.unit, x.on, drop and B.SOUND.drop or B.SOUND.proc) end
+            add(x.ids, x.unit, x.on, x.on == "removed" and "soundDrop" or "soundProc")
         end
-        if ns.db.soundDrop then
+        if ns.db.soundDrop ~= "" then
             for _, tree in ipairs(ns.TabTrees()) do
                 for _, e in ipairs(B.Effects(tree)) do
-                    if e.target and not e.everyone then add(e.ids, "target", "removed", B.SOUND.drop) end
+                    if e.target and not e.everyone then add(e.ids, "target", "removed", "soundDrop") end
                 end
             end
         end

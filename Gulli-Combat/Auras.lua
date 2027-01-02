@@ -91,7 +91,9 @@ local function build(cell, o)
                 layout = { elementWidth = o.size, elementHeight = o.size, elementSpacing = 4 },
                 initializeFrame = function(b) face(b, box, o.size, false, o) end })
         else
-            slot = box:AddAuraSlot("effect", o.filter, { candidateFilters = { includeSpellIDs = set },
+            -- `first`: of several that are up the one that ends first
+            local sort = o.first and AuraContainerSortMethod and AuraContainerSortMethod.ExpirationOnly or nil
+            slot = box:AddAuraSlot("effect", o.filter, { candidateFilters = { includeSpellIDs = set }, sortMethod = sort,
                 initializeFrame = function(b) face(b, box, o.size, true, o) end })
         end
         if slot == false or box:SetUnit(o.unit) == false then error("the game refused the slot", 0) end
@@ -107,7 +109,7 @@ end
 -- the game keeps a container for good, and comes back when it is asked for again.
 local cells = setmetatable({}, { __mode = "k" }) -- cell -> { key, want, ask, boxes, tries, wait }
 function A.Watch(cell, o)
-    local key = o and table.concat({ o.unit, o.filter, o.many or 1, o.atleast or 1, o.icon or 0, table.concat(o.ids, ",") }, " ")
+    local key = o and table.concat({ o.unit, o.filter, o.many or 1, o.atleast or 1, o.icon or 0, o.first and 1 or 0, table.concat(o.ids, ",") }, " ")
     local s = cells[cell]
     if not s then
         if not o then return end
@@ -164,11 +166,11 @@ ns.On("GROUP_ROSTER_UPDATE", function() A.Refresh() end)
 function A.Drawn(cell) return cells[cell] ~= nil and cells[cell].key ~= nil end
 
 -- Sounds of effects, played by the game itself (it knows what an addon may not read).
--- what: "UnitAuraSoundTrigger" name; returns the id to take it away with.
+-- trigger: a name of Enum.UnitAuraSoundTrigger; file: { soundFileID } or { soundFileName }; returns the id to take it away with.
 function A.Sound(unit, id, trigger, file)
     local T = Enum and Enum.UnitAuraSoundTrigger
     if not (T and T[trigger] and C_UnitAuras and C_UnitAuras.AddAuraSound) then return nil end
-    local ok, sound = pcall(C_UnitAuras.AddAuraSound, T[trigger], { unitToken = unit, spellID = id, soundFileID = file, outputChannel = "Master" })
+    local ok, sound = pcall(C_UnitAuras.AddAuraSound, T[trigger], { unitToken = unit, spellID = id, soundFileID = file.soundFileID, soundFileName = file.soundFileName, outputChannel = "Master" })
     return ok and ns.Num(sound) or nil
 end
 function A.Silence(sound)

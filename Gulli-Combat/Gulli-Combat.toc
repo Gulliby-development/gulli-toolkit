@@ -31,6 +31,10 @@ Rules\Rules.lua
 Rules\Swing.lua
 Rules\Seals.lua
 Rules\Sounds.lua
+Rules\TrinketData.lua
+Rules\Interrupt.lua
+Rules\BossData.lua
+Rules\Boss.lua
 Rules\Adapter.lua
 Rules\classes\DRUID.lua
 Rules\classes\HUNTER.lua
@@ -44,6 +48,7 @@ Rules\classes\WARRIOR.lua
 Frames.lua
 Kit.lua
 Auras.lua
+Sounds.lua
 Fight.lua
 Swing.lua
 Block.lua
@@ -51,4 +56,12 @@ Hawks.lua
 Tank.lua
 Boss.lua
 Gear.lua
+Trinkets.lua
+Procs.lua
+Range.lua
+Dots.lua
+Marks.lua
+Totem.lua
+Log.lua
+Cards.lua
 UI.lua
