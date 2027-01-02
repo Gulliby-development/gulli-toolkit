@@ -25,7 +25,7 @@ You ride through a zone and hope for a yellow dot. Gathering knows where herbs a
 - **On both maps.** The places and the loop are on the zone map and at the minimap. At the minimap and on the farm map a place is an empty ring, so the game's yellow dot shows inside it when something grows there. A small bar of icons in the top right corner of the zone map shows or hides herbs, ore, the loop and what is above your skill. A place you gathered a moment ago stays pale (unless another one right beside it is still open) and out of the loop for ten minutes.
 - **Gold per hour.** The number counts all that a round brings: the herb or ore, the side herbs such as Swiftthistle, gems, stones and the scarce materials, each by its chance and its auction price. Your rank in the Legacy talent **Bountiful Harvest** counts too. The tooltip of a zone shows what the sum is made of, and the tooltip of a herb or vein shows its loot.
 - **On the ground.** With the extra download **Gulli Gathering Ground**, the loop is a line of gold dots on the ground in front of you. Places near you get a ring and a light in the colour of your skill, and the one you are led to has its price above. A blue way leads to the nearest place where something stands right now, and only when **What grows now** has seen it there. With **Lead me** on, a green way leads back to the loop when you left it. Each part has its own switch.
-- **Light on the target.** Run up to an herb or a vein and it glows in the colour of your skill: orange, yellow, green, grey, or red when your skill is too low. Beside it stand the key that gathers it, its name and the skill it asks for. A small mark says the same as the colour: two arrows, one arrow, a dash, a padlock. Too far away, it also says how far. It is on from the start and works without Gulli Toolkit.
+- **Light on the target.** Run up to an herb or a vein and it glows in the colour of your skill: orange, yellow, green, grey, or red when your skill is too low. Beside it stand the key that gathers it, its name and the skill it asks for. A small mark says the same as the colour: two arrows, one arrow, a dash, a padlock. Too far away, it also says how far. Turn your back to it and the light stays on it; where nothing can be drawn in the world, an arrow at your feet points to it. It is on from the start and works without Gulli Toolkit.
 
   ![A herb with the light and its label](light.png)
 - **Sound for what you gather.** Off at first, in **Settings**. A blue flash and a sound when a herb or vein you gather now comes into reach. Each one rings once, and what you left out of the loop stays quiet.
@@ -74,7 +74,7 @@ The line **Right now** in **Settings** says what it waits for. It needs Find Her
 <details>
 <summary><b>Can I try it without Herbalism or Mining?</b></summary>
 
-Yes. Turn on **Settings**, **Without the profession**. Herbs and ore then show on the maps, on the ground and with the light in front of you, also for a character who has not learned to gather them. You do not need Find Herbs or Find Minerals for this. The light is red, since you cannot gather them yet. The switch is off from the start.
+Yes. Turn on **Settings**, **Without the profession**. Herbs and ore then show on the maps, on the ground and with the light on them, also for a character who has not learned to gather them. You do not need Find Herbs or Find Minerals for this. The light is red, since you cannot gather them yet. The switch is off from the start.
 
 </details>
 

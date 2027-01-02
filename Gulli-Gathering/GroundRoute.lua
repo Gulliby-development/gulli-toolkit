@@ -254,7 +254,7 @@ local function step()
 	local onRoute = scanning and route and active.along and instance == route.continent
 		and (active.off or 0) <= (wasOn and KEEP_LOOP or DRAW_LOOP)
 	if scanning and (K.RingsOn() or K.PathOn()) then K.ReadNear(GetTime()) else K.nearCount = 0 K.NearStale() end
-	local rings = not onRoute and K.nearCount > 0
+	local rings = not onRoute and (K.nearCount > 0 or K.behind ~= nil)
 	local key = scanning and (onRoute and active.zone .. ":" .. active.which .. ":" .. active.loop or "rings") or nil
 	if key ~= followed then
 		followed = key
