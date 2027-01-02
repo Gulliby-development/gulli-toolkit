@@ -96,6 +96,8 @@ R.Class("WARRIOR", {
         sweepingStrikes = { dur = 20, cd = 30 }, -- Classic
         bloodrage = { cd = 60 }, -- Classic
         battleShout = { dur = 120 }, -- Classic
+        thunderClap = { dur = { 10, 14, 18, 22, 26, 30 }, on = "target", cd = 4 }, -- Classic
+        demoralizingShout = { dur = 30, on = "target" }, -- Classic
     },
     -- Reckless Swings: each own melee swing is a charge
     OnSwing = function(T, kind, now)
@@ -104,7 +106,8 @@ R.Class("WARRIOR", {
     OnBlock = function(T, now) T.Spend("shieldBlock", now) end,
     trees = {
         { key = "arms", tab = 1, resource = "rage", swing = { 0 }, Next = arms,
-            cooldowns = { "mortalStrike", { key = "spearingStrike", talent = "spearingStrike", lit = spear }, "whirlwind" },
+            cooldowns = { "mortalStrike", { key = "spearingStrike", talent = "spearingStrike", lit = spear }, "whirlwind",
+                { key = "sweepingStrikes", talent = "sweepingStrikes", self = true } },
             dots = { "rend", sunder },
             procs = { { buff = "bloodthrillBuff", shows = "overpower", talent = "bloodthrill" } },
             lit = { { key = "overpower", when = overpower }, "execute" },
@@ -123,7 +126,9 @@ R.Class("WARRIOR", {
             missing = { shout } },
         { key = "protection", tab = 3, resource = "rage", swing = { 0 }, Next = prot,
             cooldowns = { "shieldSlam", { key = "shieldWall", self = true }, { key = "lastStand", self = true } },
-            dots = { { key = "sunderArmor", everyone = true } },
+            -- the two shouts' debuffs are a tank's to keep up when tasked: their time shows, a missing one is not nagged
+            dots = { { key = "sunderArmor", everyone = true }, { key = "thunderClap", quiet = true, everyone = true },
+                { key = "demoralizingShout", quiet = true, everyone = true } },
             buffs = { { key = "shieldBlock", quiet = true } },
             lit = { "revenge" },
             missing = { shout, { key = "defensiveStance", up = function(s)

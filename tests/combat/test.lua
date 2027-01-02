@@ -189,6 +189,30 @@ test("seal copies count only with Unsealed Wrath, and each tree asks for its own
     eq(table.concat(keys, " "), "righteousFury sealOfFury sealOfRighteousness sealOfCommand")
 end)
 
+test("no tree has more cooldowns or effects than a row has room for", function()
+    Fake(with(RET))
+    local ns = Load()
+    local R, B = ns.Rules, ns.Block
+    eq(R.MAX.cooldowns, B.MAX)
+    eq(R.MAX.dots, B.DOTS)
+    for class, c in pairs(R.CLASSES) do
+        for _, tree in ipairs(c.trees) do
+            local name = class .. " " .. tree.key
+            eq(#(tree.cooldowns or {}) <= B.MAX, true, name .. " cooldowns")
+            eq(#(tree.dots or {}) <= B.DOTS, true, name .. " dots")
+            eq(#(tree.dots or {}) + #(tree.buffs or {}) <= B.EFFECTS, true, name .. " effects")
+            eq(#(tree.procs or {}) <= B.PROCS, true, name .. " procs")
+            for _, l in ipairs({ "cooldowns", "dots", "buffs", "lit", "missing" }) do
+                for _, x in ipairs(tree[l] or {}) do
+                    local key, o = R.Item(x)
+                    eq(R.RANKS[key] ~= nil, true, name .. " knows " .. key)
+                    if o.alt then eq(R.RANKS[o.alt] ~= nil, true, name .. " knows " .. o.alt) end
+                end
+            end
+        end
+    end
+end)
+
 test("the game's swing bars rest only while ours show", function()
     Fake(with(RET, { db = with(on("swing"), { hideGame = true }) }))
     local ns = Load()

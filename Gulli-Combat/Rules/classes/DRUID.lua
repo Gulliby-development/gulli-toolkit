@@ -61,6 +61,7 @@ R.Class("DRUID", {
         rake = { dur = 9, on = "target" }, -- Classic
         rip = { dur = 12, on = "target" }, -- Classic
         lacerate = { dur = 15, stack = 5, on = "target" }, -- Classic (from a later game)
+        demoralizingRoar = { dur = 30, on = "target" }, -- Classic
         eclipseBuff = { dur = 15, stack = 4, window = true },
         shiftingPower = { cd = 8 },
         tigersFury = { dur = 6 }, -- Classic
@@ -73,7 +74,7 @@ R.Class("DRUID", {
         bash = { cd = 60 }, -- Classic
         feralCharge = { cd = 15 }, -- Classic
         innervate = { dur = 20, cd = 360 }, -- 20: Classic
-        wildGrowth = { cd = 10 },
+        wildGrowth = { cd = 6 },
         swiftmend = { cd = 15 },
     },
     -- Eclipse: a Wrath gives two charges, a Starfire takes one
@@ -106,7 +107,7 @@ R.Class("DRUID", {
         { key = "bear", tab = 2, form = { [BEAR] = true, [DIRE_BEAR] = true }, resource = "rage", swing = { 0 }, Next = bear,
             cooldowns = { { key = "primalBite", talent = "primalBite" }, "growl", { key = "barkskin", self = true },
                 { key = "frenziedRegen", self = true } },
-            dots = { { key = "lacerate", talent = "lacerate" }, faerie },
+            dots = { { key = "lacerate", talent = "lacerate" }, faerie, { key = "demoralizingRoar", quiet = true, everyone = true } },
             procs = { { buff = "clearcastingBuff", shows = "maul", talent = "omenOfClarity" } } },
         { key = "restoration", tab = 3, mana = true, Next = healer,
             cooldowns = { { key = "wildGrowth", talent = "wildGrowth", self = true },

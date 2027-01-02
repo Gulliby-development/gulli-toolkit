@@ -14,8 +14,10 @@ local more = {
     consecration = { 26573, 20116, 20922, 20923, 20924 },
     hammerOfJustice = { 853 },
     holyLight = { 635 },
-    -- Warrior
-    deathWish = { 12328 }, -- HIVE has these two the other way round
+    -- Warrior (Thunder Clap and Demoralizing Shout: rank 1, the known rank is found by the name)
+    thunderClap = { 6343 },
+    demoralizingShout = { 1160 },
+    deathWish = { 12328 }, -- Fury; 12292 is Sweeping Strikes here as in Classic (HIVE has the two the other way round)
     recklessness = { 1719 },
     berserkerRage = { 18499 },
     sweepingStrikes = { 12292 },
@@ -24,6 +26,7 @@ local more = {
     coldBlood = { 14177 },
     vanish = { 1856, 1857 },
     -- Druid
+    demoralizingRoar = { 99 },
     tigersFury = { 5217, 6793, 9845, 9846 },
     maul = { 6807 },
     swipe = { 779 },
@@ -33,6 +36,7 @@ local more = {
     judgementDebuff = { 20185, 20344, 20345, 20346, 25752, 28775, 20186, 20354, 20355, 25757,
         20188, 20300, 20301, 20302, 20303, 21183, 25942, 456496, 20184, 25944, 25945 },
     -- Hunter
+    trueshotAura = { 19506 },
     bestialWrath = { 19574 },
     feignDeath = { 5384 },
     -- Mage

@@ -111,7 +111,7 @@ end
 ns.TrinketMenu = openMenu
 function ns.TrinketMenuFrame() return menu end
 
-ns.Frame{ key = "trinkets", at = { "CENTER", "CENTER", 150, -140 }, size = { 2 * R.ICON + 6, R.ICON }, secure = true,
+ns.Frame{ key = "trinkets", at = { "CENTER", "CENTER", 180, -140 }, size = { 2 * R.ICON + 6, R.ICON }, secure = true,
     there = function() return true end,
     view = function(sample)
         local v = { slots = {} }
@@ -226,7 +226,7 @@ function R.SetKey(key)
     ns.Relay()
 end
 
-ns.Frame{ key = "weapons", at = { "CENTER", "CENTER", 150, -186 }, size = { R.ICON, R.ICON }, secure = true,
+ns.Frame{ key = "weapons", at = { "CENTER", "CENTER", 180, -186 }, size = { R.ICON, R.ICON }, secure = true,
     there = function() return true end,
     view = function(sample)
         local one, two = R.Set(1), R.Set(2)

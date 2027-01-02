@@ -11,8 +11,9 @@ local _, ns = ...
 local S = ns.Skin
 local R = ns.Rules
 
-local B = { MAX = 3, DOTS = 2, EFFECTS = 4, PROCS = 3, LIT = 3, ICON = 36, GAP = 6, LOW = 0.2 }
+local B = { MAX = 6, DOTS = 4, EFFECTS = 6, PROCS = 3, LIT = 3, ICON = 36, GAP = 6, LOW = 0.2 }
 ns.Block = B
+R.MAX.cooldowns, R.MAX.dots = B.MAX, B.DOTS -- a row here has room for more than the rules' three and two
 
 local TYPE = R.Game.POWER
 local POINTS = TYPE.combo

@@ -28,6 +28,8 @@ local function rogue(builder, order)
 end
 
 local poison = { key = "poisonDebuffs", known = false, game = true }
+-- Garrote goes on from stealth or through Vanish: its time shows, a missing one is not nagged
+local garrote = { key = "garrote", quiet = true }
 local slice = { key = "sliceAndDice", when = function(s) return s.combat end }
 
 R.Class("ROGUE", {
@@ -60,14 +62,14 @@ R.Class("ROGUE", {
         { key = "assassination", tab = 1, resource = "energy", points = "combo", swing = { 0, 1 },
             Next = rogue("mutilate", { "sliceAndDice", "rupture" }),
             cooldowns = { "shank", { key = "coldBlood", self = true }, { key = "vanish", self = true } },
-            dots = { "rupture", poison },
+            dots = { garrote, "rupture", poison },
             buffs = { slice, { key = "venomBuff", talent = "venom", quiet = true, known = "shank" } },
             gates = { shankCap(.70) } },
         { key = "combat", tab = 2, resource = "energy", points = "combo", swing = { 0, 1 },
             Next = rogue("shank", { "sliceAndDice" }),
             cooldowns = { "shank", { key = "adrenalineRush", talent = "adrenalineRush", self = true },
                 { key = "bladeFlurry", talent = "bladeFlurry", self = true } },
-            dots = { poison },
+            dots = { garrote, poison },
             buffs = { slice, { key = "bladeFlurry", quiet = true }, { key = "adrenalineRush", quiet = true } },
             lit = { "riposte" },
             gates = { { key = "shank", power = "energy", below = .60, talent = "flashOfSteel" },
@@ -77,7 +79,7 @@ R.Class("ROGUE", {
         { key = "subtlety", tab = 3, resource = "energy", points = "combo", swing = { 0, 1 },
             Next = rogue("hemorrhage", { "sliceAndDice", "rupture" }),
             cooldowns = { "shank", { key = "ghostlyStrike", talent = "ghostlyStrike" }, { key = "vanish", self = true } },
-            dots = { "rupture", { key = "hemorrhage", talent = "hemorrhage" } },
+            dots = { "rupture", garrote, { key = "hemorrhage", talent = "hemorrhage" } },
             buffs = { slice, { key = "ghostlyStrike", talent = "ghostlyStrike", quiet = true } },
             gates = { shankCap(.70) } },
     },

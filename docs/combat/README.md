@@ -18,7 +18,7 @@ Combat knows all nine classes and their talent trees. It shows a few small frame
 
 ## Features
 
-- **Cooldowns.** The two or three abilities that matter for your tree, with the time until each is ready. The icon is bright while the ability is worth pressing.
+- **Cooldowns.** The main abilities that matter for your tree, with the time until each is ready. The icon is bright while the ability is worth pressing.
 - **Your effects.** Your main effects on the target and on yourself. A dim icon means the effect is missing.
 - **Procs.** An icon appears when a short effect lets you do something now, and goes away with it.
 - **Resource.** Mana, rage or energy, and combo points for rogues and cats. Mana turns red when it is low.
