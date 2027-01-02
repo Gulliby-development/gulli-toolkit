@@ -229,6 +229,32 @@ test("the spec: the talent tab with the most points, else the player's pick", fu
     eq(ns.SpecIndex(), 3)
     eq(GulliBuffAdvisorCharDB.spec, 3)
     eq(ns.SpecName(2), "Tab2", "the game's name")
+    -- two sets of talents: the kit is for the set played, and follows the switch
+    local W = Fake({ class = "PALADIN" })
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 0, 31, 0 } } })
+    ns = enter(Load())
+    eq(ns.SpecIndex(), 2, "the set played, not the first one")
+    T.active = 1
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 3, "the other set")
+    -- a pick is for the set it was made in
+    ns.SetSpec(1)
+    eq(ns.SpecIndex(), 1, "picked")
+    T.active = 2
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 2, "the pick does not go along")
+    ns.SetSpec(2)
+    eq(GulliBuffAdvisorCharDB.spec, nil, "the spec played is no pick")
+    -- a pick of an older version holds until the next switch
+    ns.cdb.spec, ns.cdb.specSet = 1, nil
+    eq(ns.SpecIndex(), 1, "an older pick")
+    T.active = 1
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 3, "and is left behind by it")
+    T.Restore()
 end)
 
 test("a raid boss in the target becomes the kit's boss", function()

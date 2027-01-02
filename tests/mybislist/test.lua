@@ -273,6 +273,29 @@ test("the spec: the game's specialization, else the talent tab with most points,
     eq(Load().DetectSpec(), "PALADIN_PROTECTION", "specialization")
     Fake({ class = "PRIEST", tabs = { 5, 0, 31 } })
     eq(Load().DetectSpec(), "PRIEST_SHADOW", "talent points")
+    -- two sets of talents: the list follows the one played, and the switch
+    local W = Fake({ class = "PALADIN" })
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 0, 31, 0 } } })
+    local two = Load()
+    W.Fire("PLAYER_LOGIN")
+    eq(two.DetectSpec(), "PALADIN_PROTECTION", "the set played, not the first one")
+    W.now = W.now + 1
+    W.RunTimers()
+    local quiet, check = nil, two.CheckBags
+    two.CheckBags = function(first) quiet = first; return check(first) end
+    local drawn, refresh = 0, two.Refresh
+    two.Refresh = function() drawn = drawn + 1 end
+    two.cdb.spec = "PALADIN_HOLY" -- picked in an older version
+    T.active = 1
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    eq(two.MySpec(), "PALADIN_RETRIBUTION", "the switch ends an older pick")
+    W.now = W.now + 1
+    W.RunTimers()
+    eq(drawn, 1, "the switch draws the window again")
+    eq(quiet, true, "what the bags hold for the other set is no news")
+    eq(two.DetectSpec(), "PALADIN_RETRIBUTION", "the other set")
+    two.Refresh = refresh
+    T.Restore()
     Fake({ class = "MAGE" })
     local ns = Load()
     eq(ns.DetectSpec(), "MAGE_ARCANE", "first")

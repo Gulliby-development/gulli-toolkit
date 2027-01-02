@@ -1548,6 +1548,7 @@ function ns.Pause(on)
         if ns.RunLeave then ns.RunLeave() end
     else
         wasInside = false -- a dungeon left meanwhile is no news
+        if ns.BisStale then ns.BisStale() end -- bags or talents changed meanwhile
         arrive("again")
         if ns.Refresh then ns.Refresh() end
     end
@@ -1661,6 +1662,8 @@ local function onEvent(self, event, a1, ...)
         self:RegisterEvent("PLAYER_MONEY")
         self:RegisterEvent("CHAT_MSG_MONEY")
         self:RegisterEvent("PLAYER_XP_UPDATE")
+        -- other talents, or the other set of them: the role may be another one now (Tactics.lua)
+        for _, e in ipairs({ "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do pcall(self.RegisterEvent, self, e) end
         return
     end
     -- The In Demand set of the week: noted only when it is one of the sets.
@@ -1783,7 +1786,8 @@ local function onEvent(self, event, a1, ...)
             return
         end
     end
-    if event == "BAG_UPDATE_DELAYED" and ns.BisStale then ns.BisStale() end
+    if (event == "BAG_UPDATE_DELAYED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE")
+        and ns.BisStale then ns.BisStale() end
     if (event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN") and ns.guide and ns.StepGuide then ns.StepGuide() end
     -- A big dungeon asks for hundreds of loot items at once and each answer is an event:
     -- one refresh for the whole burst, not one per item.
@@ -1801,7 +1805,8 @@ local function onEvent(self, event, a1, ...)
         return
     end
     -- These come in bursts (a login, a loot, a hand-in): one redraw for all of them.
-    if (event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED" or event == "SKILL_LINES_CHANGED") and C_Timer and C_Timer.After then
+    if (event == "QUEST_LOG_UPDATE" or event == "BAG_UPDATE_DELAYED" or event == "SKILL_LINES_CHANGED"
+        or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE") and C_Timer and C_Timer.After then
         if ns.redrawWaiting then return end
         ns.redrawWaiting = true
         C_Timer.After(ns.REDRAW_WAIT, function()

@@ -409,6 +409,7 @@ ns.AddTweak({
         frame:RegisterEvent("PLAYER_ENTERING_WORLD")
         ns.TweakListen(frame, "UPDATE_MACROS")
         ns.TweakListen(frame, "PLAYER_TALENT_UPDATE")
+        ns.TweakListen(frame, "ACTIVE_TALENT_GROUP_CHANGED")
         ns.TweakListen(frame, "CHARACTER_POINTS_CHANGED")
         ns.TweakListen(frame, "PLAYER_SPECIALIZATION_CHANGED")
         ns.UpdateMacros()

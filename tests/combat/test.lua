@@ -213,6 +213,21 @@ test("no tree has more cooldowns or effects than a row has room for", function()
     end
 end)
 
+test("with two sets of talents the block follows the one that is played", function()
+    Fake(with(RET, { db = on("swing", "cooldowns") }))
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 5, 0, 31 }, { 5, 31, 0 } } })
+    local ok, err = pcall(function()
+        local ns = Load()
+        eq(ns.Tree(), 2, "Protection is played")
+        T.active = 1
+        W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+        W.now = W.now + 1; W.RunTimers()
+        eq(ns.Tree(), 3, "Retribution after the switch")
+    end)
+    T.Restore()
+    assert(ok, err)
+end)
+
 test("the game's swing bars rest only while ours show", function()
     Fake(with(RET, { db = with(on("swing"), { hideGame = true }) }))
     local ns = Load()
