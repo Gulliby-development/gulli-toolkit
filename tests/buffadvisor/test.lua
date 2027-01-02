@@ -229,6 +229,16 @@ test("the spec: the talent tab with the most points, else the player's pick", fu
     eq(ns.SpecIndex(), 3)
     eq(GulliBuffAdvisorCharDB.spec, 3)
     eq(ns.SpecName(2), "Tab2", "the game's name")
+    -- two sets of talents: the kit is for the set played, and follows the switch
+    local W = Fake({ class = "PALADIN" })
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 0, 31, 0 } } })
+    ns = enter(Load())
+    eq(ns.SpecIndex(), 2, "the set played, not the first one")
+    T.active = 1
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 3, "the other set")
+    T.Restore()
 end)
 
 test("a raid boss in the target becomes the kit's boss", function()

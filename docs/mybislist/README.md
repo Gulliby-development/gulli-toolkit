@@ -70,7 +70,7 @@ From the WoW Forever BiS lists of [wowtbc.gg](https://wowtbc.gg/warcraftforever/
 <details>
 <summary><b>My spec is wrong.</b></summary>
 
-The addon reads your spec from your talents. Pick the right one with the button at the top left; it stays for this character.
+The addon reads your spec from your talents. With two sets of talents it follows the set you play now. Pick the right one with the button at the top left; it stays for this character.
 </details>
 
 <details>

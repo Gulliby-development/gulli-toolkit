@@ -2447,6 +2447,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
                              "START_LOOT_ROLL" }) do
             self:RegisterEvent(e)
         end
+        -- other talents, or the other set of them: the automatic list may be another one now
+        for _, e in ipairs({ "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do pcall(self.RegisterEvent, self, e) end
         return
     end
     if event == "PLAYER_LOGIN" then

@@ -307,18 +307,71 @@ function G.QuestIsGray(questID)
     return v == trivial
 end
 
--- The points in a talent tab, its name and its role ("TANK", "HEALER", "DAMAGER", when the game
--- says one); nil for a tab the character does not have.
-function G.TalentTab(i)
-    local C = C_SpecializationInfo
+-- A character can keep two sets of talents. A question that names no set is answered for the first
+-- one, also while the second is played, so everything here asks for the active set.
+local function activeSet()
+    local f = C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup
+    if not f then return nil end
+    local ok, set = pcall(f, false, false)
+    return ok and type(set) == "number" and not G.Secret(set) and set or nil
+end
+
+-- the skill line of a talent tree -> its tab
+local TREE_TAB = {
+    [26] = 1, [256] = 2, [257] = 3, [594] = 1, [267] = 2, [184] = 3, [50] = 1, [163] = 2, [51] = 3,
+    [253] = 1, [38] = 2, [39] = 3, [613] = 1, [56] = 2, [78] = 3, [375] = 1, [373] = 2, [374] = 3,
+    [237] = 1, [8] = 2, [6] = 3, [355] = 1, [354] = 2, [593] = 3, [574] = 1, [134] = 2, [573] = 3,
+}
+
+-- The points of the active set in each of the three tabs, added up as the game's talent window
+-- does it; nil when the client does not tell all of it.
+local function activePoints()
+    local C, T = C_SpecializationInfo, C_Traits
+    if not (C and C.GetCombatConfigIDForSpecGroup and T and T.GetConfigInfo and T.GetGroupDisplayInfoByTreeID
+        and T.GetGroupCurrencyInfo) then return nil end
+    local set = activeSet()
+    if not set then return nil end
+    local ok, points = pcall(function()
+        local id = C.GetCombatConfigIDForSpecGroup(set)
+        local info = id and T.GetConfigInfo(id)
+        if not info then return nil end
+        local groups, tabOf, sum = {}, {}, {}
+        for _, tree in ipairs(info.treeIDs or {}) do
+            for i, shown in ipairs(T.GetGroupDisplayInfoByTreeID(tree) or {}) do
+                local tab = TREE_TAB[shown.skillLineID] or i
+                groups[#groups + 1], tabOf[shown.groupID] = shown.groupID, tab
+                sum[tab] = 0
+            end
+        end
+        if #groups ~= 3 or not (sum[1] and sum[2] and sum[3]) then return nil end
+        local spent = T.GetGroupCurrencyInfo(id, groups)
+        if not spent or #spent == 0 then return nil end
+        for _, g in ipairs(spent) do
+            local tab = tabOf[g.traitNodeGroupID]
+            for _, c in ipairs(tab and g.currencyInfos or {}) do
+                if G.Secret(c.spent) then return nil end
+                sum[tab] = sum[tab] + (c.spent or 0)
+            end
+        end
+        return sum
+    end)
+    return ok and points or nil
+end
+
+-- The points of the active set in a talent tab, its name and its role ("TANK", "HEALER",
+-- "DAMAGER", when the game says one); nil for a tab the character does not have. `known` is what
+-- activePoints gave.
+local function talentTab(i, known)
+    local C, set = C_SpecializationInfo, activeSet()
     if C and C.GetSpecializationInfo then
-        local ok, _, name, _, _, role, _, points = pcall(C.GetSpecializationInfo, i)
+        local ok, _, name, _, _, role, _, points = pcall(C.GetSpecializationInfo, i, false, false, nil, nil, set)
         if not ok or not text(name) then return nil end
+        if known and known[i] then points = known[i] end
         return type(points) == "number" and not G.Secret(points) and points or 0, name, text(role) and role or nil
     end
     if not GetTalentTabInfo then return nil end
     -- an older client gives the name first, or an id before it
-    local r = { pcall(GetTalentTabInfo, i) }
+    local r = { pcall(GetTalentTabInfo, i, false, false, set) }
     if not r[1] then return nil end
     local first = type(r[2]) == "string" and 2 or 3
     if type(r[first]) ~= "string" then return nil end
@@ -326,11 +379,17 @@ function G.TalentTab(i)
     return type(points) == "number" and points or 0, r[first], nil
 end
 
--- The talent tab with the most points (at least `least`, 1 when left out), its points and role.
+function G.TalentTab(i)
+    return talentTab(i, activePoints())
+end
+
+-- The talent tab of the active set with the most points (at least `least`, 1 when left out), its
+-- points and role.
 function G.MainTalentTab(least)
     local tab, most, role = nil, (least or 1) - 1, nil
+    local known = activePoints()
     for i = 1, 3 do
-        local points, _, r = G.TalentTab(i)
+        local points, _, r = talentTab(i, known)
         if points and points > most then tab, most, role = i, points, r end
     end
     if tab then return tab, most, role end
@@ -346,9 +405,10 @@ function G.SpecId()
         local fine, on = pcall(C.IsSpecSelectionEnabled, (select(3, UnitClass("player"))))
         if fine and on == false then return nil end
     end
-    local ok, i = pcall(active)
-    if not ok or type(i) ~= "number" then return nil end
-    local fine, id = pcall(info, i)
+    local set = activeSet()
+    local ok, i = pcall(active, false, false, set)
+    if not ok or type(i) ~= "number" or G.Secret(i) then return nil end
+    local fine, id = pcall(info, i, false, false, nil, nil, set)
     return fine and type(id) == "number" and not G.Secret(id) and id or nil
 end
 

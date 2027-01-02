@@ -5755,6 +5755,23 @@ test("tactics: the words are cut into sentences and name spells apart from plain
         end
         assert(seen, name .. " is in no text")
     end
+    -- two sets of talents: the role is the one of the set played, and follows the switch
+    local given = UnitGroupRolesAssigned
+    UnitGroupRolesAssigned = nil
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 0, 31, 0 } }, role = { "HEALER", "TANK" } })
+    eq(ns.TacticRole(), "tank", "the set played, not the first one")
+    local drawn, run, stale = 0, 0, 0
+    local refresh, refreshRun, bisStale = ns.Refresh, ns.RefreshRun, ns.BisStale
+    ns.Refresh, ns.RefreshRun, ns.BisStale = function() drawn = drawn + 1 end, function() run = run + 1 end, function() stale = stale + 1 end
+    T.active = 1
+    W.RunTimers()
+    drawn, run, stale = 0, 0, 0
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    W.RunTimers()
+    eq(drawn, 1, "the window draws again"); eq(run, 1, "and the run tracker"); eq(stale, 1, "My BiS List is asked again")
+    eq(ns.TacticRole(), "dps", "the other set")
+    ns.Refresh, ns.RefreshRun, ns.BisStale, UnitGroupRolesAssigned = refresh, refreshRun, bisStale, given
+    T.Restore()
     -- the roles: folded but for the player's own, and the player's pick wins and is kept
     ns.db.tacOpen = nil
     local role = ns.TacticRole()

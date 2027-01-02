@@ -36,6 +36,17 @@ W.test("every language has every text", function()
     W.CheckLocales(Load())
 end)
 
+W.test("two sets of talents: the roles are of the set played", function()
+    Fake({ class = "PALADIN" })
+    local ns = Load()
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 0, 31, 0 } } })
+    local roles = ns.TAB_ROLES.PALADIN
+    assert(ns.Roles() == roles[2], "the set played, not the first one")
+    T.active = 1
+    assert(ns.Roles() == roles[3], "the other set")
+    T.Restore()
+end)
+
 W.test("every macro key is unique and every title has a text", function()
     Fake({})
     local ns = Load()

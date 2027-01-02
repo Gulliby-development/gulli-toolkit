@@ -21,6 +21,9 @@ ALLOW = "tools/ci/patterns.txt"
 # name, what to look for in a line, what to do instead, and (optional) what makes the file fine, or
 # None, and what makes the line fine
 RULES = [
+    ("talent-set", r'\b(?:GetSpecializationInfo|GetSpecialization|GetTalentTabInfo|GetPrimaryTalentTree)\b',
+     "asked without a set, the client answers for the first set of talents, also while the second is played: "
+     "ns.Game.MainTalentTab, TalentTab or SpecId"),
     ("own-name", r'[=~]=\s*UnitName\("player"\)|UnitName\("player"\)\s*[=~]=',
      "a WoW Forever name can have a surname that UnitName leaves out: ns.Game.IsMe(name)"),
     ("group-channel", r'"RAID"\s*\)?\s+or\s+"PARTY"|"PARTY"\s*\)?\s+or\s+"RAID"|return\s+"(?:RAID|PARTY)"',
