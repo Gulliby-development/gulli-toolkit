@@ -8,10 +8,33 @@ local R = ns.Rules
 local DEMON, UNDEAD = 3, 6 -- UnitCreatureType's second value
 local function unholy(s) return s.kind == DEMON or s.kind == UNDEAD end
 local function sealUp(s) return R.Seal.Now(s.now) ~= nil end
-local seal = { key = "sealOfCommand", known = "judgement", up = sealUp }
+-- The seal to put up when none is: each tree its own, then what the character has. Any seal that is up counts.
+local function seals(...)
+    local list = {}
+    for _, key in ipairs({ ... }) do list[#list + 1] = { key = key, up = sealUp } end
+    return list
+end
+-- The copies of a seal count only with Unsealed Wrath, Retribution's last talent: true, false, or nil for not told
+local function copies(s)
+    local rank = s.game.Talent and s.game.Talent("unsealedWrath")
+    if rank == nil then return nil end
+    return rank > 0
+end
+R.SealCopies = function(game)
+    local rank = game and game.Talent and game.Talent("unsealedWrath")
+    if rank == nil then return nil end
+    return rank > 0
+end
 
 -- pref "sealCopies": how many copies of the seal to gather before the Judgement (3 at first)
-local function judge(s) return R.Seal.Judge(s.now, s.Pref("sealCopies"), s.Hits("judgement"), s.CdLeft("judgement")) end
+-- Without the talent there is nothing to wait for: Judgement is pressed when it is ready
+local function judge(s)
+    if copies(s) == false then
+        if s.Hits("judgement") then return "now", "ready" end
+        return nil, "cooling"
+    end
+    return R.Seal.Judge(s.now, s.Pref("sealCopies"), s.Hits("judgement"), s.CdLeft("judgement"))
+end
 
 local function ret(s)
     if s.Talent("holyShock") > 0 then -- the Shock build
@@ -22,7 +45,7 @@ local function ret(s)
         end
     end
     if s.enemy == false then return "judgement", "noEnemy", true end
-    if not sealUp(s) then return "sealOfCommand", "noSeal" end
+    if not sealUp(s) then return s.Known("sealOfCommand") == false and "sealOfRighteousness" or "sealOfCommand", "noSeal" end
     local now, why = judge(s)
     if now == "now" then return "judgement", why end
     if s.Usable("hammerOfWrath") == true and s.Hits("hammerOfWrath") then return "hammerOfWrath", "execute" end
@@ -86,14 +109,14 @@ R.Class("PALADIN", {
                 { key = "lightsVigil", talent = "lightsVigil", self = true } },
             buffs = { { key = "lightsVigil", talent = "lightsVigil", quiet = true } },
             procs = { { buff = "infusionOfLightBuff", shows = "holyLight", talent = "infusionOfLight" } } },
-        { key = "protection", tab = 2, mana = true, swing = { 0 }, seal = true, Next = prot,
+        { key = "protection", tab = 2, mana = true, swing = { 0 }, Next = prot,
             cooldowns = { "holyStrike", { key = "judgement", lit = function(s) return sealUp(s) and s.Hits("judgement") end },
                 { key = "consecration", self = true } },
             buffs = { { key = "holyShield", talent = "holyShield", when = function(s) return s.combat end } },
             procs = { { buff = "reckoningBuff", shows = "reckoningBuff", known = false, talent = "reckoning" },
                 { buff = "redoubtBuff", shows = "redoubtBuff", known = false, talent = "redoubt" } },
             lit = { { key = "hammerOfWrath" }, unholyLit },
-            missing = { "righteousFury", seal } },
+            missing = { "righteousFury", unpack(seals("sealOfFury", "sealOfRighteousness", "sealOfCommand")) } },
         { key = "retribution", tab = 3, mana = true, swing = { 0 }, seal = true, Next = ret,
             -- Judgement lights up only once the seal copies are there
             cooldowns = { "holyStrike", { key = "judgement", lit = function(s) return judge(s) == "now" end },
@@ -102,6 +125,6 @@ R.Class("PALADIN", {
             procs = { { buff = "vengeanceBuff", shows = "vengeanceBuff", known = false, talent = "vengeance" } },
             lit = { { key = "hammerOfWrath" }, unholyLit,
                 { key = "holyWrath", when = function(s) return unholy(s) and s.Castable("holyWrath") end } },
-            missing = { seal } },
+            missing = seals("sealOfCommand", "sealOfRighteousness", "sealOfFury") },
     },
 })

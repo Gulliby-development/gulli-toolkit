@@ -152,6 +152,43 @@ test("a swing fills the line, a late one waits, and a seal leaves copies", funct
     eq(ns.Swing.View().marks, 2, "an extra attack leaves no copy")
 end)
 
+test("seal copies count only with Unsealed Wrath, and each tree asks for its own seal", function()
+    local talent = 0
+    local function load(tree)
+        Fake(with(RET, { tree = tree, target = {}, db = on("swing", "cooldowns") }))
+        local ns = Load()
+        ns.Rules.Game.Talent = function(key) if key == "unsealedWrath" then return talent end return 0 end
+        W.Fight()
+        return ns
+    end
+    local function row(ns, key)
+        for _, r in ipairs(ns.ShowNow().cooldowns) do if r.key == key then return r end end
+    end
+    local function lack(ns) local m = ns.ShowNow().missing[1]; return m and m.key end
+    local ns = load(3)
+    eq(lack(ns), "sealOfCommand")
+    W.Cast(20375)
+    W.Fire("PLAYER_SWING", 3, 0)
+    eq(ns.Swing.View().marks, nil, "no copies without the talent")
+    eq(ns.Swing.View().seal, "icon20375", "the seal shows all the same")
+    W.now = W.now + 0.2
+    eq(row(ns, "judgement").lit, true, "and Judgement waits for nothing")
+    talent = 1
+    W.now = W.now + 0.2
+    eq(row(ns, "judgement").lit, false, "with it Judgement waits for the copies")
+    eq(ns.Swing.View().marks, 1)
+    talent = nil
+    eq(ns.Swing.View().marks, 1, "not told: a Retribution paladin is taken to have it")
+    ns = load(2)
+    eq(lack(ns), "righteousFury")
+    W.Cast(20375)
+    W.Fire("PLAYER_SWING", 3, 0)
+    eq(ns.Swing.View().marks, nil, "not told, and another tree")
+    local keys = {}
+    for _, m in ipairs(ns.Rules.CLASSES.PALADIN.trees[2].missing) do keys[#keys + 1] = type(m) == "table" and m.key or m end
+    eq(table.concat(keys, " "), "righteousFury sealOfFury sealOfRighteousness sealOfCommand")
+end)
+
 test("the game's swing bars rest only while ours show", function()
     Fake(with(RET, { db = with(on("swing"), { hideGame = true }) }))
     local ns = Load()

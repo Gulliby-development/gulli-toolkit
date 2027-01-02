@@ -37,6 +37,11 @@ function V.View(sample)
     local v = { bars = bars }
     if ns.Class() == "PALADIN" then
         local seal, left, copies, id = ns.Rules.Seal.Now(now)
+        -- the copies matter only with Unsealed Wrath; while the game does not tell the talents, a
+        -- Retribution paladin is taken to have it
+        local counts = ns.Rules.SealCopies(ns.Rules.Game)
+        if counts == nil then counts = ns.Tree() == 3 end
+        if not counts then copies = nil end
         if sample and not seal then seal, left, copies, id = "command", 21, 2, 20375 end
         if seal then v.marks, v.seal, v.sealLeft = copies, ns.SpellIconOf(id), left end
     end
