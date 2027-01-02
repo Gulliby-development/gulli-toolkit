@@ -31,6 +31,8 @@ RULES = [
      "container -1 is the keyring on WoW Forever and the bank has nine tabs: ns.Game.BankBags()"),
     ("private-fold", r'\\208\(\[|\\208\\129.*\\209\\145',
      "a copy of the game layer's lower case: ns.Game.Fold(text)"),
+    ("gray-level", r'\b(?:UnitQuestTrivialLevelRange|GetQuestGreenRange|GetTrivialRange|GetQuestDifficultyColor)\b',
+     "the client turns gray too early on WoW Forever: ns.Game.GrayLevel(level), S.LevelColor(level)"),
     ("lower", r':lower\(\)|\bstring\.lower\(',
      "string.lower leaves Cyrillic and accented letters as they are: ns.Game.Fold(text)", None,
      # a slash command, a class token, a texture path: always plain ASCII

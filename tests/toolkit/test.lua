@@ -1258,6 +1258,29 @@ test("the game layer: a guide clears the map waypoint only while it is its own",
     C_Map = saved
 end)
 
+test("the game layer: the gray level is the classic one, and the client may only lower it", function()
+    Fake({ addons = {} })
+    local ns = Load()
+    local G, S = ns.Game, ns.Skin
+    local hadLevel, hadRange, hadColor = UnitLevel, UnitQuestTrivialLevelRange, GetQuestDifficultyColor
+    local mine, range = 45, 5
+    UnitLevel = function() return mine end
+    UnitQuestTrivialLevelRange = function() return range end
+    GetQuestDifficultyColor = function(l)
+        return l <= mine - range - 1 and { r = 0.5, g = 0.5, b = 0.5 } or { r = 1, g = 0.9, b = 0 }
+    end
+    eq(G.GrayLevel(), 35, "39 is green at 45")
+    eq(G.GrayLevel(60), 51); eq(G.GrayLevel(59), 47); eq(G.GrayLevel(39), 31); eq(G.GrayLevel(5), 0)
+    eq(S.LevelColor(39)[2], 0.75, "green"); eq(S.LevelColor(35)[1], 0.5, "gray"); eq(S.LevelColor(45)[2], 0.9)
+    eq(S.LevelColor(50, 60)[1], 0.5); eq(S.LevelColor(52, 60)[2], 0.75)
+    range = 12
+    eq(G.GrayLevel(), 32); eq(G.GrayLevel(40), 31, "the client's range is for the player's own level")
+    issecretvalue = function(v) return v == 12 end
+    eq(G.GrayLevel(), 35, "a hidden range")
+    issecretvalue = nil
+    UnitLevel, UnitQuestTrivialLevelRange, GetQuestDifficultyColor = hadLevel, hadRange, hadColor
+end)
+
 test("the game layer: secret values, combat, money, and every module loads it first", function()
     Fake({ addons = {} })
     local ns = Load()
@@ -3462,8 +3485,7 @@ test("quest XP: when a quest in the log pays less and turns grey", function()
     eq(ns.QuestXPShare(20, 26), 0.8)
     eq(ns.QuestXPShare(20, 40), 0.1, "never under a tenth")
     eq(ns.QuestXPShare(20, 18), 1)
-    -- Grey now by the game's own range, even where the table says green.
-    less, grey = ns.QuestXPLevels(20, 25, 60, 3)
+    less, grey = ns.QuestXPLevels(20, 27, 60)
     eq(grey, true)
     -- A level 54 quest at level 58: less from 60 is the cap, so only the grey level could show.
     less, grey = ns.QuestXPLevels(54, 58, 60)
@@ -3495,7 +3517,7 @@ test("quest XP: when a quest in the log pays less and turns grey", function()
     lines = ns.QuestXPLines(20, 26, 60)
     eq(lines[1].left, ns.L.QXP_SHARE)
     eq(lines[1].right, "80%")
-    lines = ns.QuestXPLines(20, 25, 60, 3)
+    lines = ns.QuestXPLines(20, 27, 60)
     eq(#lines, 1)
     eq(lines[1].left, ns.L.QXP_GREY_NOW)
     eq(#ns.QuestXPLines(54, 60, 60), 0)

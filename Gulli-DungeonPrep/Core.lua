@@ -172,17 +172,7 @@ local function forMyTrade(id)
 end
 
 -- The highest quest level that is gray for this player level.
-function ns.GrayLevel(level)
-    if level == UnitLevel("player") then
-        local range = (UnitQuestTrivialLevelRange and UnitQuestTrivialLevelRange("player"))
-            or (GetQuestGreenRange and GetQuestGreenRange())
-        if range then return math.max(0, level - range - 1) end
-    end
-    if level <= 5 then return 0 end
-    if level <= 39 then return level - 5 - math.floor(level / 10) end
-    if level <= 59 then return level - 1 - math.floor(level / 5) end
-    return level - 9
-end
+function ns.GrayLevel(level) return ns.Game.GrayLevel(level) end
 
 -- The game's quest colours: red, orange, yellow, green, gray.
 ns.DIFF_COLOR = {

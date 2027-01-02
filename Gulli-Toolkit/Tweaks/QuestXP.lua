@@ -19,14 +19,8 @@ local function num(v)
     return v
 end
 
--- The green range at a level by the classic grey levels (0 up to 5, then level - 5 - floor(level/10)
--- up to 39, level - 1 - floor(level/5) up to 59, level - 9 from 60).
-function ns.QuestGreenRange(level)
-    if level <= 5 then return 5 end
-    if level <= 39 then return 4 + math.floor(level / 10) end
-    if level <= 59 then return math.floor(level / 5) end
-    return 8
-end
+-- How many levels under a level a quest is still green.
+function ns.QuestGreenRange(level) return level - ns.Game.GrayLevel(level) - 1 end
 
 -- The share of the experience a quest pays at a level, 1 for all of it.
 function ns.QuestXPShare(quest, level)
@@ -34,15 +28,11 @@ function ns.QuestXPShare(quest, level)
 end
 
 -- The level from which a quest pays less (nil when the character cannot reach it while it still
--- earns experience), and the level from which it is grey (true when it is grey now). `now` is the
--- game's green range for the character's own level, which wins over the table there.
-function ns.QuestXPLevels(quest, mine, maxLevel, now)
-    quest, mine, maxLevel, now = num(quest), num(mine), num(maxLevel) or 60, num(now)
+-- earns experience), and the level from which it is grey (true when it is grey now).
+function ns.QuestXPLevels(quest, mine, maxLevel)
+    quest, mine, maxLevel = num(quest), num(mine), num(maxLevel) or 60
     if not quest or quest <= 0 or not mine or mine <= 0 or mine >= maxLevel then return nil end
-    local function range(level)
-        if level == mine and now and now > 0 then return now end
-        return ns.QuestGreenRange(level)
-    end
+    local range = ns.QuestGreenRange
     local less = quest + ns.QXP_FULL_ABOVE + 1
     if less >= maxLevel then less = nil end
     local grey
@@ -65,18 +55,10 @@ local function maxLevel()
     return v
 end
 
-local function greenNow()
-    local f = C_QuestLog and C_QuestLog.GetTrivialRange
-    local ok, v = false, nil
-    if f then ok, v = pcall(f)
-    elseif rawget(_G, "UnitQuestTrivialLevelRange") then ok, v = pcall(UnitQuestTrivialLevelRange, "player") end
-    return ok and num(v) or nil
-end
-
 -- The lines of the Gulli block for a quest of `quest` level, for a character of `mine`.
-function ns.QuestXPLines(quest, mine, maxL, now)
+function ns.QuestXPLines(quest, mine, maxL)
     local S, L = ns.Skin, ns.L
-    local less, grey = ns.QuestXPLevels(quest, mine, maxL, now)
+    local less, grey = ns.QuestXPLevels(quest, mine, maxL)
     if not less and not grey then return {} end
     local lines = {}
     local function add(left, right, color)
@@ -122,7 +104,7 @@ local function show(button, questID)
     if GameTooltip.IsForbidden and GameTooltip:IsForbidden() then return 0 end
     local quest = questLevelOf(button, questID)
     if not quest or quest <= 0 then return 0 end
-    local lines = ns.QuestXPLines(quest, num(UnitLevel and UnitLevel("player")), maxLevel(), greenNow())
+    local lines = ns.QuestXPLines(quest, num(UnitLevel and UnitLevel("player")), maxLevel())
     if #lines == 0 then return 0 end
     return ns.Skin.TipDraw(GameTooltip, lines)
 end
