@@ -7432,4 +7432,126 @@ test("between the click and the new result the pick is shown as taken, and nothi
     assert(n.StopAction(stopOf(n, "STOP_CRAFT")).primary[1] ~= n.L.RECALC)
 end)
 
+-- How honest the bar of a calculation is: every look of the planner at the clock (ns.Tick) is a
+-- piece of work, and the bar should stand where that work is. Gives the farthest the two were
+-- apart, the longest step of the bar in one piece of work, and the pieces.
+local function barOf(n, work)
+    local real, seen = n.Tick, {}
+    n.Tick = function() seen[#seen + 1] = n.progress.done; return real() end
+    work()
+    n.Tick = real
+    seen[#seen + 1] = 1
+    local off, jump, last = 0, 0, 0
+    for i, f in ipairs(seen) do
+        assert(f >= last, "the bar never goes back: " .. f .. " after " .. last)
+        off = math.max(off, math.abs(f - i / #seen))
+        jump = math.max(jump, f - last)
+        last = f
+    end
+    return off, jump, #seen
+end
+local function evenBar(n, what, work)
+    local off, jump, pieces = barOf(n, work)
+    if os.getenv("BAR") then io.stdout:write(("BAR %-40s %6d off %.2f jump %.2f"):format(what, pieces, off, jump), "\n") end
+    assert(pieces > 50, what .. ": too little work to tell: " .. pieces)
+    assert(off <= 0.25, ("%s: the bar is %d%% away from the work done"):format(what, off * 100))
+    assert(jump <= 0.15, ("%s: the bar jumps by %d%%"):format(what, jump * 100))
+end
+-- A tailor with the whole book: the recipes up to the skill learned.
+local function bookState(n, skill)
+    n.SimOpen(); n.SimSet({ line = 197, from = 1, to = 300 })
+    assert(n.SimStart())
+    local st = n.State()
+    n.SimStop()
+    st.sim, st.noPrices, st.skill, st.cap = nil, nil, skill, 300
+    for _, r in pairs(st.recipes) do r.learned = r.skill and r.skill[1] <= skill or false end
+    return st
+end
+
+test("the bar of a calculation goes as far as the work is done, without a jump at the end", function()
+    local n = simGame()
+    for _, mode in ipairs({ "auto", "earn" }) do
+        for _, skill in ipairs({ 150, 240 }) do
+            local st = bookState(n, skill)
+            n.State = function() return st end
+            n.db.prefs.mode, n.db.prefs.level, n.db.prefs.target = mode, true, skill + 40
+            evenBar(n, mode .. " from " .. skill, function() n.FreshOut() end)
+        end
+    end
+end)
+
+test("the bar leaves room for the second plan when the lots make things dearer", function()
+    local n = simGame()
+    local st = bookState(n, 150)
+    n.db.prefs.level, n.db.prefs.target = true, 190
+    -- one cheap unit of everything, the rest dear
+    local first, cheap = {}, 1
+    for id, it in pairs(st.items) do first[id] = it.ah end
+    n.State = function()
+        for id, it in pairs(st.items) do
+            it.ah, it.ladder = first[id], nil
+            if it.ah then it.lots = { t = time(), l = { { it.ah, cheap }, { it.ah * 3, 100000 } } } end
+        end
+        return st
+    end
+    evenBar(n, "dearer lots", function() n.FreshOut() end)
+    -- the lots change between two calculations, either way: the bar follows the lots, not the last time
+    cheap = 100000
+    evenBar(n, "cheap lots enough", function() n.FreshOut() end)
+    cheap = 1
+    evenBar(n, "dearer lots again", function() n.FreshOut() end)
+    -- lots that stay at the price never make it plan twice, so nothing is kept free for that
+    n.State = function()
+        for id, it in pairs(st.items) do
+            it.ah, it.ladder = first[id], nil
+            if it.ah then it.lots = { t = time(), l = { { it.ah, 100000 } } } end
+        end
+        return st
+    end
+    eq(n.MayRaise(n.State(), time(), nil, 1000), false)
+    evenBar(n, "lots at the price", function() n.FreshOut() end)
+end)
+
+test("the first calculation leaves no room for a second plan the lots will not ask for", function()
+    local n = simGame()
+    local st = bookState(n, 150)
+    n.db.prefs.level, n.db.prefs.target = true, 190
+    for _, it in pairs(st.items) do
+        if it.ah then it.lots = { t = time(), l = { { it.ah, 100000 }, { it.ah * 3, 100000 } } } end
+    end
+    n.State = function() return st end
+    evenBar(n, "first, cheap lots", function() n.FreshOut() end)
+end)
+
+test("the runs of a pinned route own the bar only while there are runs to plan", function()
+    local n = simGame()
+    local pin = { segs = { { from = 1, to = 20 }, { from = 20, to = 40 }, { from = 40, to = 60 } } }
+    eq(n.PinRunsLeft(pin, 1), 3)
+    eq(n.PinRunsLeft(pin, 20), 2)
+    eq(n.PinRunsLeft(pin, 45), 1)
+    eq(n.PinRunsLeft({}, 1), 0)
+end)
+
+test("the bar of a simulation and of the runs of a route is even too", function()
+    local n = simGame()
+    n.SimOpen(); n.SimSet({ line = 197, from = 1, to = 300 })
+    assert(n.SimStart())
+    evenBar(n, "simulation", function() n.Recalc(false) end)
+    evenBar(n, "the runs", function()
+        local job = n.LegsJob(n.view.mode)
+        while not job:Step(1000) do end
+    end)
+end)
+
+test("a stretch of the bar gives the stretch before it back", function()
+    local n = core()
+    n.progress.done = 0
+    n.Phase(0, 1)
+    eq(n.Share(0.2, 0.6, function(a) n.Part(0.5); return a end, "x"), "x")
+    eq(n.progress.lo, 0); eq(n.progress.hi, 1)
+    assert(math.abs(n.progress.done - 0.6) < 1e-9, "a stretch ends full: " .. n.progress.done)
+    n.Share(0.6, 1, function() n.Share(0.5, 1, function() n.Part(0.5) end) end)
+    eq(n.progress.done, 1)
+end)
+
 W.finish()

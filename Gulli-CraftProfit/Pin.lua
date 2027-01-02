@@ -93,6 +93,13 @@ function ns.PinPrefs(pin)
     P.target, P.level, P.w, P.pin = pin.to, true, pin.w, pin
     return P
 end
+-- How many stretches of the route are still to walk: the first one comes with the plan, only the
+-- ones after it are planned as runs of their own.
+function ns.PinRunsLeft(pin, skill)
+    local n = 0
+    for _, sg in ipairs(pin.segs or {}) do if (sg.to or 0) > skill then n = n + 1 end end
+    return n
+end
 
 -- The recipe the pinned route crafts at skill s, or nil where it had none.
 function ns.PinRecipeAt(pin, s)
