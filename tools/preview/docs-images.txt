@@ -16,6 +16,7 @@ craftprofit/side.png craftprofit sidetabs
 craftprofit/pick.png craftprofit pick
 craftprofit/station.png craftprofit station
 craftprofit/window.png craftprofit default
+craftprofit/settings.png craftprofit settings
 craftsmanswrit/plan.png craftsmanswrit plan
 craftsmanswrit/window.png craftsmanswrit default
 crates/favor.png crates favor

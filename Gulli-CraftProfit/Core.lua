@@ -25,7 +25,7 @@ ns.DEFAULTS = {
     maxCrafts = 0, -- crafts the whole way may take; 0: auto (the skill points + 5), -1: no limit
     level = true, -- off: no levelling routes, only the profit one
     target = 0,       -- 0: the rank cap
-    useBags = true, useBank = true, buyAH = true, buyVendor = true,
+    useBags = true, useBank = true, buyAH = true, allAH = false, buyVendor = true,
     buyRecipes = true, trainer = true,
     sellAH = true, neutral = false, chance = 80, maxSell = 20, freshOnly = true,
     maxBuy = 40, -- units of one item a profit run buys at the auction: only a few sell at that price
@@ -193,6 +193,26 @@ function ns.Deposit(it) return math.floor((it.vend or 0) * 0.3 + 0.5) end
 -- A count setting where 0 (or none) means no limit.
 function ns.Limit(v) return (v and v > 0) and v or math.huge end
 
+-- The most lots of one item that are kept: a list this long may go on past its end.
+ns.LOTS_MAX = 40
+
+-- How many units of an item the auction has now, or nil when nobody knows: its lots were never
+-- read, are old, or there are more than are kept. `onSale` is what an earlier run of the way left,
+-- `took` what the player bought since the lots were read. "None" is believed for an hour only:
+-- nothing else would send the player to look there again.
+ns.SOLD_FRESH = 3600
+function ns.OnSale(state, it)
+    if it.onSale then return it.onSale end
+    local lots = it.lots
+    if not (lots and lots.l) or #lots.l >= ns.LOTS_MAX then return nil end
+    if state.now and state.now - (lots.t or 0) > ns.LOTS_FRESH then return nil end
+    local n = 0
+    for _, l in ipairs(lots.l) do n = n + (l[2] or 0) end
+    n = math.max(0, n - (tonumber(lots.took) or 0))
+    if n == 0 and state.now and state.now - (lots.t or 0) > ns.SOLD_FRESH then return nil end
+    return n
+end
+
 -- How many of one item the auction takes: maxSell, and never more than are on sale there now
 -- when the lots were read (a market of 12 does not take 300 more).
 function ns.MarketTake(state, P, id)
@@ -305,14 +325,26 @@ function ns.DisenchantValue(state, P, id)
     return any and sum or nil
 end
 
--- The cheapest way to buy one unit: "vendor" or "ah", or nil when it cannot be bought.
+-- What the auction still has of an item for this plan (`ahTaken`: what the plan buys there
+-- already); huge when nobody knows.
+local function saleLeft(state, P, id, it)
+    local sale = ns.OnSale(state, it)
+    return sale and sale - ((P.ahTaken or {})[id] or 0) or math.huge
+end
+
+-- The way to buy one unit: "vendor" or "ah", or nil when it cannot be bought. The cheaper one;
+-- with `allAH` the auction at any price while it has the item (owner's request of 2027-01-02).
 function ns.BuyOption(state, P, id)
     local it = state.items[id] or {}
     local v, how
     if P.buyVendor and it.buy then v, how = it.buy, "vendor" end
     -- `ahBought`: what this run already bought there; buying stops once it reaches maxBuy
     local room = not P.ahBought or (P.ahBought[id] or 0) < ns.Limit(P.maxBuy)
-    if P.buyAH and room and ns.Fresh(it, P) and (not v or it.ah < v) then v, how = it.ah, "ah" end
+        or (P.allAH and v ~= nil) -- the vendor would only sell the rest: no limit for his goods
+    if P.buyAH and room and ns.Fresh(it, P) then
+        local first = P.allAH and saleLeft(state, P, id, it) > 1e-9
+        if not v or first or (not P.allAH and it.ah < v) then v, how = it.ah, "ah" end
+    end
     -- no usable auction price: a guess, so a route always exists (the line says it is a guess)
     -- an item the auction never showed and no vendor sells is not there to buy (Molten Core's
     -- leather and cores while Forever keeps it closed); only with no price addon at all is every
@@ -322,6 +354,17 @@ function ns.BuyOption(state, P, id)
         if g then v, how = g, "ah" end
     end
     return v, how
+end
+
+-- The mean price of one of `n` units: with `allAH` the units the auction lacks cost the vendor's price.
+function ns.BuyUnit(state, P, id, n)
+    local b, how = ns.BuyOption(state, P, id)
+    local it = state.items[id] or {}
+    if how == "ah" and P.allAH and P.buyVendor and it.buy and n and n > 0 then
+        local has = saleLeft(state, P, id, it)
+        if has < n then b = (b * has + it.buy * (n - has)) / n end
+    end
+    return b, how
 end
 
 -- The auction price of an item no fresh price is known for: an old price when there is one,
@@ -384,15 +427,16 @@ function ns.ForgetMakers(recipes) makers[recipes] = nil end
 
 -- The cost of one unit now: own stock is worth what it would sell for.
 local reagentCost
-local function unitCost(state, P, st, known, id, depth)
+local function unitCost(state, P, st, known, id, depth, n)
     local best, how = math.huge, nil
     if left(st, id) > 0 then best, how = ns.OwnValue(state, P, id), "own" end
-    local b, bh = ns.BuyOption(state, P, id)
+    n = n or 1
+    local b, bh = ns.BuyUnit(state, P, id, n)
     if b and b < best then best, how = b, bh end
     if (depth or 0) < 2 then
         local rid = maker(state, known, id)
         if rid then
-            local c = reagentCost(state, P, st, known, rid, (depth or 0) + 1)
+            local c = reagentCost(state, P, st, known, rid, (depth or 0) + 1, n)
             if c < best then best, how = c, "craft" end
         end
     end
@@ -400,9 +444,10 @@ local function unitCost(state, P, st, known, id, depth)
 end
 ns.UnitCost = unitCost
 
-reagentCost = function(state, P, st, known, rid, depth)
+-- `times`: how many crafts are wanted (a small stock of the auction covers only the first ones).
+reagentCost = function(state, P, st, known, rid, depth, times)
     local sum = 0
-    for id, n in pairs(state.recipes[rid].r) do sum = sum + n * unitCost(state, P, st, known, id, depth) end
+    for id, n in pairs(state.recipes[rid].r) do sum = sum + n * unitCost(state, P, st, known, id, depth, n * (times or 1)) end
     return sum
 end
 ns.ReagentCost = reagentCost
@@ -505,6 +550,23 @@ function ns.Thresholds(d, obs, grey, learned)
     return { o, y, g }, false
 end
 
+-- Where the pattern of a recipe comes from when both a vendor and the auction have it (`ways` of
+-- the recipe, see recipeSource): the one the settings allow, with `allAH` the auction, else the
+-- cheaper one. Run for the settings a plan is made with, so it may run again on the same state.
+function ns.PickSources(state, P)
+    for _, r in pairs(state.recipes) do
+        local w = r.ways
+        if w then
+            local it = state.items[w.ah.item] or {}
+            local ah
+            if not (P.buyAH and P.buyVendor) then ah = P.buyAH
+            elseif P.allAH then ah = ns.Fresh(it, P) and ns.OnSale(state, it) ~= 0
+            else ah = not w.vendor.cost or w.ah.cost < w.vendor.cost end
+            r.src = ah and w.ah or w.vendor
+        end
+    end
+end
+
 function ns.CanGet(r, P)
     -- a craft the player took out of the routes is never used, learned or not
     if r.skip then return false end
@@ -549,8 +611,8 @@ local function take(state, P, st, known, acc, id, n, depth)
     end
     local b, how = ns.BuyOption(state, P, id)
     local rid = (depth or 0) < 2 and maker(state, known, id)
-    local craft = rid and reagentCost(state, P, st, known, rid, (depth or 0) + 1) or math.huge
-    local make = craft < (b or math.huge)
+    local craft = rid and reagentCost(state, P, st, known, rid, (depth or 0) + 1, n) or math.huge
+    local make = craft < (ns.BuyUnit(state, P, id, n) or math.huge)
     -- a pinned route keeps where each item came from when it was pinned, while that still works
     local forced = P.pin and P.pin.how and P.pin.how[id]
     if forced == "craft" and rid and craft < math.huge then make = true
@@ -564,6 +626,19 @@ local function take(state, P, st, known, acc, id, n, depth)
     if how == "ah" and not ns.Fresh(state.items[id] or {}, P) then
         acc.guess = acc.guess or {}
         acc.guess[id] = b
+    end
+    -- everything from the auction: what it does not have enough of comes from the vendor
+    local it = state.items[id] or {}
+    if how == "ah" and P.allAH and P.buyVendor and it.buy then
+        local sale = ns.OnSale(state, it)
+        if sale then
+            local rest = n - math.max(0, sale - (acc.ahBuy[id] or 0))
+            if rest > 1e-9 then
+                add(acc.vendorBuy, id, rest)
+                acc.spend = acc.spend + rest * it.buy
+                n = n - rest
+            end
+        end
     end
     add(how == "ah" and acc.ahBuy or acc.vendorBuy, id, n)
     acc.spend = acc.spend + n * b
@@ -744,7 +819,8 @@ function ns.Why(state, P, st, known, best, cands, w, s0, picked)
         end
     end
     for _, how in ipairs({ "bags", "bank", "mail", "alts", "gather", "own", "craft", "vendor", "ah" }) do
-        if from[how] then why("FROM_" .. how, from[how]) end
+        -- with everything from the auction, the vendor only has what is not there
+        if from[how] then why(how == "vendor" and P.allAH and P.buyAH and "FROM_vendorOnly" or "FROM_" .. how, from[how]) end
     end
     if best.value > 0 then why(best.how == "ah" and "SELL_AH" or best.how == "de" and "SELL_DE" or "SELL_VENDOR", best.value) end
     if best.earn then why("GAIN", -best.cost)
@@ -815,6 +891,7 @@ local function planWith(state, P, allowed0)
     for rid in pairs(allowed0) do allowed[rid] = true end
     local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, cdUsed = {}, tools = {} }
+    if P.allAH then P = setmetatable({ ahTaken = acc.ahBuy }, { __index = P }) end
     local s, cap, target = state.skill, ns.Cap(state), ns.Target(state, P)
     local w = P.w or ns.TIME[P.mode] or 0
     -- a sorted list keeps the plan the same from run to run
@@ -843,6 +920,15 @@ local function planWith(state, P, allowed0)
             if way and way.kind == "book" then
                 local it = state.items[way.item] or {}
                 rk.item, rk.cost = way.item, it.buy or way.price
+                local _, how = ns.BuyOption(state, P, way.item)
+                -- a book the character has, or buys at the auction with the rest, is no visit to
+                -- its vendor: it is only read at the rank
+                if left(st, way.item) >= 1 or (P.allAH and how == "ah" and ns.Fresh(it, P) and ns.OnSale(state, it) ~= 0) then
+                    rk.have, rk.cost = true, 0
+                    acc.forRank = acc.forRank or {}
+                    acc.forRank[way.item] = nxt[1]
+                    take(state, P, st, allowed, acc, way.item, 1)
+                end
             elseif way and way.kind == "quest" then
                 rk.quest, rk.name, rk.items = way.quest[side], way.name, way.items
                 -- its items join the route's buying (owner's decision of 2026-12-08: bought ahead)
@@ -1053,7 +1139,10 @@ local function lacking(state, P, st, known, made, rid)
     local r = state.recipes[rid]
     local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = copyOn(made), fromMade = {},
                   spend = 0, own = 0 }
-    if P.ahBought then acc.ahBuy = copyOn(P.ahBought); P = setmetatable({ ahBought = acc.ahBuy }, { __index = P }) end
+    if P.ahBought or P.ahTaken then
+        acc.ahBuy = copyOn(P.ahBought or P.ahTaken)
+        P = setmetatable({ ahBought = P.ahBought and acc.ahBuy, ahTaken = acc.ahBuy }, { __index = P })
+    end
     local trial = copyOn(st)
     for _, id in ipairs(reagentOrder(state, known, r)) do
         take(state, P, trial, known, acc, id, r.r[id])
@@ -1080,7 +1169,8 @@ local function stopReason(state, P, st, known, acc, rid, cost, least, f)
     local value, fresh = ns.SellValue(state, P, r.out, sold) * count, ns.SellValue(state, P, r.out, 0) * count
     local full
     for id, n in pairs(acc.ahBuy) do
-        if n >= ns.Limit(P.maxBuy) and (not full or id < full) then full = id end
+        local vendorHas = P.allAH and P.buyVendor and (state.items[id] or {}).buy
+        if n >= ns.Limit(P.maxBuy) and not vendorHas and (not full or id < full) then full = id end
     end
     local buy = full and free < cost
     if cost == math.huge then
@@ -1102,7 +1192,12 @@ end
 -- recipe not learned yet costs its price once. `stopBy` of the run says what ended it.
 -- `want`: that many crafts, the player's own number: minGain, maxBuy and EARN_MAX do not end it,
 -- only what cannot be made does; `low` and `loss` count its crafts under minGain and at a loss.
-local function earnWith(state, P, known, rid, want)
+-- With `allAH` a few dear units at the auction may come before the vendor's cheap ones: a craft
+-- goes on while it would gain at the cheaper place, and the run is then cut (`most`) where it has
+-- gained the most at the real prices.
+local earnWith
+earnWith = function(state, P, known, rid, want, most)
+    local P0 = P
     local st = ns.Stock(state, P)
     local acc = { bags = {}, bank = {}, ahBuy = {}, vendorBuy = {}, prep = {}, missing = {}, made = {}, fromMade = {},
                   segs = {}, buyRecipes = {}, spend = 0, own = 0, crafts = 0, earn = true, cdUsed = {}, tools = {},
@@ -1111,7 +1206,10 @@ local function earnWith(state, P, known, rid, want)
     for k, v in pairs(P) do Q[k] = v end
     -- without a limit of the auction buys there is nothing to count
     if not want then Q.ahBought = acc.ahBuy end
+    if Q.allAH then Q.ahTaken = acc.ahBuy end
     P = Q
+    local cheap = not want and P.allAH and P.buyAH and setmetatable({ allAH = false }, { __index = P }) or nil
+    local sum, top, topAt, dear = 0, 0, 0, false
     local bySeg = {}
     local least = math.max(1, P.minGain or 0)
     while rid and not (want and acc.crafts >= want) do
@@ -1124,7 +1222,12 @@ local function earnWith(state, P, known, rid, want)
         local each, how = ns.SellValue(state, P, r.out, acc.made[r.out] or 0)
         local value = each * (r.count or 1)
         local gain = value - cost
-        if cost == math.huge or (not want and gain < least) then
+        local goes = gain >= least or most ~= nil -- the cut run goes through its dear start again
+        if not goes and cheap and not most and cost < math.huge then
+            goes = value - reagentCost(state, cheap, st, known, rid) >= least
+            dear = dear or goes
+        end
+        if cost == math.huge or (not want and not goes) or (most and acc.crafts >= most) then
             if acc.crafts > 0 then acc.stopBy = stopReason(state, P, st, known, acc, rid, cost, least, f) end
             break
         end
@@ -1138,6 +1241,8 @@ local function earnWith(state, P, known, rid, want)
         for _, id in ipairs(reagentOrder(state, known, r)) do take(state, P, st, known, acc, id, r.r[id]) end
         add(acc.made, r.out, r.count or 1)
         acc.crafts = acc.crafts + 1
+        sum = sum + gain
+        if gain >= least and sum > top then top, topAt = sum, acc.crafts end
         if r.cd then acc.cdUsed[best.rid] = (acc.cdUsed[best.rid] or 0) + 1; acc.cd = r.cd end
         if not r.learned then acc.buyRecipes[best.rid] = true end
         local sg = bySeg[best.rid]
@@ -1147,6 +1252,10 @@ local function earnWith(state, P, known, rid, want)
             acc.segs[#acc.segs + 1] = sg
         end
         sg.n = sg.n + 1
+    end
+    if dear and topAt < acc.crafts then
+        if topAt == 0 then return earnWith(state, P0, known, nil) end
+        return earnWith(state, P0, known, rid, nil, topAt)
     end
     for rid in pairs(acc.buyRecipes) do acc.spend = acc.spend + (state.recipes[rid].src.cost or 0) end
     acc.level, acc.prepCrafts = acc.crafts, 0 -- the crafts of the product itself
@@ -1378,6 +1487,9 @@ local function after(st, run)
         for k, v in pairs(it) do c[k] = v end
         c.bags = math.max(0, (c.bags or 0) - ((run.bags or {})[id] or 0))
         c.bank = math.max(0, (c.bank or 0) - ((run.bank or {})[id] or 0))
+        -- what the run buys at the auction is not on sale for the runs after it
+        local sale = ns.OnSale(st, it)
+        if sale then c.onSale = math.max(0, sale - ((run.ahBuy or {})[id] or 0)) end
         -- what the run made and kept for the runs after it
         c.bags = c.bags + ((run.kept or {})[id] or 0)
         -- a tool the run got is in the bags for the runs after it
@@ -1589,8 +1701,9 @@ end
 -- after it; else the rank at the trainer (named when only some teach it).
 local function rankLines(state, rk)
     if rk.kind == "book" then
-        return { { rank = rk.cap, id = rk.item, name = (state.items[rk.item] or {}).name or ("#" .. rk.item), n = 1,
-                   src = "vendor", price = rk.cost, npc = rk.npc } }
+        local l = { rank = rk.cap, id = rk.item, name = (state.items[rk.item] or {}).name or ("#" .. rk.item), n = 1 }
+        if not rk.have then l.src, l.price, l.npc = "vendor", rk.cost, rk.npc end
+        return { l }
     end
     local ls = {}
     if rk.kind == "quest" then
@@ -1934,9 +2047,17 @@ end
 
 -- Units of each item the run needs: what it buys, takes and crafts with. For the tooltip.
 function ns.RunNeeds(state, route)
-    local out = {}
+    local out, bought = {}, {}
     for _, node in ipairs(route or {}) do
-        if node.kind ~= "sell" and not (node.kind == "vendor" and node.title == "STOP_VENDOR_SELL") then
+        -- an item bought at both the auction and a vendor is needed from both
+        if node.kind == "ah" and node.title == "STOP_AH_BUY" or node.kind == "vendor" and node.title == "STOP_VENDOR_BUY" then
+            for _, l in ipairs(node.lines or {}) do
+                if l.id then
+                    bought[l.id] = (bought[l.id] or 0) + l.n
+                    out[l.id] = math.max(out[l.id] or 0, bought[l.id])
+                end
+            end
+        elseif node.kind ~= "sell" and not (node.kind == "vendor" and node.title == "STOP_VENDOR_SELL") then
             for _, l in ipairs(node.lines or {}) do
                 if l.id and node.kind ~= "craft" then out[l.id] = math.max(out[l.id] or 0, l.n) end
             end
@@ -2079,7 +2200,7 @@ function ns.BuyQueue(node, p)
             local id = l.id or l.pattern
             -- a guessed price is no plan to guard: the real one decides
             if id then q[#q + 1] = { id = id, name = l.pname or l.name, n = e and e.left or l.n, unit = not l.guess and l.price or nil, line = k,
-                                     pattern = l.pattern and not l.id or nil }
+                                     pattern = l.pattern and not l.id or nil, forRank = l.forRank }
             else byHand = byHand + 1 end
         end
     end
@@ -2438,6 +2559,8 @@ local function build(flash, nopin)
     -- the player's own recipes; the new calculation beside a pinned route is free of them, so the
     -- comparison shows what going over would change
     if not nopin then P.picks = ns.PicksFor(state) end
+    -- a pinned route has settings of its own, also for where a pattern comes from
+    ns.PickSources(state, P)
     local out = { state = state, prefs = P, pin = pin }
     ns.progress.done = 0
     ns.Phase(0, 0.45)
@@ -2749,7 +2872,7 @@ function GulliCraftProfit_Toggle() if ns.Toggle then ns.Toggle() end end
 -- One game icon per setting, in the window and beside the module in the hub.
 ns.OPT_ICON = {
     useBags = "Interface\\Icons\\INV_Misc_Bag_08", useBank = "Interface\\Minimap\\Tracking\\Banker",
-    buyAH = "Interface\\Minimap\\Tracking\\Auctioneer", buyVendor = "Interface\\Icons\\INV_Misc_Bag_11",
+    buyAH = "Interface\\Minimap\\Tracking\\Auctioneer", allAH = "Interface\\Minimap\\Tracking\\Auctioneer", buyVendor = "Interface\\Icons\\INV_Misc_Bag_11",
     buyRecipes = "Interface\\Icons\\INV_Scroll_03", trainer = "Interface\\Icons\\INV_Misc_Book_11",
     sellAH = "Interface\\Icons\\INV_Misc_Coin_02", neutral = "Interface\\Icons\\INV_Misc_Coin_04",
     freshOnly = "Interface\\Icons\\INV_Misc_PocketWatch_01", level = "Interface\\Icons\\Spell_ChargePositive", target = "Interface\\Icons\\INV_Misc_Note_01",
