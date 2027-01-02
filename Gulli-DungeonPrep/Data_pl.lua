@@ -666,6 +666,8 @@ text[96078]="Zanieś odbitki tablicy do Master Gadrin w Sen'jin Village w Durota
 text[96087]="Zdobądź Headmaster's Records od Darkmaster Gandling, Grain Shipment Orders od Baron Rivendare i Dathrohan's Correspondence od Grand Crusader Saidan Dathrohan, a potem zanieś je do Pix Xizzix w Booty Bay."
 text[96088]="Zdobądź Ysera's Tear od Shade of Eranikus w Sunken Temple, Mark of Xavius od Varrox Bleakhoof w Blackmaw Hold oraz Freya's Sigil od Nanaya na Shaper's Terrace i zanieś je do Pix Xizzix w Booty Bay."
 text[96264]="Pokonaj Charlga Razorflank w Razorfen Kraul i zdobądź informacje o planach quilboarów."
+text[96265]="Zanieś Corrupted Gemstone do Thera Duskwhisper w Winterspring."
+text[96266]="Przynieś 2 Arcanite Bar, 1 Greater Eternal Essence i 1 Intricate Filigree do Thera Duskwhisper w Winterspring."
 text[96332]="Wejdź do Alcaz Prison, zabij 15 Strashasz Soldier i 8 Strashaz Enchantress, a potem przynieś głowę Tidemistress Ca'zass do Sergeant Ulka."
 text[96334]="Wejdź do Alcaz Prison i zbierz 8 Blood Red Bandanas od ludzkich strażników."
 text[96335]="Odzyskaj Alcaz Shackle Key od The Questioner w Alcaz Prison."
@@ -1122,6 +1124,8 @@ tips[95810]={h="Oddaj je na drugim wykopalisku, Whelgar's Excavation Site na zac
 tips[95925]={d="Użyj zestawu przy: Pillar of Assimilation (strefa ostatniego bossa, wschód), Achromatic Crystal w smolistej jamie na wschód od wejścia, Western Gates za tytanozaurem, Regrowth Vestibule (północna świątynia Vitrixa) i Stone Watcher na wschód od Western Gates."}
 tips[95926]={t="Anya Rince (poziom 52) w pobliżu może zaatakować."}
 tips[96088]={d="Zeskocz do smoków, zabij wszystkie poza jedną grupą, a potem dwa duże smoki przed Shade. Walcz z ostatnią grupą na nim: obudzi się po około 30 sekundach."}
+tips[96265]={t="Z pięciu bossów rajdu wypada po jednym odłamku: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner i Amethrax. Połącz pięć odłamków w Corrupted Gemstone, od którego zaczyna się zadanie. Potrzebujesz reputacji Szanowany u The Watchers."}
+tips[96266]={d="Kwatermistrz The Watchers w Winterspring sprzedaje Intricate Filigree od reputacji Szanowany za 200 sztuk złota."}
 tips[96334]={d="Niska szansa; gracze potrzebowali kilku przejść."}
 tips[96335]={t="Nie zabijaj The Questioner wcześniej, bo zadanie się nie pojawi.",d="Niska szansa.",h="Gdy grupa go uwolni, Mason Connery czeka przy wejściu do Alcaz Prison: tam oddaj mu zadanie."}
 tips[96337]={h="Moonbrook jest pełen Defias. Jeśli Box nic nie oferuje, zapytaj Nazgrela."}

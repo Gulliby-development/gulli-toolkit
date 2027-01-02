@@ -663,7 +663,7 @@ function ns.PetDataLoad()
             { "Xao'tsu", "H", 1637, 66.3, 14.8 },
             { "Silvaria", "A", 1657, 42.5, 9.2 },
             { "Belia Thundergranite", "A", 1537, 70.9, 85.8 },
-            { "Quel'dora Quickgale", "AH", 16593, 59.9, 72.9 },
+            { "Quel'dora Quickgale", "AH", 16593, 59.6, 72.5 },
             { "Isaac Chan", "A", 12, 41.8, 66.4 },
         },
     }

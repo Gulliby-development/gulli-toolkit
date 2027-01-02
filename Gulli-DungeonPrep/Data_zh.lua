@@ -666,6 +666,8 @@ text[96078]="把石板拓印交给 Durotar 的 Sen'jin Village 的 Master Gadrin
 text[96087]="从 Darkmaster Gandling 处取得 Headmaster's Records，从 Baron Rivendare 处取得 Grain Shipment Orders，从 Grand Crusader Saidan Dathrohan 处取得 Dathrohan's Correspondence，交给 Booty Bay 的 Pix Xizzix。"
 text[96088]="从Sunken Temple的Shade of Eranikus处取得Ysera's Tear，从Blackmaw Hold的Varrox Bleakhoof处取得Mark of Xavius，从Shaper's Terrace的Nanaya处取得Freya's Sigil，然后把它们交给Booty Bay的Pix Xizzix。"
 text[96264]="在 Razorfen Kraul 击败 Charlga Razorflank，查明野猪人的计划。"
+text[96265]="把 Corrupted Gemstone 交给 Winterspring 的 Thera Duskwhisper。"
+text[96266]="把 2 块 Arcanite Bars、1 个 Greater Eternal Essence 和 1 个 Intricate Filigree 交给 Winterspring 的 Thera Duskwhisper。"
 text[96332]="进入 Alcaz Prison，杀死 15 个 Strashasz Soldiers 和 8 个 Strashaz Enchantresses，并把 Tidemistress Ca'zass 的头颅交给 Sergeant Ulka。"
 text[96334]="进入 Alcaz Prison，从人类守卫身上收集 8 条 Blood Red Bandanas。"
 text[96335]="从 Alcaz Prison 的 The Questioner 身上取回 Alcaz Shackle Key。"
@@ -1122,6 +1124,8 @@ tips[95810]={h="去另一个挖掘点交：Wetlands 西部的 Whelgar's Excavati
 tips[95925]={d="在以下地点使用工具包：Pillar of Assimilation（最后首领区域，东边）、入口东边焦油坑里的 Achromatic Crystal、泰坦龙身后的 Western Gates、Regrowth Vestibule（Vitrix 北神庙），以及 Western Gates 东边的 Stone Watcher。"}
 tips[95926]={t="附近的 Anya Rince（52 级）可能会攻击你。"}
 tips[96088]={d="跳到下面的龙群处，留一组，其余全部杀掉，再杀掉 Shade 前面的两条大龙。把最后一组拉到他身上打：大约 30 秒后他会醒来。"}
+tips[96265]={t="团队副本的五个首领各掉落一块碎片：Elder Tangleclaw、Well of Sorrow、Chillhowl、Khalith the Dreadspinner 和 Amethrax。把五块碎片合成 Corrupted Gemstone，由它开始任务。需要 The Watchers 声望达到尊敬。"}
+tips[96266]={d="Winterspring 的 The Watchers 军需官在声望尊敬时出售 Intricate Filigree，售价 200 金币。"}
 tips[96334]={d="掉率低；玩家刷了好几次。"}
 tips[96335]={t="在此之前不要杀 The Questioner，否则任务不会出现。",d="掉率低。",h="队伍将他解救后，Mason Connery 会在 Alcaz Prison 入口等候：在那里向他交任务。"}
 tips[96337]={h="Moonbrook 到处是 Defias。如果 Box 不提供任务，去问 Nazgrel。"}

@@ -223,6 +223,17 @@ TIPS = {
     4122: {"d": "In WoW Forever this escort may fail: players saw Grark fade away at the top of the left "
                 "ramp in Blackrock Mountain. One group got him through by walking right behind him, step "
                 "by step, and without stealth."},
+    # Secret of the Barrow Deeps (the steps and prices are AllTheThings').
+    96265: {"t": "Five bosses of the raid each drop a shard: Elder Tangleclaw, Well of Sorrow, Chillhowl, "
+                 "Khalith the Dreadspinner and Amethrax. Join the five shards into the Corrupted Gemstone, which "
+                 "starts the quest. You need Honored with The Watchers."},
+    96266: {"d": "The quartermaster of The Watchers in Winterspring sells the Intricate Filigree at "
+                 "Honored for 200 gold."},
+}
+
+# Rewards QuestieDB does not tie to their quest: quest id -> items (AllTheThings lists them).
+MORE_REWARDS = {
+    97252: [277136],  # Secret of the Barrow Deeps: Brooch of the Wardens
 }
 
 # Tips a game change made wrong, by stage: these replace a guide's tip too (None drops it), each
@@ -339,6 +350,7 @@ INSIDE_WORK = {
     95647: "h",  # Lost in the Thicket Things: handed in on the ramp by the last boss
     95772: "h",  # Songblade Search: handed in at the tent of the Dragonmaw part
     95790: "t",  # Digestible Research: taken at the start of Shaper's Terrace
+    96265: "t",  # Secret of the Barrow Deeps: its gemstone is made of shards of five bosses there
 }
 
 # Each dungeon's levelling guides in Guidelime_DungeonQuests (the part of the file name after
@@ -859,6 +871,8 @@ def main(root, att_root=None, gdq_root=None):
     for iid, it in items.items():
         for qid in seq(it.get(I_QUEST_REWARDS) or {}):
             rewards.setdefault(qid, []).append(iid)
+    for qid, more in MORE_REWARDS.items():
+        rewards[qid] = sorted(set(rewards.get(qid, [])) | set(more))
 
     # The dungeon mobs a quest needs: kill targets and what drops its items, inside `keys`, the
     # dungeons that list it (Pix Xizzix's sets send to two or three).

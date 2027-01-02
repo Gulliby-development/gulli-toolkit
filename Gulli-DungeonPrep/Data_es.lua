@@ -666,6 +666,8 @@ text[96078]="Lleva los calcos de las tablillas a Master Gadrin en Sen'jin Villag
 text[96087]="Consigue Headmaster's Records de Darkmaster Gandling, Grain Shipment Orders de Baron Rivendare y Dathrohan's Correspondence de Grand Crusader Saidan Dathrohan, y llévalos a Pix Xizzix en Booty Bay."
 text[96088]="Consigue Ysera's Tear de Shade of Eranikus en el Sunken Temple, un Mark of Xavius de Varrox Bleakhoof en Blackmaw Hold y Freya's Sigil de Nanaya en Shaper's Terrace, y llévalos a Pix Xizzix en Booty Bay."
 text[96264]="Derrota a Charlga Razorflank en Razorfen Kraul y averigua los planes de los jabaespines."
+text[96265]="Lleva la Corrupted Gemstone a Thera Duskwhisper en Winterspring."
+text[96266]="Lleva 2 Arcanite Bars, una Greater Eternal Essence y una Intricate Filigree a Thera Duskwhisper en Winterspring."
 text[96332]="Entra en Alcaz Prison, mata a 15 Strashasz Soldiers y 8 Strashaz Enchantresses y lleva la cabeza de Tidemistress Ca'zass a Sergeant Ulka."
 text[96334]="Entra en Alcaz Prison y recoge 8 Blood Red Bandanas de los guardias humanos."
 text[96335]="Recupera la Alcaz Shackle Key de The Questioner en Alcaz Prison."
@@ -1122,6 +1124,8 @@ tips[95810]={h="Entrégala en la otra excavación, Whelgar's Excavation Site al 
 tips[95925]={d="Usa el kit en: el Pillar of Assimilation (zona del último jefe, al este), el Achromatic Crystal en el pozo de brea al este de la entrada, las Western Gates detrás del titanosaurio, el Regrowth Vestibule (templo norte de Vitrix) y el Stone Watcher al este de las Western Gates."}
 tips[95926]={t="Anya Rince (nivel 52), cerca, puede atacar."}
 tips[96088]={d="Salta hasta los dragones, mátalos a todos menos un grupo y mata a los dos dracos grandes antes del Shade. Lucha contra el último grupo encima de él: despierta a los 30 segundos más o menos."}
+tips[96265]={t="Cinco jefes de la banda sueltan un fragmento cada uno: Elder Tangleclaw, Well of Sorrow, Chillhowl, Khalith the Dreadspinner y Amethrax. Une los cinco fragmentos en la Corrupted Gemstone, que inicia la misión. Necesitas Honorable con The Watchers."}
+tips[96266]={d="El intendente de The Watchers en Winterspring vende la Intricate Filigree con Honorable por 200 de oro."}
 tips[96334]={d="Probabilidad baja; los jugadores necesitaron varias pasadas."}
 tips[96335]={t="No mates a The Questioner antes, o la misión no aparecerá nunca.",d="Probabilidad baja.",h="Cuando el grupo lo libera, Mason Connery espera en la entrada de Alcaz Prison: entrega allí la misión."}
 tips[96337]={h="Moonbrook está lleno de Defias. Si la Box no ofrece nada, pregunta a Nazgrel."}
