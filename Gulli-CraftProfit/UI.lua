@@ -376,7 +376,7 @@ local function buildSettings(box)
     add(1, rowsCard(cols[1], L.SIDE_BUYING, { stepRow(cols[1], "guard", 5, 0, 100, function(v) return v .. "%" end), sw("side"), sw("ahead"), sw("autoPin") }))
     add(1, rowsCard(cols[1], L.SIDE_LEARN, { sw("buyRecipes"), sw("trainer") }))
 
-    add(2, rowsCard(cols[2], L.SIDE_FROM, { sw("useBags"), sw("useBank"), sw("useMail"), sw("useAlts"), sw("buyAH"),
+    add(2, rowsCard(cols[2], L.SIDE_FROM, { sw("useBags"), sw("useBank"), sw("useMail"), sw("useAlts"), sw("buyAH"), sw("allAH"),
         stepRow(cols[2], "maxBuy", 10, 10, 200, function(v) return L.UNITS:format(v) end), sw("buyVendor") }))
     add(2, rowsCard(cols[2], L.SIDE_SELL, { sw("sellAH"), sw("neutral"), sw("freshOnly"),
         stepRow(cols[2], "chance", 5, 30, 100, function(v) return v .. "%" end),
@@ -415,14 +415,16 @@ local function buildSettings(box)
 end
 
 -- The settings that need auction prices.
-local AH_SWITCH = { buyAH = true, sellAH = true, neutral = true, freshOnly = true, disenchant = true, winList = true, winBlock = true }
+local AH_SWITCH = { buyAH = true, allAH = true, sellAH = true, neutral = true, freshOnly = true, disenchant = true, winList = true, winBlock = true }
 local AH_STEP = { maxBuy = true, chance = true, maxSell = true, minGain = true }
 
 local function refreshSettings()
     local P = ns.Prefs(ns.SavedPrefs())
     local priced = ns.HasPrices()
     -- disenchanting needs Enchanting on this character; the choice is kept for when it has it
-    local function idle(k) return (AH_SWITCH[k] and not priced) or (k == "disenchant" and not ns.Enchanter()) end
+    local function idle(k)
+        return (AH_SWITCH[k] and not priced) or (k == "disenchant" and not ns.Enchanter()) or (k == "allAH" and not P.buyAH)
+    end
     for k, c in pairs(ui.checks) do
         -- without a price addon the auction switches can do nothing: off and grey
         local ah = idle(k)
@@ -492,7 +494,7 @@ local WHY_ICON = {
     PICK = "Interface\\Icons\\INV_Misc_Note_01",
     CD = "Interface\\Icons\\Spell_Nature_TimeStop", FROM_bags = "Interface\\Icons\\INV_Misc_Bag_08",
     FROM_bank = ns.STOP_ICONS.bank, FROM_mail = ns.STOP_ICONS.mail, FROM_alts = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    FROM_gather = ns.STOP_ICONS.gather, FROM_own = "Interface\\Icons\\INV_Misc_Bag_08", FROM_vendor = ns.STOP_ICONS.vendor,
+    FROM_gather = ns.STOP_ICONS.gather, FROM_own = "Interface\\Icons\\INV_Misc_Bag_08", FROM_vendor = ns.STOP_ICONS.vendor, FROM_vendorOnly = ns.STOP_ICONS.vendor,
     FROM_ah = ns.STOP_ICONS.ah, SELL_AH = ns.STOP_ICONS.ah, SELL_VENDOR = ns.STOP_ICONS.sell, SELL_DE = DE_ICON,
     COST = "Interface\\Icons\\INV_Misc_Coin_01", EARN = "Interface\\Icons\\INV_Misc_Coin_01", GAIN = "Interface\\Icons\\INV_Misc_Coin_01",
     CHEAPEST = "Interface\\Icons\\INV_Misc_Coin_03", BEST_RUN = "Interface\\Icons\\INV_Misc_Coin_03",
@@ -588,7 +590,7 @@ end
 
 -- The kind a stop shows: a rank book is bought at a vendor, a rank quest is a quest.
 local function stopKind(n)
-    if n.title == "STOP_RANK_BOOK" then return L.KIND_vendor end
+    if n.title == "STOP_RANK_BOOK" then return n.rank.have and L.KIND_book or L.KIND_vendor end
     if n.title == "STOP_RANK_QUEST" then return L.KIND_quest end
     return L["KIND_" .. n.kind]
 end
@@ -1053,7 +1055,7 @@ function ns.StopAction(i, aside)
     elseif n.kind == "trainer" then
         local spot = stopPin(n, p)
         if spot then a.tools[#a.tools + 1] = { L.SHOW_ON_MAP, function() ns.ShowOnMap(spot) end, pin = spot } end
-        a.hint = n.title == "STOP_RANK_BOOK" and L.HINT_RANK_BOOK or n.title == "STOP_RANK_QUEST" and L.HINT_RANK_QUEST
+        a.hint = n.title == "STOP_RANK_BOOK" and (n.rank.have and L.HINT_RANK_READ or L.HINT_RANK_BOOK) or n.title == "STOP_RANK_QUEST" and L.HINT_RANK_QUEST
             or L.HINT_TRAINER
     elseif n.kind == "gather" then
         a.hint = L.HINT_GATHER
@@ -1158,7 +1160,10 @@ local function detailRows(n, i, a)
         -- bought for a later run of the way
         if l.ahead and not spot and not l.guess then note = L.SRC_AHEAD:format(l.ahead) end
         -- an item a rank quest asks for, bought with the route
-        if l.forRank and not l.guess then note = L.SRC_FOR_RANK:format(l.forRank) end
+        if l.forRank and not l.guess then
+            local way = ns.RankWay(st, l.forRank)
+            note = (way and way.kind == "book" and L.SRC_FOR_BOOK or L.SRC_FOR_RANK):format(l.forRank)
+        end
         if l.src == "quest" and l.id then note = L.SRC_QUEST_ITEM end
         if n.kind == "craft" and l.recipe then
             craftMark(e, p and p.lines[k], n, p, l.recipe)

@@ -1183,8 +1183,16 @@ local function recipeSource(state, rid, rec, skill)
                     npc = #who > 0 and who or nil }
         end
         -- an old auction price of a pattern is only an estimate, like an old reagent price
-        if it.ah and (not src or not src.cost or it.ah < src.cost) then
-            src = { t = "ah", cost = it.ah, est = (it.age or 0) > ns.FRESH_DAYS or nil }
+        local ways
+        if it.ah then
+            local ah = { t = "ah", cost = it.ah, est = (it.age or 0) > ns.FRESH_DAYS or nil }
+            -- a vendor has it too: ns.PickSources says which one it is for the settings
+            if src then
+                ways = { vendor = src, ah = ah }
+                ah.item, ah.text = item, rec.source
+            else
+                src = ah
+            end
         end
         if closed and not src then return { t = "rep", item = item, text = asks or rec.source } end
         -- a pattern another profession makes ("c") comes only from the auction: no price, no way
@@ -1192,8 +1200,8 @@ local function recipeSource(state, rid, rec, skill)
         src.item, src.text = item, rec.source
         -- a pattern this character cannot learn yet for want of reputation is no way to get it
         local missing, line = ns.RepMissing(item)
-        if missing then src = { t = "rep", item = item, text = line } end
-        return src
+        if missing then return { t = "rep", item = item, text = line } end
+        return src, ways
     end
     -- nothing says a trainer teaches it (no price, no trainer source): never a guessed trainer price
     local how = ns.Data and ns.Data.how and rid ~= rec.out and ns.Data.how[rid]
@@ -1279,18 +1287,21 @@ function ns.State()
         -- a recipe the client lists but WoW Forever does not give (Season of Discovery, closed raids)
         if (rec.learned or not gone[rid]) and (sim or belongs(rid, name)) then
             local skill, guess = ns.RecipeSkill(rid, rec)
-            local src = not rec.learned and recipeSource(state, rid, rec, skill) or nil
+            local src, ways
+            if not rec.learned then src, ways = recipeSource(state, rid, rec, skill) end
             -- a recipe that comes with the profession costs nothing
             if rec.free and src and src.t == "trainer" then src = { t = "trainer", cost = 0, est = false } end
             -- a recipe of a specialization this character did not choose is no way to go
             local spec = not rec.learned and ns.SPEC_OF[rid]
-            if spec and (sim or not ns.HasSpec(spec)) then src = { t = "spec", spec = spec, text = ns.SpecName(spec) } end
+            if spec and (sim or not ns.HasSpec(spec)) then
+                src, ways = { t = "spec", spec = spec, text = ns.SpecName(spec) }, nil
+            end
             -- the tools the game named for this recipe, else what another character's scan saw
             local tools = rec.tools
             if tools == nil and ns.db.tools and ns.db.tools[rid] then tools = ns.db.tools[rid] end
             local places, station = placesOf(rid, rec)
             state.recipes[rid] = { name = rec.name or tostring(rid), skill = skill, guess = guess, r = rec.r or {},
-                                   out = rec.out, count = rec.count, learned = rec.learned, src = src, icon = rec.icon,
+                                   out = rec.out, count = rec.count, learned = rec.learned, src = src, ways = ways, icon = rec.icon,
                                    skip = skips[rid] == true or nil, places = places, station = station,
                                    tools = tools or nil, toolBlocked = rec.toolBlocked and true or nil,
                                    cd = ns.COOLDOWNS[rid] or rec.cd, cdReady = rec.cdReady }
@@ -1323,6 +1334,7 @@ function ns.State()
             end
         end
     end
+    ns.PickSources(state, ns.Prefs(ns.SavedPrefs()))
     return state
 end
 
@@ -1488,13 +1500,13 @@ end
 
 -- ---------- the auction house: lots of the items a run buys ----------
 
-local LOTS_MAX = 40
-local scan = { queue = {}, busy = nil }
+local scan = { queue = {}, busy = nil, sold = {} } -- sold: item -> true, a click found no price for it
 ns.scan = scan
 
 local function saveLots(id, lots)
+    scan.sold[id] = nil
     table.sort(lots, function(a, b) return a[1] < b[1] end)
-    while #lots > LOTS_MAX do table.remove(lots) end
+    while #lots > ns.LOTS_MAX do table.remove(lots) end
     ns.db.lots[id] = { t = time(), l = lots }
 end
 
@@ -1551,11 +1563,15 @@ local function nextSearch()
     elseif QueryAuctionItems then
         QueryAuctionItems(itemName(id) or "", nil, nil, 0, false, nil, false, true)
     else
-        scan.queue, scan.busy = {}, nil
+        scan.queue, scan.busy, scan.sold = {}, nil, {}
         return
     end
-    -- no answer in time: the next item
-    C_Timer.After(5, function() if scan.busy == id then nextSearch() end end)
+    -- no answer in time: the next item (one the auction had no price for a moment ago is gone)
+    C_Timer.After(5, function()
+        if scan.busy ~= id then return end
+        if scan.sold[id] then saveLots(id, {}) end
+        nextSearch()
+    end)
 end
 
 -- `item` is whose results came (nil on the classic event): an answer to another search is not ours.
@@ -1566,6 +1582,43 @@ function ns.OnLots(item)
     C_Timer.After(0.5, function() if scan.busy == id then nextSearch() end end)
 end
 
+-- The answer to a search of an item sold one auction at a time (a pattern, gear): only "nobody
+-- sells it" is kept, since lots also cap what the market takes of a product.
+function ns.OnItemLots(key)
+    local id, A = scan.busy, C_AuctionHouse
+    if not id or type(key) ~= "table" or key.itemID ~= id or not (A and A.GetNumItemSearchResults) then return end
+    local ok, num = pcall(A.GetNumItemSearchResults, key)
+    if not ok then return end
+    if (tonumber(num) or 0) > 0 then
+        local old = ns.db.lots[id]
+        if old and #(old.l or {}) == 0 then ns.db.lots[id] = nil end
+    else saveLots(id, {}) end
+    C_Timer.After(0.5, function() if scan.busy == id then nextSearch() end end)
+end
+
+-- With `allAH`, for the plan on show (a pinned route has its own settings); never in the simulation.
+local function allFromAH()
+    local v = ns.view
+    if ns.sim or not (v and v.plan) then return false end
+    local P = v.pin and ns.PinPrefs(v.pin) or ns.Prefs(ns.SavedPrefs())
+    return P.allAH and P.buyAH and P.buyVendor or false
+end
+-- The auction has none of a line that a vendor sells too: the route is calculated again and sends
+-- the player to the vendor. `none`: nobody sells it; else there are fewer than wanted, so its lots
+-- are read first.
+local function soldOut(line, none)
+    if not allFromAH() then return end
+    if none then
+        saveLots(line.id, {})
+        local it = ns.view.state and ns.view.state.items[line.id] or {}
+        if it.buy or line.pattern or line.forRank then ns.Rebuild(true) end
+    else
+        scan.sold[line.id] = true
+        scan.queue[#scan.queue + 1] = line.id
+        if scan.busy == nil then nextSearch() end
+    end
+end
+
 -- "Update the run's prices": searches each item the run buys at the auction, one at a time.
 function ns.ScanLots(route)
     if not ns.atAH then return 0 end
@@ -1573,6 +1626,16 @@ function ns.ScanLots(route)
     local seen = {}
     for _, e in ipairs(ns.Shopping(route)) do
         if e.id and not seen[e.id] then seen[e.id] = true; scan.queue[#scan.queue + 1] = e.id end
+    end
+    -- and what it buys at a vendor because the auction had none
+    if allFromAH() then
+        local items = ns.view.state and ns.view.state.items or {}
+        for _, node in ipairs(route or {}) do
+            for _, l in ipairs(ns.PinBuyStop(node) and node.kind == "vendor" and node.lines or {}) do
+                local id = l.id or l.pattern
+                if id and not seen[id] and (items[id] or {}).ah then seen[id] = true; scan.queue[#scan.queue + 1] = id end
+            end
+        end
     end
     -- and what the run sells there: how many are on sale caps what the market takes (ns.MarketTake)
     local plan = ns.view and ns.view.plan
@@ -1929,7 +1992,10 @@ local function itemAnswer(final)
     if b.phase ~= "quote" or not line or line.mode ~= "i" then return end
     local q = ns.ItemQuote(line)
     if q then b.phase, b.quote, b.err = "ready", q, nil
-    elseif final and fullResults(line) then b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+    elseif final and fullResults(line) then
+        b.phase, b.err = "idle", "BUY_ERR_SOLD"
+        soldOut(line, true)
+    end
 end
 
 -- An item line: the next auction from the results the client holds, else a new search. A search
@@ -2021,6 +2087,9 @@ local function gotUnits(p, auction)
         else p.sim.bought = p.sim.bought or {}; p.sim.bought[p.id] = (p.sim.bought[p.id] or 0) + p.n end
     else ns.NoteOnWay(p.id, p.n, true) end
     b.spent = b.spent + (p.total or 0)
+    -- bought since the lots were read: no longer on sale (ns.OnSale)
+    local lots = ns.db.lots[p.id]
+    if lots then lots.took = (tonumber(lots.took) or 0) + p.n end
     if b.sent == p then b.sent = nil end
     local line
     for _, l in ipairs(b.queue) do
@@ -2064,7 +2133,10 @@ function ns.OnBuy(event, a1, a2)
         if b.phase == "quote" and line and line.mode ~= "i" then
             -- not known as a commodity: it is sold one auction at a time, search it as such
             if line.guess then line.guess = nil; askItem(line)
-            else b.phase, b.err = "idle", "BUY_ERR_SOLD" end
+            else
+                b.phase, b.err = "idle", "BUY_ERR_SOLD"
+                soldOut(line)
+            end
         end
     elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
         local p = takeCommodity()
@@ -2388,7 +2460,7 @@ ns.PLACE_CLOSED = {
         if ns.buy.phase ~= "done" and not (ns.buy.phase == "buying" and ns.buy.sent) then
             ns.buy.phase, ns.buy.quote = "idle", nil
         end
-        ns.atAH, scan.queue, scan.busy = false, {}, nil
+        ns.atAH, scan.queue, scan.busy, scan.sold = false, {}, nil, {}
         ns.Arrive(nil)
     end,
 }
@@ -2592,6 +2664,7 @@ local function onEvent(self, event, a1, a2, a3)
     if event == "MAIL_INBOX_UPDATE" then snapshotMail(); return end
     if event == "AUCTION_HOUSE_SHOW" then ns.atAH = true; ns.Arrive("ah"); return end
     if event:sub(1, 10) == "COMMODITY_" and event ~= "COMMODITY_SEARCH_RESULTS_UPDATED" then ns.OnBuy(event, a1, a2); return end
+    if event == "ITEM_SEARCH_RESULTS_UPDATED" then ns.OnItemLots(a1) end
     if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED"
         or event == "AUCTION_HOUSE_SHOW_ERROR" then ns.OnBuy(event, a1, a2); return end
     if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "AUCTION_ITEM_LIST_UPDATE" then

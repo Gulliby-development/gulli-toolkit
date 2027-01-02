@@ -1293,6 +1293,95 @@ test("the panel's numbers: safe and estimate, wallet and bags, the run and the l
     eq(ns.Clock(59), "0:59"); eq(ns.Clock(3730), "1:02:10")
 end)
 
+-- The panel as a frame with a height and a place: W.Top() is where its top edge stands on a
+-- screen 768 high, W.Drag(point, relPoint, x, y) a drag that ended with the point the game chose.
+local function realPanel(spec)
+    Fake(spec)
+    local create, at, high, panel = CreateFrame, nil, 0, nil
+    CreateFrame = function(kind, name, ...)
+        local f = create(kind, name, ...)
+        if name == "GulliFarmTrackPanel" then
+            panel = f
+            rawset(f, "SetSize", function(_, _, h) high = h end)
+            rawset(f, "SetHeight", function(_, h) high = h end)
+            rawset(f, "GetHeight", function() return high end)
+            rawset(f, "ClearAllPoints", function() at = nil end)
+            rawset(f, "SetPoint", function(_, p, rel, rp, x, y) at = { p, rel, rp, x, y } end)
+            rawset(f, "GetPoint", function() return at[1], at[2], at[3], at[4], at[5] end)
+        end
+        return f
+    end
+    local function up(p) return p:find("TOP") and 1 or p:find("BOTTOM") and 0 or 0.5 end
+    function W.Top() return 768 * up(at[3]) + at[5] + high * (1 - up(at[1])) end
+    function W.Drag(p, rp, x, y)
+        at = { p, UIParent, rp, x, y }
+        local top = W.Top()
+        panel.mover.opts.save(p, rp, x, y)
+        return top
+    end
+    function W.High() return high end
+    local ns = Load()
+    ns.SetPref("panel", true)
+    W.Money(1000); ns.Refresh()
+    return ns, function() return panel end
+end
+
+local POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+
+test("the panel folds to its top edge, wherever it was dragged", function()
+    local ns = realPanel({ now = 0 })
+    for _, compact in ipairs({ false, true }) do
+        for _, p in ipairs(POINTS) do
+            ns.SetPref("compact", compact); ns.Refresh()
+            local top = W.Drag(p, p, 10, 20)
+            near(W.Top(), top, p .. " after the drag")
+            local was = W.High()
+            ns.SetPref("compact", not compact); ns.Refresh()
+            assert(W.High() ~= was, "the height did not change")
+            near(W.Top(), top, p .. " after the fold")
+            ns.SetPref("compact", compact); ns.Refresh()
+            near(W.Top(), top, p .. " and back")
+            -- a line more under it: the head stays too
+            ns.AddTarget("gold"); ns.Refresh()
+            near(W.Top(), top, p .. " with a target")
+            ns.RemoveTarget(1); ns.Refresh()
+        end
+    end
+end)
+
+test("a place of an older version stands where it stood, and then folds to its top", function()
+    for _, compact in ipairs({ false, true }) do
+        for _, p in ipairs(POINTS) do
+            local ns = realPanel({ now = 0, db = { hudHidden = true, runCardOn = true, compact = compact, point = { p, "CENTER", 5, -30 } } })
+            local share = p:find("TOP") and 0 or p:find("BOTTOM") and 1 or 0.5
+            local top = 768 / 2 - 30 + W.High() * share
+            near(W.Top(), top, p .. " after the update")
+            ns.SetPref("compact", not compact); ns.Refresh()
+            near(W.Top(), top, p .. " after the fold")
+            -- a reload while it is folded the other way
+            local db = ns.db
+            local again = realPanel({ now = 0, db = db })
+            near(W.Top(), top, p .. " after a reload")
+            again.SetPref("compact", compact); again.Refresh()
+            near(W.Top(), top, p .. " unfolded after it")
+        end
+    end
+end)
+
+test("the default place folds to its top too, also after a right click put it back", function()
+    local ns, panel = realPanel({ now = 0 })
+    local top = 768 / 2 + 120 + W.High() / 2
+    near(W.Top(), top, "the default place")
+    ns.SetPref("compact", true); ns.Refresh()
+    near(W.Top(), top, "folded")
+    ns.SetPref("compact", false); ns.Refresh()
+    W.Drag("BOTTOMLEFT", "BOTTOMLEFT", 10, 20)
+    panel().mover.opts.reset()
+    near(W.Top(), top, "put back")
+    ns.SetPref("compact", true); ns.Refresh()
+    near(W.Top(), top, "put back and folded")
+end)
+
 test("the Places tab: built when first shown, filtered, sorted, a place removed and brought back", function()
     Fake({ now = 0, zone = "Tanaris", items = FARM })
     local ns = Load()
@@ -1439,7 +1528,7 @@ test("saved numbers of the wrong shape are mended, the good ones stay", function
     W.Fire("PLAYER_ENTERING_WORLD", false, true); W.RunTimers()
     eq(#ns.Targets(), 1); eq(ns.Targets()[1].id, CLOTH); eq(ns.Targets()[1].goal, nil)
     eq(ns.s.items[CLOTH], 3); eq(ns.s.items[ORE], nil); eq(ns.s.money, 0)
-    eq(ns.db.point, nil)
+    eq(ns.db.point[1], "TOPRIGHT"); eq(ns.db.point[3], ns.PANEL_POINT[3]) -- the default place, kept by its top
     W.Loot(CLOTH, 1); W.Money(5)
     ns.Window():Show(); ns.Refresh()
     assert(ns.Stats()); assert(ns.Summary()); assert(ns.WorthParts())

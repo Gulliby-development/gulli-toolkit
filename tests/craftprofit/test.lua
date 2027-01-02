@@ -122,6 +122,163 @@ test("buying: the cheaper of vendor and auction, each one can be switched off", 
     eq(v, nil)
 end)
 
+test("everything from the auction: at any price, and the vendor only for what it lacks", function()
+    local c, st = core(), state()
+    eq(c.DEFAULTS.allAH, false, "off at first")
+    local all = { allAH = true }
+    st.now = 1000
+    st.items.fine.ah, st.items.fine.age = 900, 0.1
+    local v, how = c.BuyOption(st, prefs({}), "fine")
+    eq(how, "vendor", "the switch off: the cheaper one")
+    v, how = c.BuyOption(st, prefs(all), "fine")
+    eq(v, 900); eq(how, "ah")
+    v, how = c.BuyOption(st, prefs({ allAH = true, buyAH = false }), "fine")
+    eq(v, 100); eq(how, "vendor")
+    -- only an old price: nobody knows it is there
+    st.items.fine.age = 30
+    eq(select(2, c.BuyOption(st, prefs(all), "fine")), "vendor")
+    st.items.fine.age = 0.1
+    -- its lots were read: none left, and an old reading or a cut list says nothing
+    st.items.fine.lots = { t = 1000, l = {} }
+    eq(select(2, c.BuyOption(st, prefs(all), "fine")), "vendor")
+    st.now = 1000 + c.LOTS_FRESH + 1
+    eq(select(2, c.BuyOption(st, prefs(all), "fine")), "ah")
+    st.now = 1000
+    local long = {}
+    for i = 1, c.LOTS_MAX do long[i] = { 900, 1 } end
+    st.items.fine.lots = { t = 1000, l = long }
+    eq(c.OnSale(st, st.items.fine), nil)
+end)
+
+test("everything from the auction: a route takes what is on sale there, the rest from the vendor", function()
+    local c = core()
+    local function bought(t, lots)
+        local st = state()
+        st.now = 1000
+        for _, k in ipairs({ "fine", "silken", "heavy", "rthread", "red", "blue", "bleach" }) do
+            local it = st.items[k]
+            it.ah, it.age = it.buy * 3, 0.1
+            if lots then it.lots = { t = 1000, l = { { it.ah, lots } } } end
+        end
+        local P = prefs(t)
+        local plan = c.Plan(st, P)
+        local spent, ah, vend = 0, 0, 0
+        for id, n in pairs(plan.ahBuy) do
+            if st.items[id].buy then ah = ah + n; spent = math.max(spent, n) end
+        end
+        for _, n in pairs(plan.vendorBuy) do vend = vend + n end
+        return ah, vend, spent, plan, st
+    end
+    local ah, vend = bought({})
+    eq(ah, 0); assert(vend > 0)
+    local ah2, vend2 = bought({ allAH = true })
+    assert(ah2 > 0); eq(vend2, 0)
+    local ah3, vend3, most, plan, st = bought({ allAH = true }, 2)
+    assert(ah3 > 0 and vend3 > 0); assert(most <= 2 + 1e-6, "never more than are on sale: " .. most)
+    -- a cost that says the same as its parts
+    local sum = plan.patternCost or 0
+    for id, n in pairs(plan.ahBuy) do sum = sum + n * st.items[id].ah end
+    for id, n in pairs(plan.vendorBuy) do sum = sum + n * st.items[id].buy end
+    assert(plan.spend >= sum - 1, "spend " .. plan.spend .. " parts " .. sum)
+    -- nothing on sale: all from the vendor, and the reasons say why
+    ah3, vend3, most, plan = bought({ allAH = true }, 0)
+    eq(ah3, 0); assert(vend3 > 0)
+    local only
+    for _, sg in ipairs(plan.segs or {}) do
+        for _, r in ipairs(sg.why and sg.why.reasons or {}) do
+            assert(r[1] ~= "FROM_vendor", "not as the cheaper one")
+            if r[1] == "FROM_vendorOnly" then only = true end
+        end
+    end
+    assert(only, "the reason names the auction")
+end)
+
+test("everything from the auction: a pattern sold by both comes from there", function()
+    local c, st = core(), state()
+    st.now = 1000
+    st.items.pat = { name = "Pattern", ah = 9000, age = 0.1, buy = 500 }
+    local r = { ways = { vendor = { t = "vendor", cost = 500, item = "pat" }, ah = { t = "ah", cost = 9000, item = "pat" } } }
+    st.recipes.both = r
+    local function pick(t) c.PickSources(st, prefs(t)); return r.src.t end
+    eq(pick({}), "vendor"); eq(pick({ allAH = true }), "ah"); eq(pick({}), "vendor", "it can go back")
+    eq(pick({ allAH = true, buyAH = false }), "vendor"); eq(pick({ buyVendor = false }), "ah")
+    st.items.pat.lots = { t = 1000, l = {} }
+    eq(pick({ allAH = true }), "vendor", "sold out")
+    st.items.pat.lots = nil
+    -- a cheaper one at the auction never hides the vendor while the auction is off
+    r.ways.ah.cost = 100
+    eq(pick({}), "ah"); eq(pick({ buyAH = false }), "vendor")
+    st.recipes.both = nil
+end)
+
+test("everything from the auction: a small stock there never spoils a run, a dear one ends it", function()
+    local c = core()
+    local function run(sale, price, t)
+        local st = state()
+        st.now = 1000
+        st.items.heavy.ah, st.items.heavy.age = price or 1200, 0.1
+        if sale then st.items.heavy.lots = { t = 1000, l = sale > 0 and { { price or 1200, sale } } or {} } end
+        t = t or {}; t.allAH = true
+        return c.Earn(st, prefs(t), nil, { legs = true })
+    end
+    local none, two = run(0), run(2)
+    eq(none.ahBuy.heavy, nil)
+    assert(#two.segs > 0, "the run is there"); near(two.ahBuy.heavy, 2)
+    eq(two.segs[1].n, none.segs[1].n); near(two.net, none.net - 2 * 800)
+    -- as many as the run wants, each at a loss: no run
+    eq(#run(nil, 9000).segs, 0)
+    -- dear units at the start and dear ones at the end: cut at its best, never to nothing
+    local both = state()
+    both.now = 1000
+    both.recipes.legs.r.red = 1
+    both.items.legs.ah, both.items.legs.vend = 6000, 3000
+    both.items.heavy.ah, both.items.heavy.age = 500, 0.1
+    both.items.red.ah, both.items.red.age, both.items.red.lots = 4000, 0.1, { t = 1000, l = { { 4000, 2 } } }
+    local cut = c.Earn(both, prefs({ allAH = true }), nil, { legs = true })
+    assert(#cut.segs > 0 and cut.net > 30000, "net " .. cut.net)
+    -- and never one that gains less than it would stopped earlier
+    local some = run(30, 1200)
+    assert(#some.segs == 0 or some.net >= 1)
+    -- the limit of the auction buys does not send a vendor's goods to the vendor
+    local wide = run(nil, 401, { maxBuy = 5, useBags = true })
+    eq(wide.vendorBuy.heavy, nil); assert(wide.ahBuy.heavy > 5)
+end)
+
+test("everything from the auction: none left is believed for an hour, what was bought is gone", function()
+    local c, st = core(), state()
+    st.now = 100000
+    local it = st.items.fine
+    it.ah, it.age, it.lots = 900, 0.1, { t = st.now - 60, l = {} }
+    eq(c.OnSale(st, it), 0)
+    it.lots.t = st.now - c.SOLD_FRESH - 1
+    eq(c.OnSale(st, it), nil)
+    it.lots = { t = st.now, l = { { 900, 12 } }, took = 5 }
+    eq(c.OnSale(st, it), 7)
+    it.lots.took = 12
+    eq(select(2, c.BuyOption(st, prefs({ allAH = true }), "fine")), "vendor")
+end)
+
+test("everything from the auction: an item on both buy stops counts once in a pinned route and in the needs", function()
+    local c = core()
+    local function route(a, v)
+        local out = {}
+        if a then out[#out + 1] = { kind = "ah", title = "STOP_AH_BUY", lines = { { id = 5, name = "Fine Thread", n = a, price = 300 } } } end
+        if v then out[#out + 1] = { kind = "vendor", title = "STOP_VENDOR_BUY", lines = { { id = 5, name = "Fine Thread", n = v, price = 100 } } } end
+        return out
+    end
+    local pin = {}
+    local shown = route(12, 6)
+    c.PinSync(pin, shown)
+    eq(shown[1].lines[1].pinPrice, 300, "each line beside its own price"); eq(shown[2].lines[1].pinPrice, 100)
+    local b = pin.buys.i5
+    eq(b.n, 18); eq(b.left, 18); eq(pin.spent, 0); near(pin.left, 12 * 300 + 6 * 100)
+    c.PinSync(pin, route(nil, 6))
+    eq(b.n, 18); eq(b.left, 6); eq(pin.ofN, 1); eq(pin.haveN, 0)
+    c.PinSync(pin, {})
+    eq(pin.haveN, 1)
+    eq(c.RunNeeds({ recipes = {} }, route(12, 6))[5], 18)
+end)
+
 test("own items count at what they would sell for; bolts are made when that is cheaper", function()
     local c, st = core(), state()
     local P = prefs({})
@@ -709,7 +866,7 @@ test("no price addon: the auction switches are off and grey, a banner says so, o
     assert(n.ui.priceBanner:IsShown(), "the banner tells why")
     assert(n.ui.priceBanner.text:GetText():find("x" .. n.AH_GUESS, 1, true))
     n.Tab(5)
-    for _, k in ipairs({ "buyAH", "sellAH" }) do
+    for _, k in ipairs({ "buyAH", "allAH", "sellAH" }) do
         eq(n.ui.checks[k]:GetChecked(), false, k .. " shows off")
         eq(n.ui.checks[k]:IsEnabled(), false, k .. " is grey")
     end
@@ -728,6 +885,15 @@ test("no price addon: the auction switches are off and grey, a banner says so, o
     n.Tab(5)
     eq(n.ui.checks.buyAH:IsEnabled(), true)
     eq(n.ui.checks.buyAH:GetChecked(), true)
+    -- all from the auction: off at first, a click plans anew, dim while the auction is off
+    eq(n.ui.checks.allAH:IsEnabled(), true); eq(n.ui.checks.allAH:GetChecked(), false)
+    local plan = n.view.variants
+    W.Click(n.ui.checks.allAH)
+    eq(n.db.prefs.allAH, true); assert(n.view.variants ~= plan, "a new plan"); eq(n.view.prefs.allAH, true)
+    n.SetPref("buyAH", false)
+    eq(n.ui.checks.allAH:IsEnabled(), false); eq(n.db.prefs.allAH, true, "the choice is kept")
+    n.SetPref("buyAH", true)
+    eq(n.ui.checks.allAH:IsEnabled(), true)
     n.Tab(1)
 end)
 
@@ -2992,6 +3158,40 @@ test("an item that is not a commodity is left to the player; no purchase API, no
     n.buy.sig = nil
     a = n.StopAction(ah)
     eq(a.primary[2], nil); eq(a.hint, n.L.HINT_AH_NOAPI)
+end)
+
+test("everything from the auction: what nobody sells there goes to the vendor's stop by itself", function()
+    local function start(all)
+        local n = game({ itemAH = true, handOnly = { [5] = true } })
+        W.items[5].ah = 300
+        n.db.prefs.allAH, n.db.prefs.autoPin = all, false
+        n.Toggle(); n.Calculate()
+        W.Fire("AUCTION_HOUSE_SHOW")
+        return n
+    end
+    local function line(n, title)
+        for _, node in ipairs(n.view.route) do
+            if node.title == title then for _, l in ipairs(node.lines) do if l.id == 5 then return l, node.index end end end
+        end
+    end
+    local n = start(true)
+    local l, at = line(n, "STOP_AH_BUY")
+    assert(l, "the thread is bought at the auction")
+    n.Select(at)
+    while n.BuyLine() and n.BuyLine().id ~= 5 do n.BuySkip() end
+    W.itemLots[5] = {}
+    W.Click(n.ui.act1)
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 5 })
+    eq(#n.db.lots[5].l, 0)
+    assert(not line(n, "STOP_AH_BUY"), "not at the auction any more")
+    -- Update the prices looks there again, and finds some
+    W.itemLots[5] = { { auctionID = 3, buyoutAmount = 300, quantity = 9 } }
+    n.scan.busy, n.scan.queue = nil, {}
+    n.ScanLots({ { kind = "vendor", title = "STOP_VENDOR_BUY", lines = { { id = 5, n = 1 } } } })
+    for _ = 1, 20 do if n.scan.busy == 5 or not n.scan.busy then break end; W.RunTimers() end
+    eq(n.scan.busy, 5)
+    W.Fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 5 })
+    eq(n.db.lots[5], nil, "it is there again")
 end)
 
 test("a pattern on the auction is bought by clicks: search, then the cheapest buyout", function()
@@ -6377,6 +6577,27 @@ test("rank quest: what the bags hold is not bought again", function()
     eq(line(has(c.Route(st, plan), "STOP_AH_BUY"), "id", 12207), nil)
 end)
 
+test("everything from the auction: a rank book joins the auction stop and is only read at the rank", function()
+    local c = core()
+    local st = cooking(140, 150)
+    st.items[16072].ah, st.items[16072].age = 20000, 0.1
+    local off = c.Plan(st, prefs({ target = 160 }))
+    eq(off.ahBuy[16072], nil)
+    local plan = c.Plan(st, prefs({ target = 160, allAH = true }))
+    eq(plan.ahBuy[16072], 1); eq(plan.reached, 160)
+    eq(math.floor(plan.spend - off.spend + 0.5), 20000 - 10500, "paid once")
+    local route = c.Route(st, plan)
+    local l = line(has(route, "STOP_AH_BUY"), "id", 16072)
+    eq(l.n, 1); eq(l.forRank, 225)
+    local b = has(route, "STOP_RANK_BOOK").lines[1]
+    eq(b.id, 16072); eq(b.price, nil); eq(b.npc, nil); eq(b.src, nil)
+    -- in the bags already: nothing to buy anywhere
+    st.items[16072].bags = 1
+    plan = c.Plan(st, prefs({ target = 160 }))
+    eq(plan.ahBuy[16072], nil); eq(plan.vendorBuy[16072], nil)
+    eq(has(c.Route(st, plan), "STOP_RANK_BOOK").rank.have, true)
+end)
+
 test("rank book: Cooking 225 is the Expert Cookbook from a vendor of the side, also with the trainer off", function()
     local c = core()
     local st = cooking(140, 150)
@@ -7209,6 +7430,128 @@ test("between the click and the new result the pick is shown as taken, and nothi
     eq(a.primary[1], n.L.RECALC)
     n.Recalc(false)
     assert(n.StopAction(stopOf(n, "STOP_CRAFT")).primary[1] ~= n.L.RECALC)
+end)
+
+-- How honest the bar of a calculation is: every look of the planner at the clock (ns.Tick) is a
+-- piece of work, and the bar should stand where that work is. Gives the farthest the two were
+-- apart, the longest step of the bar in one piece of work, and the pieces.
+local function barOf(n, work)
+    local real, seen = n.Tick, {}
+    n.Tick = function() seen[#seen + 1] = n.progress.done; return real() end
+    work()
+    n.Tick = real
+    seen[#seen + 1] = 1
+    local off, jump, last = 0, 0, 0
+    for i, f in ipairs(seen) do
+        assert(f >= last, "the bar never goes back: " .. f .. " after " .. last)
+        off = math.max(off, math.abs(f - i / #seen))
+        jump = math.max(jump, f - last)
+        last = f
+    end
+    return off, jump, #seen
+end
+local function evenBar(n, what, work)
+    local off, jump, pieces = barOf(n, work)
+    if os.getenv("BAR") then io.stdout:write(("BAR %-40s %6d off %.2f jump %.2f"):format(what, pieces, off, jump), "\n") end
+    assert(pieces > 50, what .. ": too little work to tell: " .. pieces)
+    assert(off <= 0.25, ("%s: the bar is %d%% away from the work done"):format(what, off * 100))
+    assert(jump <= 0.15, ("%s: the bar jumps by %d%%"):format(what, jump * 100))
+end
+-- A tailor with the whole book: the recipes up to the skill learned.
+local function bookState(n, skill)
+    n.SimOpen(); n.SimSet({ line = 197, from = 1, to = 300 })
+    assert(n.SimStart())
+    local st = n.State()
+    n.SimStop()
+    st.sim, st.noPrices, st.skill, st.cap = nil, nil, skill, 300
+    for _, r in pairs(st.recipes) do r.learned = r.skill and r.skill[1] <= skill or false end
+    return st
+end
+
+test("the bar of a calculation goes as far as the work is done, without a jump at the end", function()
+    local n = simGame()
+    for _, mode in ipairs({ "auto", "earn" }) do
+        for _, skill in ipairs({ 150, 240 }) do
+            local st = bookState(n, skill)
+            n.State = function() return st end
+            n.db.prefs.mode, n.db.prefs.level, n.db.prefs.target = mode, true, skill + 40
+            evenBar(n, mode .. " from " .. skill, function() n.FreshOut() end)
+        end
+    end
+end)
+
+test("the bar leaves room for the second plan when the lots make things dearer", function()
+    local n = simGame()
+    local st = bookState(n, 150)
+    n.db.prefs.level, n.db.prefs.target = true, 190
+    -- one cheap unit of everything, the rest dear
+    local first, cheap = {}, 1
+    for id, it in pairs(st.items) do first[id] = it.ah end
+    n.State = function()
+        for id, it in pairs(st.items) do
+            it.ah, it.ladder = first[id], nil
+            if it.ah then it.lots = { t = time(), l = { { it.ah, cheap }, { it.ah * 3, 100000 } } } end
+        end
+        return st
+    end
+    evenBar(n, "dearer lots", function() n.FreshOut() end)
+    -- the lots change between two calculations, either way: the bar follows the lots, not the last time
+    cheap = 100000
+    evenBar(n, "cheap lots enough", function() n.FreshOut() end)
+    cheap = 1
+    evenBar(n, "dearer lots again", function() n.FreshOut() end)
+    -- lots that stay at the price never make it plan twice, so nothing is kept free for that
+    n.State = function()
+        for id, it in pairs(st.items) do
+            it.ah, it.ladder = first[id], nil
+            if it.ah then it.lots = { t = time(), l = { { it.ah, 100000 } } } end
+        end
+        return st
+    end
+    eq(n.MayRaise(n.State(), time(), nil, 1000), false)
+    evenBar(n, "lots at the price", function() n.FreshOut() end)
+end)
+
+test("the first calculation leaves no room for a second plan the lots will not ask for", function()
+    local n = simGame()
+    local st = bookState(n, 150)
+    n.db.prefs.level, n.db.prefs.target = true, 190
+    for _, it in pairs(st.items) do
+        if it.ah then it.lots = { t = time(), l = { { it.ah, 100000 }, { it.ah * 3, 100000 } } } end
+    end
+    n.State = function() return st end
+    evenBar(n, "first, cheap lots", function() n.FreshOut() end)
+end)
+
+test("the runs of a pinned route own the bar only while there are runs to plan", function()
+    local n = simGame()
+    local pin = { segs = { { from = 1, to = 20 }, { from = 20, to = 40 }, { from = 40, to = 60 } } }
+    eq(n.PinRunsLeft(pin, 1), 3)
+    eq(n.PinRunsLeft(pin, 20), 2)
+    eq(n.PinRunsLeft(pin, 45), 1)
+    eq(n.PinRunsLeft({}, 1), 0)
+end)
+
+test("the bar of a simulation and of the runs of a route is even too", function()
+    local n = simGame()
+    n.SimOpen(); n.SimSet({ line = 197, from = 1, to = 300 })
+    assert(n.SimStart())
+    evenBar(n, "simulation", function() n.Recalc(false) end)
+    evenBar(n, "the runs", function()
+        local job = n.LegsJob(n.view.mode)
+        while not job:Step(1000) do end
+    end)
+end)
+
+test("a stretch of the bar gives the stretch before it back", function()
+    local n = core()
+    n.progress.done = 0
+    n.Phase(0, 1)
+    eq(n.Share(0.2, 0.6, function(a) n.Part(0.5); return a end, "x"), "x")
+    eq(n.progress.lo, 0); eq(n.progress.hi, 1)
+    assert(math.abs(n.progress.done - 0.6) < 1e-9, "a stretch ends full: " .. n.progress.done)
+    n.Share(0.6, 1, function() n.Share(0.5, 1, function() n.Part(0.5) end) end)
+    eq(n.progress.done, 1)
 end)
 
 W.finish()
