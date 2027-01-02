@@ -43,11 +43,33 @@ local BIG_H, BAR_H, LINE_H, RUN_H, LIMIT_H, BTN_H, MINI_H = 44, 24, 17, 36, 20, 
 local PAD = 10
 local ROUND = "Interface\\AddOns\\Gulli-FarmTrack\\Media\\Round"
 
+-- The game keeps a dragged frame by the point nearest to it (its middle, a side, a corner), and a
+-- frame kept by its middle or its bottom folds away from under its head. So the panel's place is
+-- always kept by its top: any other point -> the one over it, and how much of the height lies between.
+local TO_TOP = { LEFT = { "TOPLEFT", 0.5 }, CENTER = { "TOP", 0.5 }, RIGHT = { "TOPRIGHT", 0.5 },
+                 BOTTOMLEFT = { "TOPLEFT", 1 }, BOTTOM = { "TOP", 1 }, BOTTOMRIGHT = { "TOPRIGHT", 1 } }
+
+-- The same place of a frame `height` high, kept by its top.
+function ns.TopPoint(p, height)
+    local t = TO_TOP[p[1]]
+    if not t then return p end
+    return { t[1], p[2] or p[1], p[3] or 0, (p[4] or 0) + height * t[2] }
+end
+
 function ns.Place()
     if not panel then return end
     local p = ns.db.point or ns.PANEL_POINT
     panel:ClearAllPoints()
     panel:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
+end
+
+-- The default place and one of an older version stand as they always did until the panel has its
+-- height; from then on their top is what is kept.
+local function pinTop()
+    local p = ns.db.point or ns.PANEL_POINT
+    if not TO_TOP[p[1]] then return end
+    ns.db.point = ns.TopPoint(p, panel:GetHeight())
+    ns.Place()
 end
 
 local function tipOn(b, text)
@@ -287,8 +309,8 @@ local function buildPanel()
     panel.mini = mini
 
     S.Mover(panel, { label = L.TITLE, hint = L.TIP_MOVE,
-        save = function(p, rp, x, y) ns.db.point = { p, rp, x, y } end,
-        reset = function() ns.db.point = nil; ns.Place() end })
+        save = function(p, rp, x, y) ns.db.point = ns.TopPoint({ p, rp, x, y }, panel:GetHeight()); ns.Place() end,
+        reset = function() ns.db.point = nil; ns.Place(); ns.Refresh() end })
     panel:SetScript("OnClick", function() ns.Toggle() end)
     panel:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
@@ -957,7 +979,7 @@ function ns.Refresh()
     if show and not panel then buildPanel() end
     if panel then
         panel:SetShown(show)
-        if show then paintPanel() end
+        if show then paintPanel(); pinTop() end
         panel:SetMoving(ns.Unlocked() and not (InCombatLockdown and InCombatLockdown()))
     end
     if ns.RefreshResult then ns.RefreshResult() end
