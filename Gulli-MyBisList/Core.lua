@@ -2461,12 +2461,16 @@ f:SetScript("OnEvent", function(self, event, a1, a2)
         if ns.bonusWait and not ns.paused and ns.SetsShown and ns.SetsShown() then later() end
         return
     end
+    -- a spec picked in an older version was for the set of talents played until now
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" and type(a2) == "number" and a1 ~= a2 then ns.cdb.spec = nil end
     if ns.paused then return end
     if event == "LOOT_READY" then ns.CheckDrop(lootLinks()); return end
     if event == "START_LOOT_ROLL" then
         ns.CheckDrop({ GetLootRollItemLink and GetLootRollItemLink(a1) or nil })
         return
     end
+    -- a list of other talents: what the bags hold already is no news
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE" then ns.looked = false end
     later()
 end)
 

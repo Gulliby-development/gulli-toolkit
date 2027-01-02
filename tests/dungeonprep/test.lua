@@ -5770,6 +5770,9 @@ test("tactics: the words are cut into sentences and name spells apart from plain
     W.RunTimers()
     eq(drawn, 1, "the window draws again"); eq(run, 1, "and the run tracker"); eq(stale, 1, "My BiS List is asked again")
     eq(ns.TacticRole(), "dps", "the other set")
+    ns.Pause(true); stale = 0; ns.Pause(false)
+    W.RunTimers()
+    eq(stale >= 1, true, "a switch while paused is not lost")
     ns.Refresh, ns.RefreshRun, ns.BisStale, UnitGroupRolesAssigned = refresh, refreshRun, bisStale, given
     T.Restore()
     -- the roles: folded but for the player's own, and the player's pick wins and is kept

@@ -238,6 +238,22 @@ test("the spec: the talent tab with the most points, else the player's pick", fu
     W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
     W.RunTimers()
     eq(ns.SpecIndex(), 3, "the other set")
+    -- a pick is for the set it was made in
+    ns.SetSpec(1)
+    eq(ns.SpecIndex(), 1, "picked")
+    T.active = 2
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 2, "the pick does not go along")
+    ns.SetSpec(2)
+    eq(GulliBuffAdvisorCharDB.spec, nil, "the spec played is no pick")
+    -- a pick of an older version holds until the next switch
+    ns.cdb.spec, ns.cdb.specSet = 1, nil
+    eq(ns.SpecIndex(), 1, "an older pick")
+    T.active = 1
+    W.Fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    W.RunTimers()
+    eq(ns.SpecIndex(), 3, "and is left behind by it")
     T.Restore()
 end)
 

@@ -316,6 +316,9 @@ local function activeSet()
     return ok and type(set) == "number" and not G.Secret(set) and set or nil
 end
 
+-- The set of talents that is played (1 or 2); nil when the client does not say.
+G.TalentSet = activeSet
+
 -- the skill line of a talent tree -> its tab
 local TREE_TAB = {
     [26] = 1, [256] = 2, [257] = 3, [594] = 1, [267] = 2, [184] = 3, [50] = 1, [163] = 2, [51] = 3,
@@ -323,7 +326,7 @@ local TREE_TAB = {
     [237] = 1, [8] = 2, [6] = 3, [355] = 1, [354] = 2, [593] = 3, [574] = 1, [134] = 2, [573] = 3,
 }
 
--- The points of the active set in each of the three tabs, added up as the game's talent window
+-- The points of the active set in each of the three tabs, read as the game's talent window
 -- does it; nil when the client does not tell all of it.
 local function activePoints()
     local C, T = C_SpecializationInfo, C_Traits
@@ -346,14 +349,14 @@ local function activePoints()
         if #groups ~= 3 or not (sum[1] and sum[2] and sum[3]) then return nil end
         local spent = T.GetGroupCurrencyInfo(id, groups)
         if not spent or #spent == 0 then return nil end
+        local all = 0
         for _, g in ipairs(spent) do
-            local tab = tabOf[g.traitNodeGroupID]
-            for _, c in ipairs(tab and g.currencyInfos or {}) do
-                if G.Secret(c.spent) then return nil end
-                sum[tab] = sum[tab] + (c.spent or 0)
-            end
+            local tab, c = tabOf[g.traitNodeGroupID], (g.currencyInfos or {})[1]
+            if tab and (not c or G.Secret(c.spent) or type(c.spent) ~= "number") then return nil end
+            if tab then sum[tab], all = c.spent, all + c.spent end
         end
-        return sum
+        -- nothing spent at all may be an answer that is not there yet
+        return all > 0 and sum or nil
     end)
     return ok and points or nil
 end

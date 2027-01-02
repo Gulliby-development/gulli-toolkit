@@ -1548,6 +1548,7 @@ function ns.Pause(on)
         if ns.RunLeave then ns.RunLeave() end
     else
         wasInside = false -- a dungeon left meanwhile is no news
+        if ns.BisStale then ns.BisStale() end -- bags or talents changed meanwhile
         arrive("again")
         if ns.Refresh then ns.Refresh() end
     end

@@ -1379,6 +1379,12 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     eq(G.MainTalentTab(), 2, "a refused answer")
     C_Traits.GetGroupCurrencyInfo = function() return {} end
     eq(G.MainTalentTab(), 2, "an empty answer is not no points")
+    C_Traits.GetGroupCurrencyInfo = function(_, groups)
+        local out = {}
+        for i, g in ipairs(groups) do out[i] = { traitNodeGroupID = g, currencyInfos = { { spent = 0 } } } end
+        return out
+    end
+    eq(G.MainTalentTab(), 2, "nor is one that is not filled yet")
     C_Traits.GetGroupCurrencyInfo = currency
     local secretValue = issecretvalue
     issecretvalue = function(v) return v == 21 end
