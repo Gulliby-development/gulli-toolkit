@@ -436,9 +436,11 @@ function ns.DetectSpec()
     for i, s in ipairs(specs) do if s.start then return i end end
     return 1
 end
+-- The player's pick is for the set of talents it was made in (specSet); the other set is followed.
 function ns.SpecIndex()
     local pick = ns.cdb and tonumber(ns.cdb.spec)
-    if pick and ns.Specs()[pick] then return pick end
+    local of, set = pick and ns.cdb.specSet, ns.Game.TalentSet()
+    if pick and ns.Specs()[pick] and (not of or not set or of == set) then return pick end
     return ns.Cached("spec", ns.DetectSpec, "spec")
 end
 function ns.Spec() return ns.Specs()[ns.SpecIndex()] end
@@ -470,8 +472,10 @@ function ns.SpecIcon(i, class)
     local t = SPEC_ICON[class]
     return t and t[i] and ("Interface\\Icons\\" .. t[i]) or ns.ClassIcon(class)
 end
+-- A pick of the spec the character plays anyway is no pick: the kit follows the talents again.
 function ns.SetSpec(i)
-    ns.cdb.spec = i
+    if i == ns.DetectSpec() then i = nil end
+    ns.cdb.spec, ns.cdb.specSet = i, i and ns.Game.TalentSet() or nil
     ns.view = nil
     ns.Invalidate()
     ns.Refresh()
@@ -1960,6 +1964,11 @@ f:SetScript("OnEvent", function(_, event, a, ...)
         end
         if S.TipProvider then S.TipProvider("item", "BuffAdvisor", function(id) return ns.TipLines(id) end) end
         return
+    end
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" and ns.cdb and ns.cdb.spec and not ns.cdb.specSet then
+        -- a pick of an older version belongs to the set that was played until now
+        local was = ...
+        if type(was) == "number" and was ~= a then ns.cdb.specSet = was end
     end
     if ns.paused or not ns.db then return end
     if event == "UNIT_AURA" then

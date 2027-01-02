@@ -1363,6 +1363,36 @@ test("the game layer: secret values, combat, money, and every module loads it fi
     eq(G.MainTalentTab(), nil, "no point spent yet")
     C_SpecializationInfo = nil
     eq(G.MainTalentTab(), nil); eq(G.SpecId(), nil)
+    -- two sets of talents: the one played counts, never the first one
+    local T = dofile("tests/talents.lua")({ active = 2, sets = { { 0, 0, 31 }, { 5, 21, 0 } }, role = { "HEALER", "TANK" },
+                                            spec = { 3, 2 }, ids = { 65, 66, 70 } })
+    tab, most, role = G.MainTalentTab()
+    eq(tab, 2, "protection is played"); eq(most, 21); eq(role, "TANK")
+    eq(G.TalentTab(1), 5); eq(G.TalentTab(3), 0); eq(G.SpecId(), 66)
+    T.active = 1
+    eq(G.MainTalentTab(), 3, "the first set is played"); eq(G.SpecId(), 70)
+    T.active, T.traits = 2, false
+    eq(G.MainTalentTab(), 2, "without the traits the played set is still the one asked for")
+    T.traits = true
+    local currency = C_Traits.GetGroupCurrencyInfo
+    C_Traits.GetGroupCurrencyInfo = function() error("refused") end
+    eq(G.MainTalentTab(), 2, "a refused answer")
+    C_Traits.GetGroupCurrencyInfo = function() return {} end
+    eq(G.MainTalentTab(), 2, "an empty answer is not no points")
+    C_Traits.GetGroupCurrencyInfo = function(_, groups)
+        local out = {}
+        for i, g in ipairs(groups) do out[i] = { traitNodeGroupID = g, currencyInfos = { { spent = 0 } } } end
+        return out
+    end
+    eq(G.MainTalentTab(), 2, "nor is one that is not filled yet")
+    C_Traits.GetGroupCurrencyInfo = currency
+    local secretValue = issecretvalue
+    issecretvalue = function(v) return v == 21 end
+    eq(G.TalentTab(2), 0, "a hidden number is never counted")
+    issecretvalue = secretValue
+    T.active = nil
+    eq(G.MainTalentTab(), 3, "a client that does not tell which set is played")
+    T.Restore()
     local linked, hooked = {}, nil
     ChatEdit_InsertLink = nil
     ChatFrameUtil = { InsertLink = function(l) linked[#linked + 1] = l; return true end }
@@ -4117,6 +4147,19 @@ test("consumable macros: mage food first, and buff food by class and talents", f
     active = 3
     eq(ns.BestBuffFood(50), 250072, "a guardian druid (the game's specialization) eats for agility")
     active = nil
+    -- the other set of talents: the macro follows the switch
+    class, bags = "WARRIOR", { [12218] = 1, [20452] = 1 }
+    local T = dofile("tests/talents.lua")({ active = 1, sets = { { 31, 0, 0 }, { 0, 0, 31 } }, lines = { 26, 256, 257 } })
+    eq(ns.BestBuffFood(50), 20452, "arms: strength")
+    T.active = 2
+    eq(ns.BestBuffFood(50), 12218, "protection, the second set: stamina")
+    local heard = {}
+    local listen = ns.TweakListen
+    ns.TweakListen = function(_, event) heard[event] = true end
+    ns.SetTweak("macros", false); ns.SetTweak("macros", true)
+    ns.TweakListen = listen
+    eq(heard.ACTIVE_TALENT_GROUP_CHANGED, true, "the tweak hears the switch")
+    T.Restore()
     class, tabs = "PALADIN", { 31, 0, 0 }
     bags = {}
     eq(ns.BestBuffFood(50), nil)
